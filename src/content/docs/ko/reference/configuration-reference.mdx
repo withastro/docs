@@ -496,7 +496,7 @@ Astro 웹사이트에 대한 보안 조치를 활성화합니다.
 
 이러한 기능은 `server` 모드를 사용하여 요청 시 렌더링된 페이지 (SSR) 또는 `static` 모드에서 사전 렌더링을 선택 해제한 페이지에만 존재합니다.
 
-기본적으로 Astro는 요청 시 렌더링된 페이지의 각 요청에서 전송된 URL과 "origin" 헤더가 일치하는지 확인합니다. `checkOrigin`을 `false`로 설정하여 이 동작을 비활성화할 수 있습니다:
+기본적으로 Astro는 브라우저 요청 메타데이터를 확인하여 요청 시 렌더링된 페이지에 대한 양식 제출이 동일한 출처에서 이루어졌는지 보장합니다. 이 동작을 비활성화하려면 `checkOrigin`을 `false`로 설정하세요:
 
 ```js
 // astro.config.mjs
@@ -519,11 +519,11 @@ export default defineConfig({
 <Since v="4.9.0" />
 </p>
 
-모든 최신 브라우저에서 자동으로 전달되는 "origin" 헤더가 각 `Request`에서 보낸 URL과 일치하는지 확인합니다. 이는 CSRF (Cross-Site Request Forgery) 보호를 위해 사용됩니다.
+브라우저에서 보낸 헤더를 `Request` URL과 대조하여 [CSRF (Cross-Site Request Forgery)](https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/CSRF) 보호를 제공합니다. 최신 브라우저에서는 `Sec-Fetch-Site` 헤더를 사용하고, 사용할 수 없을 때는 `Origin` 헤더로 대체합니다.
 
-"origin" 확인은 요청 시 렌더링된 페이지에 대해서만 실행되며, `content-type` 헤더가 `'application/x-www-form-urlencoded'`, `'multipart/form-data'`, `'text/plain'` 중 하나인 `POST`, `PATCH`, `DELETE`, `PUT` 요청에 대해서만 실행됩니다.
+이 확인은 요청 시 렌더링된 페이지에 대해서만 실행되며, `content-type` 헤더가 없거나 다음 값 중 하나인 `'application/x-www-form-urlencoded'`, `'multipart/form-data'`, `'text/plain'`의 `POST`, `PATCH`, `DELETE`, `PUT`과 같은 안전하지 않은 요청에 대해서만 실행됩니다.
 
-"origin" 헤더가 요청의 `pathname`과 일치하지 않으면 Astro는 403 상태 코드를 반환하며 페이지를 렌더링하지 않습니다.
+요청이 크로스 오리진으로 식별되면 Astro는 403 상태 코드를 반환하며 페이지를 렌더링하지 않습니다.
 
 #### security.allowedDomains
 
@@ -538,7 +538,9 @@ SSR 사용 시 들어오는 요청에 대해 허용되는 호스트 패턴 목�
 
 이는 악의적인 행위자가 조작된 `X-Forwarded-Host` 헤더를 전송하여 `Astro.url` 값을 조작할 수 있는 호스트 헤더 주입 공격을 방지합니다.
 
-각 패턴은 `protocol`, `hostname`, `port`를 지정할 수 있습니다. 제공된 옵션에 대해 유효성 검사를 수행합니다. 패턴은 유연한 호스트명 일치를 위해 와일드카드를 지원합니다.
+각 패턴은 `protocol`, `hostname`, `port`를 지정할 수 있습니다. 세 가지가 모두 제공되면 함께 유효성 검사를 수행합니다. `protocol`이 없는 패턴은 `http`와 `https`를 모두 허용합니다.
+`port`가 없는 패턴은 호스트의 모든 포트를 허용하지만, `X-Forwarded-Port`는 패턴의 `port`와 일치할 때만 신뢰합니다.
+패턴은 유연한 호스트명 일치를 위해 와일드카드를 지원합니다.
 
 - `*.example.com` - 정확히 한 단계의 서브도메인과 일치합니다 (예: `sub.example.com`은 일치하지만 `deep.sub.example.com`은 일치하지 않음)
 - `**.example.com` - 모든 깊이의 서브도메인과 일치합니다 (예: `sub.example.com`과 `deep.sub.example.com` 모두 일치)
@@ -1077,6 +1079,8 @@ export default defineConfig({
 
 이는 `script-src`에 적용됩니다. `kind: "element"`를 사용하여 `script` 리소스나 해시를 `script-src-elem`에도 적용한 경우, 동적으로 삽입된 `<script>` 요소가 계속 동작할 수 있도록 `strict-dynamic`이 `script-src-elem`에 상속됩니다.
 
+브라우저는 `'strict-dynamic'` 아래에서 `'self'`를 무시하므로, Astro는 번들로 묶는 모든 스크립트의 해시를 `script-src`에 추가하고, 각 스크립트의 [`integrity`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/script/type/importmap#integrity_metadata_map)를 나열하는 `<script type="importmap">`을 `<head>`에 렌더링합니다. 이를 통해 번들로 묶인 스크립트, 해당 스크립트가 가져오는 모듈, 그리고 하이드레이션되는 아일랜드가 로드될 수 있습니다. 이 기능은 import map integrity 메타데이터를 지원하는 브라우저(Chrome 127, Firefox 138, Safari 18)가 필요합니다.
+
 ## 빌드 옵션
 
 ### build.format
@@ -1126,7 +1130,7 @@ export default defineConfig({
 <p>
 
 **타입:** `string`<br />
-**기본값:** `'./client'`
+**기본값:** `'./client/'`
 </p>
 
 서버 렌더링 된 페이지로 사이트를 구축하는 경우, 클라이언트측 CSS 및 JavaScript의 출력 디렉터리를 제어합니다.
@@ -1151,7 +1155,7 @@ export default defineConfig({
 <p>
 
 **타입:** `string`<br />
-**기본값:** `'./server'`
+**기본값:** `'./server/'`
 </p>
 
 SSR로 빌드할 때 서버 JavaScript의 출력 디렉터리를 제어합니다.
@@ -1867,7 +1871,7 @@ export default defineConfig({
 
 <p>
 
-**타입:** `Object`<br />
+**타입:** `{entrypoint: 'astro/assets/services/sharp' | string, config: Record<string, any>} | {build: ImageServiceConfig, runtime: ImageServiceConfig}`<br />
 **기본값:** `{entrypoint: 'astro/assets/services/sharp', config?: {}}`<br />
 
 <Since v="2.1.0" />
@@ -1902,6 +1906,26 @@ export default defineConfig({
   },
 });
 ```
+
+Astro v7.4부터는 `build`와 `runtime` 서비스를 각각 다르게 설정할 수도 있습니다. `build` 서비스는 사이트를 빌드할 때 사전 렌더링되는 페이지의 이미지를 최적화하며, 개발 중에도 사용됩니다. `runtime` 서비스는 배포된 사이트에서 온디맨드 렌더링되는 페이지의 이미지와 [이미지 엔드포인트](#imageendpoint)를 처리합니다.
+
+다음 예시는 사전 렌더링되는 페이지의 이미지를 최적화하는 데 Sharp를 사용하고, 온디맨드 렌더링되는 페이지에는 이미지 CDN을 사용합니다.
+
+```js
+// astro.config.mjs
+import { defineConfig } from 'astro/config';
+
+export default defineConfig({
+  image: {
+    service: {
+      build: { entrypoint: 'astro/assets/services/sharp' },
+      runtime: { entrypoint: 'my-image-cdn-service' },
+    },
+  },
+});
+```
+
+사전 렌더링되는 페이지의 이미지는 빌드 중에 항상 Node에서 생성됩니다. 따라서 어댑터가 다른 런타임 (예: Cloudflare의 `workerd`)에서 페이지를 사전 렌더링하더라도 `build` 서비스로 Sharp를 사용할 수 있습니다.
 
 #### image.service.config.limitInputPixels
 
