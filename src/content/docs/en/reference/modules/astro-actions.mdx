@@ -77,11 +77,15 @@ Return values are parsed using the [devalue library](https://github.com/Rich-Har
 **Type:** `StandardSchemaV1 | undefined`
 </p>
 
-An optional property that accepts a validator implementing [Standard Schema](https://standardschema.dev/) to validate JSON handler inputs at runtime. If the action fails to validate, [a `BAD_REQUEST` error](#actionerror) is returned and the `handler` is not called.
+An optional property that accepts a schema (e.g. a [Zod object](/en/reference/modules/astro-zod/#common-data-type-validators)) to validate handler inputs at runtime. If the action fails to validate, [a `BAD_REQUEST` error](#actionerror) is returned and the `handler` is not called.
 
-If `input` is omitted, the `handler` will receive an input of type `unknown` for JSON requests and type `FormData` for form requests.
+If `input` is omitted, the `handler` receives an input of type `unknown` for JSON requests and type `FormData` for form requests.
 
-With `accept: 'form'`, `input` is deprecated and only supports Zod schemas. Omit `input` and [parse the `FormData` object in your handler](/en/guides/actions/#using-validators-with-form-inputs) instead. This behavior will be removed in a future major version.
+<p><Since v="7.5.0" /></p>
+
+Actions that accept JSON data can use any validator that implements [Standard Schema](https://standardschema.dev/) (e.g. Zod, Valibot, ArkType).
+
+Passing `input` to an action with `accept: 'form'` is deprecated, and only supports Zod schemas. This will be removed in a future major version. Omit `input` and [parse the `FormData` object in your handler](/en/guides/actions/#using-validators-with-form-inputs) instead.
 
 #### `accept` property
 
@@ -132,7 +136,7 @@ In order for Astro to recognize this property, you may need to restart the dev s
 **Type:** `(error?: unknown) => boolean`
 </p>
 
-A utility used to check whether [an `ActionError`](#actionerror) is an input validation error. When the `input` validator is an object schema, input errors include a `fields` object with error messages grouped by name. This applies to JSON validators implementing Standard Schema and to the deprecated Zod `input` support for form actions. For validation you perform manually in a form action handler, throw an [`ActionInputError`](#actioninputerror).
+A utility used to check whether [an `ActionError`](#actionerror) is an input validation error. When the `input` validator is an object schema, input errors include a `fields` object with error messages grouped by name. For validation you perform manually in a form action handler, throw an [`ActionInputError`](#actioninputerror).
 
 <ReadMore>See the [form input errors guide](/en/guides/actions/#displaying-form-input-errors) for more on using `isInputError()`.</ReadMore>
 
@@ -140,9 +144,11 @@ A utility used to check whether [an `ActionError`](#actionerror) is an input val
 
 <p><Since v="7.5.0" /></p>
 
-`ActionInputError` represents validation issues raised by a form action handler. Pass the issues returned by a Standard Schema-compatible validator.Astro also returns an `ActionInputError` automatically when JSON input fails validation. Its `fields` property groups messages by the first path segment.
+An [`ActionError`](#actionerror) that reports invalid input to the caller of an action. Its constructor accepts an array of issues returned by a validator that implements [Standard Schema](https://standardschema.dev/).
 
-Use [`isInputError()`](#isinputerror) to identify the error when handling the action result.
+Astro returns an `ActionInputError` when the data sent to a JSON action fails [`input` validation](#input-validator). You can also throw the error yourself when validating the submitted data in your `handler`.
+
+The following example validates the data submitted to a `newsletter` form action, and throws an `ActionInputError` when the email address is invalid:
 
 ```ts title="src/actions/index.ts"
 import { ActionInputError, defineAction } from 'astro:actions';
@@ -162,6 +168,26 @@ export const server = {
   }),
 };
 ```
+
+Use [`isInputError()`](#isinputerror) to check whether an error returned by an action is an input validation error. In addition to the [`ActionError` properties](#code), an `ActionInputError` contains the following properties.
+
+#### `fields`
+
+<p>
+
+**Type:** `Record<string, string[] | undefined>`
+</p>
+
+Describes the error messages for each field that failed validation. Errors in a nested field are grouped under its top-level field (e.g. an invalid `address.city` adds a message to `fields.address`). Errors that do not belong to a field are only available in [`issues`](#issues).
+
+#### `issues`
+
+<p>
+
+**Type:** `ZodIssue[]`
+</p>
+
+An array of all the validation issues passed to the constructor. Issues from validators other than Zod are converted to Zod issues with a `custom` code.
 
 ### `isActionError()`
 
