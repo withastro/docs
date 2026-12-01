@@ -1,0 +1,437 @@
+---
+title: カスタムフォントの使用
+sidebar:
+  label: フォント
+description: >-
+  Astroのウェブサイトにカスタムフォントを追加しませんか？FontsourceでGoogle
+  Fontsを使ったり、任意のフォントを追加したりできます。
+i18nReady: true
+---
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+import ReadMore from '~/components/ReadMore.astro';
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+このガイドでは、プロジェクトに[Webフォント](https://developer.mozilla.org/ja/docs/Learn/CSS/Styling_text/Web_fonts)を追加して、コンポーネントで使う方法を紹介します。
+
+Astroでは、ファイルシステム上のフォントや、FontsourceやGoogleなどの各種フォントプロバイダーのフォントを、統一された[完全にカスタマイズ可能](/ja/reference/configuration-reference/#fonts)で型安全なAPIを通して使えます。
+
+Webフォントは、読み込み時とレンダリング時の両方でページのパフォーマンスに影響します。このAPIは、プリロードリンク、最適化されたフォールバック、推奨されるデフォルト値などの自動的な[Webフォント最適化](https://web.dev/learn/performance/optimize-web-fonts)により、サイトのパフォーマンス維持を助けます。[よくある使用例](#例)も参照してください。
+
+Fonts APIは、フォントをダウンロードしてキャッシュし、自分のサイトから配信することで、パフォーマンスとプライバシーに重点を置いています。これにより、ユーザーデータをサードパーティのサイトへ送信するのを避けられ、すべての訪問者に一貫したフォントセットを提供できます。
+
+## カスタムフォントの設定
+
+Astroプロジェクトへのカスタムフォントの登録は、Astro設定ファイルの[`fonts`オプション](/ja/reference/configuration-reference/#fonts)で行います。
+
+使うフォントごとに、[名前](/ja/reference/configuration-reference/#fontname)、[CSS変数](/ja/reference/configuration-reference/#fontcssvariable)、Astroフォントプロバイダーを指定する必要があります。
+
+Astroは[人気の高いフォントプロバイダー](/ja/reference/font-provider-reference/#built-in-providers)（Adobe、Bunny、Fontshare、Fontsource、Google、Google Icons、NPM）を組み込みでサポートし、独自のローカルフォントファイルも使えます。さらに、パフォーマンスと訪問者の体験を最適化するために、[フォント設定を細かくカスタマイズ](#フォントの詳細な設定)もできます。
+
+
+### ローカルフォントファイルの使用
+
+この例では、フォントファイル`DistantGalaxy.woff2`を使ってカスタムフォントを追加します。
+
+<Steps>
+
+1. フォントファイルを[`src/`ディレクトリ](/ja/basics/project-structure/#src)の中、たとえば`src/assets/fonts/`に配置します。
+
+2. Astro設定ファイルで、[ローカルフォントプロバイダー](/ja/reference/font-provider-reference/#local)を使って新しいフォントファミリーを作成し、含めるバリアントを指定します。
+
+    ```js title="astro.config.mjs"
+    import { defineConfig, fontProviders } from "astro/config";
+
+    export default defineConfig({
+      fonts: [{
+        provider: fontProviders.local(),
+        name: "DistantGalaxy",
+        cssVariable: "--font-distant-galaxy",
+        options: {
+          variants: [{
+            src: ['./src/assets/fonts/DistantGalaxy.woff2'],
+            weight: 'normal',
+            style: 'normal'
+          }]
+        }
+      }]
+    });
+    ```
+3. これでフォントの設定は完了です。プロジェクトで使えるように、[ページのheadへ追加](#カスタムフォントの適用)する準備ができました。
+
+</Steps>
+
+### Fontsourceの使用
+
+Astroは[複数のフォントプロバイダー](/ja/reference/font-provider-reference/#built-in-providers)を標準でサポートしています。Fontsourceへの対応により、Google Fontsやその他のオープンソースフォントを簡単に使えます。
+
+以下の例ではFontsourceを使ってカスタムフォントに対応しますが、手順はAstroの組み込みフォントプロバイダー（[Adobe](https://fonts.adobe.com/)や[Bunny](https://fonts.bunny.net/)など）でも同様です。
+
+<Steps>
+
+1. [Fontsourceのカタログ](https://fontsource.org/)で使いたいフォントを探します。この例では[Roboto](https://fontsource.org/fonts/roboto)を使います。
+
+2. Astro設定ファイルで、[Fontsourceプロバイダー](/ja/reference/font-provider-reference/#fontsource)を使って新しいフォントファミリーを作成します。
+
+    ```js title="astro.config.mjs"
+    import { defineConfig, fontProviders } from "astro/config";
+
+    export default defineConfig({
+      fonts: [{
+        provider: fontProviders.fontsource(),
+        name: "Roboto",
+        cssVariable: "--font-roboto",
+      }]
+    });
+    ```
+3. これでフォントの設定は完了です。プロジェクトで使えるように、[ページのheadへ追加](#カスタムフォントの適用)する準備ができました。
+
+</Steps>
+
+## カスタムフォントの適用
+
+フォントを[設定](#カスタムフォントの設定)したら、識別用のCSS変数とともにページのheadへ追加する必要があります。その後、ページのスタイルを定義する際にこの変数を使えます。
+
+<Steps>
+
+1. ページのheadに、必須の`cssVariable`プロパティを指定して[`<Font />`](/ja/reference/modules/astro-assets/#font-)コンポーネントをインポートして配置します。通常は専用の`Head.astro`コンポーネントか、[レイアウト](/ja/basics/layouts/)コンポーネントに直接書きます。
+
+    ```astro title="src/layouts/Layout.astro" ins={2,7}
+    ---
+    import { Font } from "astro:assets";
+    ---
+
+    <html>
+      <head>
+        <Font cssVariable="--font-distant-galaxy" />
+      </head>
+      <body>
+        <slot />
+      </body>
+    </html>
+    ```
+
+2. そのレイアウトでレンダリングされるすべてのページ（レイアウトコンポーネント自体を含む）で、フォントの`cssVariable`を使ってスタイルを定義し、カスタムフォントを適用できます。
+
+    以下の例では、`<h1>`見出しにはカスタムフォントが適用され、段落の`<p>`には適用されません。
+
+    ```astro title="src/pages/example.astro" ins={10-12}
+    ---
+    import Layout from "../layouts/Layout.astro";
+    ---
+    <Layout>
+      <h1>遠い昔、はるか彼方の銀河系で...</h1>
+
+      <p>カスタムフォントで見出しがずっとかっこよくなります！</p>
+
+      <style>
+      h1 {
+        font-family: var(--font-distant-galaxy);
+      }
+      </style>
+    </Layout>
+    ```
+
+</Steps>
+
+## フォントのプリロード
+
+フォントのプリロードは控えめにしてください。他の重要なリソースの読み込みを妨げたり、現在のページに不要なフォントをダウンロードしたりするおそれがあります。プリロードは、ファーストビューに表示されるコンテンツに必要な、最も重要なフォントだけに絞ることを検討してください。
+
+フォントをプリロードするには、対応する`<Font />`コンポーネントに[`preload`プロパティ](/ja/reference/modules/astro-assets/#preload)を渡します。1つのフォントに複数のファイルが対応する場合は、配列を渡してプリロードするファイルを指定もできます。
+
+```astro title="src/layouts/Layout.astro" {7}
+---
+import { Font } from "astro:assets";
+---
+
+<html>
+  <head>
+    <Font cssVariable="--font-distant-galaxy" preload />
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>
+```
+
+## Tailwindへのフォントの登録
+
+スタイリングに[Tailwind](/ja/guides/styling/#tailwind)を使っている場合、スタイルの適用に`font-face`CSSプロパティは使いません。
+
+代わりに、[カスタムフォントを設定](#カスタムフォントの設定)して[ページのheadへ追加](#カスタムフォントの適用)した後、Tailwindの設定を更新してフォントを登録する必要があります。
+
+    <Tabs>
+
+    <TabItem label="Tailwind CSS 4.0">
+
+    ```css title="src/styles/global.css" ins={4} ins="inline"
+    @import "tailwindcss";
+
+    @theme inline {
+      --font-sans: var(--font-roboto);
+    }
+    ```
+
+    </TabItem>
+
+    <TabItem label="Tailwind CSS 3.0">
+
+    ```js title="tailwind.config.mjs" ins={6-8}
+    /** @type {import("tailwindcss").Config} */
+    export default {
+      content: ["./src/**/*.{astro,html,js,jsx,md,mdx,svelte,ts,tsx,vue}"],
+      theme: {
+        extend: {},
+        fontFamily: {
+          sans: ["var(--font-roboto)"]
+        }
+      },
+      plugins: []
+    };
+    ```
+
+    </TabItem>
+
+    </Tabs>
+
+詳しくは、[Tailwindのカスタムフォントファミリーの追加に関するドキュメント](https://tailwindcss.com/docs/font-family#using-a-custom-value)を参照してください。
+
+## 可変フォントの使用
+
+プロジェクトで[可変フォント](https://developer.mozilla.org/ja/docs/Web/CSS/CSS_fonts/Variable_fonts_guide)を使うには、プロバイダーの設定で個別のウェイトではなく、利用可能なウェイトの範囲を指定します。
+
+<Tabs>
+<TabItem label="ローカルプロバイダー">
+
+[ローカルフォントファイルを使う](#ローカルフォントファイルの使用)場合、バリアントの[`weight`プロパティ](/ja/reference/font-provider-reference/#weight)に、そのフォントで利用可能な正確なウェイト範囲を表す文字列を設定することで、可変フォントとして指定できます。
+
+以下の例では、Interを利用可能なウェイト範囲を持つローカルの可変フォントとして設定しています。
+
+```js title="astro.config.mjs" {11}
+import { defineConfig, fontProviders } from "astro/config";
+
+export default defineConfig({
+  fonts: [{
+    provider: fontProviders.local(),
+    name: "Inter",
+    cssVariable: "--font-inter",
+    options: {
+      variants: [
+        {
+          weight: "100 900",
+          style: "normal",
+          src: ["./src/assets/fonts/InterVariable.woff2"],
+        },
+      ],
+    },
+  }]
+});
+```
+
+</TabItem>
+<TabItem label="その他のプロバイダー">
+
+可変フォントに対応した[他のプロバイダー（Fontsourceなど）](#fontsourceの使用)を使う場合は、[`weights`プロパティ](/ja/reference/configuration-reference/#fontweights)に、そのフォントで利用可能な正確なウェイト範囲を含む配列を設定することで、可変フォント版をリクエストできます。
+
+以下の例では、[FontsourceのFira Code](https://fontsource.org/fonts/fira-code)を利用可能なウェイト範囲を持つ可変フォントとしてダウンロードしています。
+
+```js title="astro.config.mjs" {9}
+import { defineConfig, fontProviders } from "astro/config";
+
+export default defineConfig({
+  fonts: [{
+    cssVariable: "--font-fira-code",
+    name: "Fira Code",
+    provider: fontProviders.fontsource(),
+    styles: ["normal"],
+    weights: ["300 700"],
+  }]
+});
+```
+
+</TabItem>
+</Tabs>
+
+## フォントフォールバックのカスタマイズ
+
+フォールバックフォントは、プライマリフォントがまだ読み込まれていない場合、文字が欠けている場合、何らかの理由で読み込めない場合に使われます。フォールバックフォントがプライマリフォントと大きく異なる場合、ページの読み込み中にレイアウトシフトが発生することがあります。
+
+これを避けるため、Astroは最後に[定義されたフォールバック](/ja/reference/configuration-reference/#fontfallbacks)が[ジェネリックフォントファミリー](https://developer.mozilla.org/ja/docs/Web/CSS/Reference/Properties/font-family#generic-name)の場合、そこから最適化されたフォールバックフォントの自動生成を試みます。デフォルトでは`sans-serif`が使われますが、プライマリフォントの意図した見た目と一致しないことがあります。フォント設定で調整できます。
+
+```mjs title="astro.config.mjs" {8}
+import { defineConfig, fontProviders } from "astro/config";
+
+export default defineConfig({
+  fonts: [{
+    provider: fontProviders.fontsource(),
+    name: "Cousine",
+    cssVariable: "--font-cousine",
+    fallbacks: ["monospace"]
+  }]
+});
+```
+
+フォント設定で[`font.optimizedFallbacks`](/ja/reference/configuration-reference/#fontoptimizedfallbacks)を`false`に設定すると、デフォルトの最適化を無効化もできます。その場合、Astroは追加の自動処理を行わず、設定で指定されたフォールバックフォントをそのまま使います。
+
+## プログラムによるフォントデータへのアクセス
+
+Astroは、プログラムからデータにアクセスするための低レベルAPIを公開しています。
+
+- [`fontData`](/ja/reference/modules/astro-assets/#fontdata)オブジェクトを通じたフォントファミリーのデータ
+- [`experimental_getFontFileURL()`](/ja/reference/modules/astro-assets/#experimental_getfontfileurl)関数によるフォントファイルのURL
+
+これは、[APIルート](/ja/guides/endpoints/#サーバーエンドポイントapiルート)で[Satori](https://github.com/vercel/satori)を使ってOpenGraph画像を生成するなど、フォントファイルへの直接アクセスが必要な高度なユースケースで役立ちます。
+
+`fontData`オブジェクトを使うと、Astroがプロジェクト用にダウンロードしたすべてのフォントファイルと、そのメタデータにアクセスできます。つまり、必要な特定のファイルを探すためのフォントファイルの絞り込みや、URLを解決した後のデータ取得は、利用者側で行う必要があります。
+
+以下の例では、[Satoriでサポートされる形式](https://github.com/vercel/satori?tab=readme-ov-file#fonts)で、フォントとその形式が[1つだけ設定されている](/ja/reference/configuration-reference/#fontformats)ことを前提に、静的ファイルエンドポイントでOpenGraph画像を生成しています。
+
+```tsx title="src/pages/og.png.ts" {2,14-15} "fontData[\"--font-roboto\"]"
+import type { APIRoute } from "astro";
+import { fontData, experimental_getFontFileURL } from "astro:assets";
+import satori from "satori";
+import { html } from "satori-html";
+import sharp from "sharp";
+
+export const GET: APIRoute = async (context) => {
+  const fontPath = fontData["--font-roboto"][0]?.src[0]?.url;
+
+  if (fontPath === undefined) {
+    throw new Error("Cannot find the font path.");
+  }
+
+  const url = experimental_getFontFileURL(fontPath, context.url);
+  const data = await fetch(url).then((res) => res.arrayBuffer());
+
+  const svg = await satori(
+    html`<div style="color: black;">hello, world</div>`,
+    {
+      width: 600,
+      height: 400,
+      fonts: [
+        {
+          name: "Roboto",
+          data,
+          weight: 400,
+          style: "normal",
+        },
+      ],
+    },
+  );
+
+  const pngBuffer = await sharp(Buffer.from(svg)) // 型安全のために依存関係へ `@types/node` が必要です
+    .resize(600, 400)
+    .png()
+    .toBuffer();
+
+  return new Response(new Uint8Array(pngBuffer), {
+    headers: {
+      "Content-Type": "image/png",
+    },
+  });
+};
+```
+
+## フォントの詳細な設定
+
+フォントファミリーは、ウェイトやスタイルなどのプロパティの組み合わせ（例：`weights: [500, 600]`と`styles: ["normal", "bold"]`）で定義されますが、ダウンロードしたいのはそのうち特定の組み合わせだけかもしれません。
+
+ダウンロードするフォントファイルをより細かく制御するには、同じフォント（つまり同じ`cssVariable`、`name`、`provider`プロパティを持つもの）を異なる組み合わせで複数回指定できます。Astroは結果をマージし、必要なファイルだけをダウンロードします。たとえば、通常体の500と600をダウンロードしつつ、イタリック体は500だけをダウンロードするといったことが可能です。
+
+```js title="astro.config.mjs"
+import { defineConfig, fontProviders } from "astro/config";
+
+export default defineConfig({
+  fonts: [
+    {
+      name: "Roboto",
+      cssVariable: "--roboto",
+      provider: fontProviders.google(),
+      weights: [500, 600],
+      styles: ["normal"]
+    },
+    {
+      name: "Roboto",
+      cssVariable: "--roboto",
+      provider: fontProviders.google(),
+      weights: [500],
+      styles: ["italic"]
+    }
+  ]
+});
+```
+
+## キャッシュ
+
+Fonts APIのキャッシュ実装は、開発時には実用的に、本番環境では効率的に動作するよう設計されています。ビルド時にはフォントファイルが`_astro/fonts`出力ディレクトリにコピーされるため、静的アセットのHTTPキャッシュ（通常は1年）の恩恵を受けられます。
+
+開発時にキャッシュをクリアするには、`.astro/fonts`ディレクトリを削除してください。ビルドキャッシュをクリアするには、`node_modules/.astro/fonts`ディレクトリを削除してください。
+
+## 例
+
+Astroのフォント機能は柔軟な設定オプションに基づいています。実際のプロジェクトのフォント設定は簡略化した例とは異なる場合があるため、以下では本番環境で使われるさまざまなフォント設定の例を示します。
+
+```js title="astro.config.mjs"
+import { defineConfig, fontProviders } from "astro/config";
+
+export default defineConfig({
+  fonts: [
+    {
+      name: "Roboto",
+      cssVariable: "--font-roboto",
+      provider: fontProviders.google(),
+      // デフォルトで含まれるもの：
+      // weights: [400] ,
+      // styles: ["normal", "italic"],
+      // subsets: ["latin"],
+      // fallbacks: ["sans-serif"],
+      // formats: ["woff2"],
+    },
+    {
+      name: "Inter",
+      cssVariable: "--font-inter",
+      provider: fontProviders.fontsource(),
+      // 実際に使うウェイトを指定
+      weights: [400, 500, 600, 700],
+      // 実際に使うスタイルを指定
+      styles: ["normal"],
+      // ページで使われる文字のフォントファイルだけをダウンロード
+      subsets: ["latin", "cyrillic"],
+      // より多くのフォント形式をダウンロード
+      formats: ["woff2", "woff"],
+    },
+    {
+      name: "JetBrains Mono",
+      cssVariable: "--font-jetbrains-mono",
+      provider: fontProviders.fontsource(),
+      // ページで使われる文字のフォントファイルだけをダウンロード
+      subsets: ["latin", "latin-ext"],
+      // 意図した見た目に合うフォールバックフォントファミリーを使う
+      fallbacks: ["monospace"],
+    },
+    {
+      name: "Poppins",
+      cssVariable: "--font-poppins",
+      provider: fontProviders.local(),
+      options: {
+        // ウェイトとスタイルが指定されていないため、
+        // Astroがバリアントごとに推測します
+        variants: [
+          {
+            src: [
+              "./src/assets/fonts/Poppins-regular.woff2",
+              "./src/assets/fonts/Poppins-regular.woff",
+            ]
+          },
+          {
+            src: [
+              "./src/assets/fonts/Poppins-bold.woff2",
+              "./src/assets/fonts/Poppins-bold.woff",
+            ]
+          },
+        ]
+      }
+    }
+  ],
+});
+```
