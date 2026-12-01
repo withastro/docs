@@ -1,0 +1,386 @@
+---
+title: Migrando desde Create React App (CRA)
+description: Consejos para migrar un proyecto existente de Create React App a Astro
+sidebar:
+  label: Create React App
+type: migration
+stub: true
+framework: Create React App
+i18nReady: true
+---
+import AstroJSXTabs from '~/components/tabs/AstroJSXTabs.astro';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+import { FileTree } from '@astrojs/starlight/components';
+import ReadMore from '~/components/ReadMore.astro';
+import Badge from "~/components/Badge.astro"
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+¡La [integración de React](/es/guides/integrations-guide/react/) de Astro brinda soporte para [usar componentes de React dentro de componentes de Astro](/es/guides/framework-components/), incluyendo aplicaciones de React completas como Create React App (CRA)!
+
+```astro title="src/pages/index.astro"
+---
+// Importa el componente raíz App
+import App from '../cra-project/App.jsx';
+---
+<!-- Usa una directiva de cliente para cargar tu aplicación -->
+<App client:load />
+```
+
+<ReadMore>Descubre cómo [construir una aplicación de una sola página (SPA) con Astro](https://logsnag.com/blog/react-spa-with-astro) <Badge text="External" /> usando React Router.</ReadMore>
+
+Muchas aplicaciones "simplemente funcionarán" como aplicaciones de React completas cuando las agregues directamente a tu proyecto de Astro con la integración de React instalada. Esta es una excelente manera de poner en marcha tu proyecto de inmediato y mantener tu aplicación funcionando mientras migras a Astro.
+
+Con el tiempo, puedes convertir tu estructura pieza por pieza en una combinación de componentes `.astro` y `.jsx`. ¡Probablemente descubrirás que necesitas menos componentes de React de los que crees!
+
+Aquí tienes algunos conceptos clave y estrategias de migración para ayudarte a comenzar. ¡Usa el resto de nuestra documentación y nuestra [comunidad de Discord](https://astro.build/chat) para seguir adelante!
+
+## Similitudes clave entre CRA y Astro
+
+- La [sintaxis de los archivos `.astro` es similar a JSX](/es/reference/astro-syntax/#diferencias-entre-astro-y-jsx). Escribir en Astro debería resultarte familiar.
+
+- Astro utiliza enrutamiento basado en archivos y [permite que páginas con nombres especiales creen rutas dinámicas](/es/guides/routing/#rutas-dinámicas).
+
+- Astro está [basado en componentes](/es/basics/astro-components/), y la estructura de tu marcado será similar antes y después de tu migración.
+
+- Astro tiene [integraciones oficiales para React, Preact y Solid](/es/guides/integrations-guide/react/), por lo que puedes usar tus componentes JSX existentes. Ten en cuenta que en Astro, estos archivos **deben** tener una extensión `.jsx` o `.tsx`.
+
+- Astro tiene soporte para [instalar paquetes NPM](/es/guides/imports/#paquetes-npm), incluidas las bibliotecas de React. Muchas de tus dependencias existentes funcionarán en Astro.
+
+## Diferencias clave entre CRA y Astro
+
+Cuando reconstruyas tu sitio de CRA en Astro, notarás algunas diferencias importantes:
+
+- CRA es una aplicación de una sola página que usa `index.js` como la raíz de tu proyecto. Astro es un sitio de múltiples páginas, y `index.astro` es tu página de inicio.
+
+- Los [componentes `.astro`](/es/basics/astro-components/) no se escriben como funciones exportadas que devuelven la plantilla de la página. En su lugar, dividirás tu código en una "valla de código" para tu JavaScript y un cuerpo exclusivamente para el HTML que generas.
+
+- [Orientado al contenido](/es/concepts/why-astro/#orientado-al-contenido): Astro fue diseñado para mostrar tu contenido y permitirte optar por la interactividad solo cuando sea necesario. Una aplicación de CRA existente podría estar construida para una alta interactividad del lado del cliente y podría requerir técnicas avanzadas de Astro para incluir elementos que son más difíciles de replicar usando componentes `.astro`, como los paneles de control (dashboards).
+
+## Agrega tu CRA a Astro
+
+Tu aplicación existente se puede renderizar directamente dentro de un nuevo proyecto de Astro, a menudo sin cambios en el código de tu aplicación.
+
+### Crea un nuevo proyecto de Astro
+
+Usa el comando `create astro` de tu gestor de paquetes para iniciar el asistente CLI de Astro y selecciona un nuevo proyecto de Astro "vacío" ("empty").
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```shell
+  npm create astro@latest
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```shell
+  pnpm create astro@latest
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```shell
+  yarn create astro@latest
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+### Agrega integraciones y dependencias
+Agrega la integración de React usando el comando `astro add` de tu gestor de paquetes. Si tu aplicación usa otros paquetes compatibles con el comando `astro add`, como Tailwind y MDX, puedes agregarlos todos con un solo comando:
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```shell
+  npx astro add react
+  npx astro add react tailwind mdx
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```shell
+  pnpm astro add react
+  pnpm astro add react tailwind mdx
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```shell
+  yarn astro add react
+  yarn astro add react tailwind mdx
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+Si tu CRA requiere alguna dependencia (por ejemplo, paquetes NPM), instálalas individualmente usando la línea de comandos o agregándolas manualmente al `package.json` de tu nuevo proyecto de Astro y luego ejecutando un comando de instalación. Ten en cuenta que muchas, pero no todas, las dependencias de React funcionarán en Astro.
+
+### Agrega los archivos de tu aplicación existente
+
+Copia los archivos y carpetas fuente de tu proyecto existente de Create React App (CRA) (por ejemplo, `components`, `hooks`, `styles`, etc.) en una nueva carpeta dentro de `src/`, manteniendo su estructura de archivos para que tu aplicación siga funcionando. Ten en cuenta que todas las extensiones de archivo `.js` deben renombrarse a `.jsx` o `.tsx`.
+
+No incluyas ningún archivo de configuración. Usarás los propios archivos `astro.config.mjs`, `package.json` y `tsconfig.json` de Astro.
+
+Mueve el contenido de la carpeta `public/` de tu aplicación (por ejemplo, los recursos estáticos) a la carpeta `public/` de Astro.
+
+<FileTree>
+- public/
+  - logo.png
+  - favicon.ico
+  - ...
+- src/
+  - cra-project/
+    - App.jsx
+    - ...
+  - pages/
+    - index.astro
+- astro.config.mjs
+- package.json
+- tsconfig.json
+</FileTree>
+
+### Renderiza tu aplicación
+
+Importa el componente raíz de tu aplicación en la sección de frontmatter de `index.astro` y luego renderiza el componente `<App />` en la plantilla de tu página:
+
+```astro title="src/pages/index.astro"
+---
+import App from '../cra-project/App.jsx';
+---
+<App client:load />
+```
+
+:::note[Directivas de cliente]
+Tu aplicación necesita una [directiva de cliente](/es/reference/directives-reference/#directivas-del-cliente) para la interactividad. Astro renderizará tu aplicación de React como HTML estático hasta que optes por usar JavaScript del lado del cliente.
+
+Usa `client:load` para asegurarte de que tu aplicación se cargue inmediatamente desde el servidor, o `client:only="react"` para omitir el renderizado en el servidor y ejecutar tu aplicación completamente del lado del cliente.
+:::
+
+## Convierte tu CRA a Astro
+
+Después de [agregar tu aplicación existente a Astro](#agrega-tu-cra-a-astro), ¡probablemente querrás convertir tu propia aplicación a Astro!
+
+Replicarás un diseño similar basado en componentes [usando componentes de plantillas HTML de Astro para tu estructura básica](/es/basics/astro-components/), mientras importas e incluyes componentes individuales de React (¡que pueden ser aplicaciones completas!) para las islas de interactividad.
+
+Cada migración será diferente y puede hacerse de forma incremental sin interrumpir tu aplicación en funcionamiento. Convierte piezas individuales a tu propio ritmo para que, con el tiempo, una parte cada vez mayor de tu aplicación funcione con componentes de Astro.
+
+A medida que conviertas tu aplicación de React, decidirás qué componentes de React [reescribirás como componentes de Astro](#convertir-archivos-jsx-en-archivos-astro). Tu única restricción es que los componentes de Astro pueden importar componentes de React, pero los componentes de React solo deben importar otros componentes de React:
+
+```astro title="src/pages/static-components.astro" ins={2,7}
+---
+import MyReactComponent from '../components/MyReactComponent.jsx';
+---
+<html>
+  <body>
+    <h1>¡Usa componentes de React directamente en Astro!</h1>
+    <MyReactComponent />
+  </body>
+</html>
+```
+
+En lugar de importar componentes de Astro dentro de componentes de React, puedes anidar componentes de React dentro de un único componente de Astro:
+
+```astro title="src/pages/nested-components.astro" {2,3,5,8,10}
+---
+import MyReactSidebar from '../components/MyReactSidebar.jsx';
+import MyReactButton from '../components/MyReactButton.jsx';
+---
+<MyReactSidebar>
+  <p>Aquí tienes una barra lateral con algo de texto y un botón.</p>
+  <div slot="actions">
+    <MyReactButton client:idle />
+  </div>
+</MyReactSidebar>
+```
+
+
+Puede resultarte útil aprender sobre las [islas de Astro](/es/concepts/islands/) y los [componentes de Astro](/es/basics/astro-components/) antes de reestructurar tu CRA como un proyecto de Astro.
+
+
+### Compara: JSX vs Astro
+
+Compara el siguiente componente de CRA y su componente de Astro correspondiente:
+
+<AstroJSXTabs>
+  <Fragment slot="jsx">
+    ```jsx title="StarCount.jsx"
+    import React, { useState, useEffect } from 'react';
+import Header from './Header';
+import Footer from './Footer';
+
+const Component = () => {
+    const [stars, setStars] = useState(0);
+    const [message, setMessage] = useState('');
+
+    useEffect(() => {
+        const fetchData = async () => {
+            const res = await fetch('https://api.github.com/repos/withastro/astro');
+            const json = await res.json();
+
+            setStars(json.stargazers_count || 0);
+            setMessage(json.message);
+        };
+
+        fetchData();
+    }, []);
+
+    return (
+        <>
+            <Header />
+            <p style={{
+                backgroundColor: `#f4f4f4`,
+                padding: `1em 1.5em`,
+                textAlign: `center`,
+                marginBottom: `1em`
+            }}>Astro tiene {stars} 🧑‍🚀</p>
+            <Footer />
+        </>
+    )
+};
+
+export default Component;
+    ```
+  </Fragment>
+  <Fragment slot="astro">
+    ```astro title="StarCount.astro"
+    ---
+    import Header from './Header.astro';
+    import Footer from './Footer.astro';
+    import './layout.css';
+    const res = await fetch('https://api.github.com/repos/withastro/astro')
+    const json = await res.json();
+    const message = json.message;
+    const stars = json.stargazers_count || 0;
+    ---
+    <Header />
+    <p class="banner">Astro tiene {stars} 🧑‍🚀</p>
+    <Footer />
+    <style>
+      .banner {
+        background-color: #f4f4f4; 
+        padding: 1em 1.5em;
+        text-align: center;
+        margin-bottom: 1em;
+      }
+    </style>
+    ```
+  </Fragment>
+</AstroJSXTabs>
+
+
+### Convertir archivos JSX en archivos `.astro`
+
+Aquí tienes algunos consejos para convertir un componente `.js` de CRA en un componente `.astro`:
+
+1. Usa el JSX que devuelve la función del componente de CRA existente como base para tu plantilla HTML.
+
+2. Cambia cualquier [sintaxis de CRA o JSX a Astro](#referencia-convierte-la-sintaxis-de-cra-a-astro) o a los estándares web de HTML. Esto incluye `{children}` y `className`, por ejemplo.
+
+3. Mueve todo el JavaScript necesario, incluidas las declaraciones de importación, a una ["valla de código" (`---`)](/es/basics/astro-components/#script-de-un-componente). Nota: en Astro, el JavaScript para [renderizar contenido condicionalmente](/es/reference/astro-syntax/#html-dinamico) a menudo se escribe directamente dentro de la plantilla HTML.
+
+4. Usa [`Astro.props`](/es/reference/api-reference/#props) para acceder a cualquier prop adicional que antes se pasaba a tu función de CRA.
+
+5. Decide si alguno de los componentes importados también necesita convertirse a Astro. Puedes mantenerlos como componentes de React por ahora, o para siempre. Pero, con el tiempo, es posible que quieras convertirlos en componentes `.astro`, ¡especialmente si no necesitan ser interactivos!
+
+6. Reemplaza `useEffect()` con declaraciones de importación o con [`import.meta.glob()`](/es/guides/imports/#importmetaglob) para consultar tus archivos locales. Usa `fetch()` para obtener datos externos.
+
+### Migrando pruebas
+
+Como Astro genera HTML sin procesar, es posible escribir pruebas de extremo a extremo usando la salida del paso de compilación. Cualquier prueba de extremo a extremo escrita previamente podría funcionar sin cambios si has podido igualar el marcado de tu sitio de CRA. Las bibliotecas de pruebas como Jest y React Testing Library se pueden importar y usar en Astro para probar tus componentes de React.
+
+Consulta la [guía de pruebas](/es/guides/testing/) de Astro para obtener más información.
+
+## Referencia: Convierte la sintaxis de CRA a Astro
+
+### Importaciones de CRA a Astro
+
+Actualiza cualquier [importación de archivos](/es/guides/imports/) para que haga referencia exactamente a rutas de archivo relativas. Esto se puede hacer usando [alias de importación](/es/guides/typescript/#alias-de-importación), o escribiendo una ruta relativa completa.
+
+Ten en cuenta que los archivos `.astro` y varios otros tipos de archivo deben importarse con su extensión de archivo completa.
+
+```astro title="src/pages/authors/Fred.astro"
+---
+import Card from '../../components/Card.astro';
+---
+<Card />
+```
+
+### Props children de CRA a Astro
+
+Convierte cualquier instancia de `{children}` en un `<slot />` de Astro. Astro no necesita recibir `{children}` como una prop de función y renderizará automáticamente el contenido hijo en un `<slot />`.
+
+```astro title="src/components/MyComponent.astro" del={3-9} ins={11-13}
+---
+---
+export default function MyComponent(props) { 
+    return (
+      <div>
+        {props.children}
+      </div>
+    );  
+}
+
+<div>
+  <slot />
+</div>
+```
+
+Los componentes de React que pasan múltiples conjuntos de hijos se pueden migrar a un componente de Astro usando [slots con nombre](/es/basics/astro-components/#slots-con-nombre).
+
+Consulta más sobre el [uso específico de `<slot />` en Astro](/es/basics/astro-components/#slots).
+
+### Obtención de datos de CRA a Astro
+
+Obtener datos en un componente de Create React App es similar a Astro, con algunas pequeñas diferencias.
+
+Necesitarás eliminar cualquier instancia de un hook de efectos secundarios (`useEffect`) y reemplazarla por `import.meta.glob()` o `getCollection()`/`getEntry()` para acceder a datos de otros archivos en el código fuente de tu proyecto.
+
+Para [obtener datos remotos](/es/guides/data-fetching/), usa `fetch()`.
+
+Estas solicitudes de datos se realizan en el frontmatter del componente de Astro y usan await de nivel superior.
+
+```astro title="src/pages/index.astro"
+---
+import { getCollection } from 'astro:content';
+
+// Obtiene todas las entradas de `src/content/blog/`
+const allBlogPosts = await getCollection('blog');
+
+// Obtiene todas las entradas de `src/pages/posts/`
+const allPosts = Object.values(import.meta.glob('../pages/post/*.md', { eager: true }));
+
+// Obtiene datos remotos
+const response = await fetch('https://randomuser.me/api/');
+const data = await response.json();
+const randomUser = data.results[0];
+---
+```
+
+Consulta más sobre la importación de archivos locales con [`import.meta.glob()`](/es/guides/imports/#importmetaglob), [consultas con colecciones de contenido](/es/guides/content-collections/#querying-build-time-collections) u [obtención de datos remotos](/es/guides/data-fetching/).
+
+### Estilos de CRA a Astro
+
+Es posible que necesites reemplazar cualquier [biblioteca de CSS-in-JS](https://github.com/withastro/astro/issues/4432) (por ejemplo, styled-components) por otras opciones de CSS disponibles en Astro.
+
+Si es necesario, convierte cualquier objeto de estilo en línea (`style={{ fontWeight: "bold" }}`) en atributos de estilo HTML en línea (`style="font-weight:bold;"`). O usa una [etiqueta `<style>` de Astro](/es/guides/styling/#estilando-en-astro) para estilos CSS con alcance local.
+
+```astro title="src/components/Card.astro" del={1} ins={2}
+<div style={{backgroundColor: `#f4f4f4`, padding: `1em`}}>{message}</div>
+<div style="background-color: #f4f4f4; padding: 1em;">{message}</div>
+```
+
+Tailwind es compatible después de instalar el [plugin de Vite para Tailwind](/es/guides/styling/#tailwind). ¡No se requieren cambios en tu código de Tailwind existente!
+
+Consulta más sobre [estilos en Astro](/es/guides/styling/).
+
+
+## Solución de problemas
+
+¡Tu CRA podría "simplemente funcionar" en Astro! Pero es probable que necesites hacer pequeños ajustes para replicar la funcionalidad y/o los estilos de tu aplicación existente.
+
+Si no encuentras las respuestas en esta documentación, visita el [Discord de Astro](https://astro.build/chat) y haz tus preguntas en nuestro foro de soporte.
+
+## Recursos de la Comunidad
+
+<CardGrid>
+
+  <LinkCard title="Code Fix: The SIBA Website's Move from Create-React-App to Astro" href="https://brittanisavery.com/post/move-siba-to-astro"/>
+
+</CardGrid>
+
+:::note[¿Tienes un recurso para compartir?]
+Si encontraste (¡o hiciste!) un video o una publicación de blog útil sobre la conversión de una aplicación de Create React App a Astro, [¡agrégalo a esta lista!](https://github.com/withastro/docs/edit/main/src/content/docs/en/guides/migrate-to-astro/from-create-react-app.mdx)
+:::
