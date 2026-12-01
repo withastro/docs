@@ -1,0 +1,313 @@
+---
+title: Scalekit y Astro
+description: Añade autenticación a tu proyecto de Astro con Scalekit
+sidebar:
+  label: Scalekit
+type: backend
+logo: scalekit
+i18nReady: true
+---
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro'
+import ReadMore from '~/components/ReadMore.astro';
+import { FileTree } from '@astrojs/starlight/components';
+
+[Scalekit](https://scalekit.com/) es una plataforma de autenticación diseñada para aplicaciones B2B y de IA. Ofrece inicio de sesión social, SSO empresarial, enlaces mágicos y más, gestionando todo el flujo de OAuth 2.0 / OIDC para que recibas los tokens y el perfil del usuario sin necesidad de construir ninguna interfaz de inicio de sesión. Un único entorno de Scalekit admite múltiples aplicaciones (por ejemplo, `app.yourcompany.com` y `docs.yourcompany.com`), de modo que tus usuarios se autentican una sola vez y comparten la misma sesión en todas tus propiedades.
+
+## Inicializar Scalekit en Astro
+
+### Requisitos previos
+
+- Una cuenta y un entorno de Scalekit. Si no tienes uno, puedes registrarte gratis en [scalekit.com](https://scalekit.com/) y crear un nuevo entorno.
+- Un proyecto de Astro con [`output: 'server'` para el renderizado bajo demanda](/es/guides/on-demand-rendering/) habilitado.
+- Credenciales de Scalekit para tu entorno. Puedes encontrarlas en la sección **Settings > API Credentials** de tu panel de Scalekit.
+  - `SCALEKIT_ENVIRONMENT_URL`: La URL de tu entorno de Scalekit.
+  - `SCALEKIT_CLIENT_ID`: Tu ID de cliente de Scalekit.
+  - `SCALEKIT_CLIENT_SECRET`: Tu secreto de cliente de Scalekit.
+  - `SCALEKIT_REDIRECT_URI`: La URL de callback a la que Scalekit redirigirá tras el inicio de sesión (p. ej., `http://localhost:4321/api/auth/callback`). Regístrala en tu panel de Scalekit en **Settings > Redirects**.
+
+### Añadir credenciales de Scalekit
+
+Para añadir tus credenciales de Scalekit a tu proyecto de Astro, agrega lo siguiente a tu archivo `.env`:
+
+```ini title=".env"
+SCALEKIT_ENVIRONMENT_URL=YOUR_SCALEKIT_ENVIRONMENT_URL
+SCALEKIT_CLIENT_ID=YOUR_SCALEKIT_CLIENT_ID
+SCALEKIT_CLIENT_SECRET=YOUR_SCALEKIT_CLIENT_SECRET
+SCALEKIT_REDIRECT_URI=http://localhost:4321/api/auth/callback
+```
+
+Ahora, estas variables de entorno están disponibles en tu proyecto.
+
+Si quieres tener IntelliSense para tus variables de entorno, edita o crea el archivo `env.d.ts` en tu directorio `src/` y añade lo siguiente:
+
+```ts title="src/env.d.ts"
+/// <reference types="astro/client" />
+
+interface ImportMetaEnv {
+  readonly SCALEKIT_ENVIRONMENT_URL: string;
+  readonly SCALEKIT_CLIENT_ID: string;
+  readonly SCALEKIT_CLIENT_SECRET: string;
+  readonly SCALEKIT_REDIRECT_URI: string;
+}
+
+interface ImportMeta {
+  readonly env: ImportMetaEnv;
+}
+
+declare namespace App {
+  interface Locals {
+    user?: {
+      sub: string;
+      email?: string;
+      name?: string;
+    };
+  }
+}
+```
+
+<ReadMore>Lee más sobre las [variables de entorno](/es/guides/environment-variables/) y los archivos `.env` en Astro.</ReadMore>
+
+Tu proyecto debería incluir ahora estos archivos:
+
+<FileTree title="Estructura del proyecto">
+- src/
+  - **env.d.ts**
+- **.env**
+- astro.config.mjs
+- package.json
+</FileTree>
+
+### Instalar dependencias
+
+Para conectarte a Scalekit, instala `@scalekit-sdk/node` en tu proyecto.
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```shell
+  npm install @scalekit-sdk/node
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```shell
+  pnpm add @scalekit-sdk/node
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```shell
+  yarn add @scalekit-sdk/node
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+A continuación, crea una carpeta llamada `lib` en tu directorio `src/` y añade un archivo de cliente de Scalekit:
+
+```ts title="src/lib/scalekit.ts"
+import { ScalekitClient } from "@scalekit-sdk/node";
+
+export const scalekit = new ScalekitClient(
+  import.meta.env.SCALEKIT_ENVIRONMENT_URL,
+  import.meta.env.SCALEKIT_CLIENT_ID,
+  import.meta.env.SCALEKIT_CLIENT_SECRET,
+);
+
+export const REDIRECT_URI =
+  import.meta.env.SCALEKIT_REDIRECT_URI ?? "http://localhost:4321/api/auth/callback";
+```
+
+Ahora, tu proyecto debería incluir estos archivos:
+
+<FileTree title="Estructura del proyecto">
+- src/
+  - lib/
+    - **scalekit.ts**
+  - env.d.ts
+- .env
+- package.json
+</FileTree>
+
+## Añadir autenticación con Scalekit
+
+Scalekit gestiona la autenticación mediante un flujo estándar de redirección OAuth 2.0 / OIDC. Tu aplicación envía a los usuarios a Scalekit, estos inician sesión y Scalekit los redirige de vuelta a tu URL de callback con un código de autorización que intercambias por tokens. Esta guía utiliza el flujo de código de autorización (Authorization Code) con un secreto de cliente, adecuado para aplicaciones renderizadas en el servidor.
+
+:::tip
+Si prefieres no usar un secreto de cliente, Scalekit también admite el [flujo PKCE](https://docs.scalekit.com/authenticate/fsa/multiapp/single-page-app/).
+:::
+
+### Crear endpoints de autenticación en el servidor
+
+Para añadir autenticación a tu proyecto, tendrás que crear tres endpoints de servidor:
+
+- `GET /api/auth/login`: redirige a los usuarios a Scalekit para iniciar sesión.
+- `GET /api/auth/callback`: intercambia el código de autorización por tokens y establece las cookies de sesión.
+- `GET /api/auth/logout`: elimina las cookies de sesión y finaliza la sesión de Scalekit.
+
+Crea estos endpoints en el directorio `src/pages/api/auth/` de tu proyecto. Tu proyecto debería incluir ahora estos archivos nuevos:
+
+<FileTree title="Estructura del proyecto">
+- src/
+  - lib/
+    - scalekit.ts
+  - pages/
+    - api/
+      - auth/
+        - **login.ts**
+        - **callback.ts**
+        - **logout.ts**
+  - env.d.ts
+- .env
+- astro.config.mjs
+- package.json
+</FileTree>
+
+`login.ts` genera una URL de autorización y redirige al usuario a Scalekit para iniciar sesión.
+
+```ts title="src/pages/api/auth/login.ts"
+import type { APIRoute } from "astro";
+import { scalekit, REDIRECT_URI } from "../../../lib/scalekit";
+
+export const GET: APIRoute = async () => {
+  const url = scalekit.getAuthorizationUrl(REDIRECT_URI, {
+    scopes: ["openid", "profile", "email", "offline_access"],
+  });
+  return Response.redirect(url);
+};
+```
+
+`callback.ts` recibe el código de autorización de Scalekit, lo intercambia por tokens y los almacena en cookies HttpOnly.
+
+```ts title="src/pages/api/auth/callback.ts"
+import type { APIRoute } from "astro";
+import { scalekit, REDIRECT_URI } from "../../../lib/scalekit";
+
+export const GET: APIRoute = async ({ request, cookies }) => {
+  const url = new URL(request.url);
+  const code = url.searchParams.get("code");
+
+  if (!code) {
+    return Response.redirect(new URL("/", request.url).origin);
+  }
+
+  const { user, idToken, accessToken, refreshToken } =
+    await scalekit.authenticateWithCode(code, REDIRECT_URI);
+
+  const secure = url.protocol === "https:";
+  const cookieOptions = { httpOnly: true, path: "/", sameSite: "lax" as const, secure };
+
+  cookies.set("sk-id-token", idToken, cookieOptions);
+  cookies.set("sk-access-token", accessToken, cookieOptions);
+  cookies.set("sk-refresh-token", refreshToken, cookieOptions);
+
+  return Response.redirect(new URL("/", request.url).origin);
+};
+```
+
+`logout.ts` elimina las cookies de sesión y redirige al endpoint de cierre de sesión de Scalekit para finalizar la sesión en Scalekit.
+
+```ts title="src/pages/api/auth/logout.ts"
+import type { APIRoute } from "astro";
+import { scalekit } from "../../../lib/scalekit";
+
+export const GET: APIRoute = async ({ request, cookies }) => {
+  const idToken = cookies.get("sk-id-token")?.value;
+
+  cookies.delete("sk-id-token", { path: "/" });
+  cookies.delete("sk-access-token", { path: "/" });
+  cookies.delete("sk-refresh-token", { path: "/" });
+
+  const logoutUrl = scalekit.getLogoutUrl({
+    idTokenHint: idToken,
+    postLogoutRedirectUri: new URL("/", request.url).origin,
+  });
+
+  return Response.redirect(logoutUrl);
+};
+```
+
+:::note
+El valor `postLogoutRedirectUri` pasado a `getLogoutUrl()` debe estar registrado como URI de redirección posterior al cierre de sesión permitida en tu panel de Scalekit; de lo contrario, Scalekit rechazará la solicitud de cierre de sesión.
+:::
+
+### Añadir middleware de sesión
+
+Crea un archivo `src/middleware.ts` para validar el token de acceso en cada solicitud y rellenar `Astro.locals.user` con el perfil del usuario autenticado. Cuando el token de acceso caduca, el middleware lo actualiza automáticamente usando el token de actualización.
+
+```ts title="src/middleware.ts"
+import { defineMiddleware } from "astro:middleware";
+import type { IdTokenClaim } from "@scalekit-sdk/node";
+import { scalekit } from "./lib/scalekit";
+
+export const onRequest = defineMiddleware(async (context, next) => {
+  const accessToken = context.cookies.get("sk-access-token")?.value;
+
+  if (accessToken) {
+    try {
+      const claims = await scalekit.validateToken<IdTokenClaim>(accessToken);
+      context.locals.user = {
+        sub: claims.sub,
+        email: claims.email,
+        name: claims.name,
+      };
+    } catch {
+      // Token de acceso no válido o caducado — intenta actualizarlo
+      const refreshToken = context.cookies.get("sk-refresh-token")?.value;
+      if (refreshToken) {
+        try {
+          const { accessToken: newToken } =
+            await scalekit.refreshAccessToken(refreshToken);
+
+          const secure = new URL(context.request.url).protocol === "https:";
+          context.cookies.set("sk-access-token", newToken, {
+            httpOnly: true,
+            path: "/",
+            sameSite: "lax",
+            secure,
+          });
+
+          const claims = await scalekit.validateToken<IdTokenClaim>(newToken);
+          context.locals.user = {
+            sub: claims.sub,
+            email: claims.email,
+            name: claims.name,
+          };
+        } catch {
+          // Error al actualizar — elimina las cookies de sesión
+          context.cookies.delete("sk-id-token", { path: "/" });
+          context.cookies.delete("sk-access-token", { path: "/" });
+          context.cookies.delete("sk-refresh-token", { path: "/" });
+        }
+      }
+    }
+  }
+
+  return next();
+});
+```
+
+### Crear una página autenticada
+
+Ahora que tu middleware rellena `Astro.locals.user`, puedes crear páginas que muestren contenido diferente según el estado de autenticación.
+
+`dashboard.astro` es una página accesible únicamente para usuarios autenticados. Lee el usuario desde `Astro.locals`, configurado por el middleware, y redirige a la página de inicio si el usuario no ha iniciado sesión.
+
+```astro title="src/pages/dashboard.astro"
+---
+import Layout from "../layouts/Layout.astro";
+
+const user = Astro.locals.user;
+
+if (!user) {
+  return Astro.redirect("/");
+}
+---
+
+<Layout title="Panel">
+  <h1>Bienvenido, {user.name ?? user.email}</h1>
+  <p>Has iniciado sesión.</p>
+  <a href="/api/auth/logout">Cerrar sesión</a>
+</Layout>
+```
+
+## Recursos de la Comunidad
+
+- [Documentación del SDK de Node.js de Scalekit](https://github.com/scalekit-inc/scalekit-sdk-node)
+- [Tutorial de blog en Astro con autenticación de Scalekit (flujo de código de autorización)](https://github.com/scalekit-developers/astro-scalekit-auth-example)
