@@ -1,0 +1,437 @@
+---
+title: StrapiとAstro
+description: ヘッドレスCMSのStrapiを使ってAstroプロジェクトにコンテンツを追加する
+sidebar:
+  label: Strapi
+type: cms
+logo: strapi
+stub: false
+i18nReady: true
+---
+import { Steps } from '@astrojs/starlight/components';
+import { FileTree } from '@astrojs/starlight/components';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+import ReadMore from '~/components/ReadMore.astro';
+
+[Strapi](https://strapi.io/)はカスタマイズ可能なオープンソースのヘッドレスCMSです。
+
+## Astroとの統合
+
+このガイドでは、StrapiとAstroを連携させるラッパー関数を作成します。
+
+### 前提条件
+
+始める前に以下のものを用意します。
+
+1. **Astroプロジェクト**。まだプロジェクトがない場合は、[インストールガイド](/ja/install-and-setup/)に沿ってすぐに作成できます。
+2. **Strapi CMSサーバー**。[ローカル環境にStrapiサーバーをセットアップ](https://docs.strapi.io/dev-docs/quick-start)できます。
+
+### `.env`にStrapiのURLを追加する
+
+AstroでStrapiのURLを使うには、プロジェクトのルートに`.env`ファイルを作成し（すでにある場合はそのファイルを使い）、以下の変数を追加します。
+
+```ini title=".env"
+STRAPI_URL="http://127.0.0.1:1337" # or use your IP address
+```
+
+Astroプロジェクトでこの環境変数を使うために、開発サーバーを再起動します。
+
+環境変数にIntelliSenseを使う場合は、`src/`ディレクトリに`env.d.ts`ファイルを作成し、以下のように`ImportMetaEnv`を設定します。
+```ts title="src/env.d.ts"
+interface ImportMetaEnv {
+  readonly STRAPI_URL: string;
+}
+```
+
+プロジェクトのルートディレクトリは以下の構成になります。
+
+<FileTree title="Project Structure">
+  - src/
+    - **env.d.ts**
+  - **.env**
+  - astro.config.mjs
+  - package.json
+</FileTree>
+
+<ReadMore>Astroでの環境変数や`.env`ファイルの使い方については、[環境変数のガイド](/ja/guides/environment-variables/)を参照してください。</ReadMore>
+
+### APIラッパーを作成する
+
+`src/lib/strapi.ts`ファイルを作成し、Strapi APIとやり取りするためのラッパー関数を追加します。
+
+```ts title="src/lib/strapi.ts"
+interface Props {
+  endpoint: string;
+  query?: Record<string, string>;
+  wrappedByKey?: string;
+  wrappedByList?: boolean;
+}
+
+/**
+ * Fetches data from the Strapi API
+ * @param endpoint - The endpoint to fetch from
+ * @param query - The query parameters to add to the url
+ * @param wrappedByKey - The key to unwrap the response from
+ * @param wrappedByList - If the response is a list, unwrap it
+ * @returns
+ */
+export default async function fetchApi<T>({
+  endpoint,
+  query,
+  wrappedByKey,
+  wrappedByList,
+}: Props): Promise<T> {
+  if (endpoint.startsWith('/')) {
+    endpoint = endpoint.slice(1);
+  }
+
+  const url = new URL(`${import.meta.env.STRAPI_URL}/api/${endpoint}`);
+
+  if (query) {
+    Object.entries(query).forEach(([key, value]) => {
+      url.searchParams.append(key, value);
+    });
+  }
+  const res = await fetch(url.toString());
+  let data = await res.json();
+
+  if (wrappedByKey) {
+    data = data[wrappedByKey];
+  }
+
+  if (wrappedByList) {
+    data = data[0];
+  }
+
+  return data as T;
+}
+```
+
+この関数には、以下のプロパティを持つオブジェクトを渡します。
+
+1. `endpoint`はデータを取得するエンドポイントです。
+2. `query`はURLの末尾に追加するクエリパラメーターです。
+3. `wrappedByKey`は`Response`の内容を包むオブジェクトの`data`キーです。
+4. `wrappedByList`はStrapiが返したリストから先頭の要素だけを取り出すためのパラメーターです。
+
+### Articleインターフェースを作成する（任意）
+
+TypeScriptを使用している場合は、Strapiのコンテンツタイプに対応する以下のArticleインターフェースを`src/interfaces/article.ts`に作成します。
+
+```ts title="src/interfaces/article.ts"
+export default interface Article {
+  documentId: number;
+  title: string;
+  description: string;
+  content: string;
+  slug: string;
+  createdAt: string;
+  updatedAt: string;
+  publishedAt: string;
+  image: {
+    data: {
+      url: string;
+    };
+  };
+}
+```
+
+:::note
+プロジェクトのデータに合わせて、このインターフェースを変更したり、複数のインターフェースを作成したりできます。
+:::
+
+<FileTree title="Project Structure">
+  - src/
+    - interfaces/
+      - **article.ts**
+    - lib/
+      - strapi.ts
+    - env.d.ts
+  - .env
+  - astro.config.mjs
+  - package.json
+</FileTree>
+
+### 記事の一覧を表示する
+
+<Steps>
+1. ホームページの`src/pages/index.astro`を更新し、ブログ記事の一覧を表示します。一覧には各記事の説明と個別ページへのリンクを含めます。
+
+2. ラッパー関数とインターフェースをインポートします。記事を取得して一覧を返すために、以下のAPI呼び出しを追加します。
+    ```astro title="src/pages/index.astro"
+    ---
+    import fetchApi from '../lib/strapi';
+    import type Article from '../interfaces/article';
+
+    const articles = await fetchApi<Article[]>({
+      endpoint: 'articles', // the content type to fetch
+      wrappedByKey: 'data', // the key to unwrap the response
+    });
+    ---
+    ```
+
+    API呼び出しは`http://localhost:1337/api/articles`にデータをリクエストし、記事データを表すJSONオブジェクトの配列を`articles`として返します。
+
+    ```json
+    [
+      {
+        documentId: 1,
+        title: "What's inside a Black Hole",
+        description: "Maybe the answer is in this article, or not...",
+        content: "Well, we don't know yet...",
+        slug: "what-s-inside-a-black-hole",
+        createdAt: "2023-05-28T13:19:46.421Z",
+        updatedAt: "2023-05-28T13:19:46.421Z",
+        publishedAt: "2023-05-28T13:19:45.826Z"
+      },
+      // ...
+    ]
+    ```
+
+3. APIが返す`articles`配列のデータを使って、Strapiのブログ記事を一覧表示します。各記事には次の手順で作成する個別ページへのリンクを付けます。
+    ```astro title="src/pages/index.astro"
+    ---
+    import fetchApi from '../lib/strapi';
+    import type Article from '../interfaces/article';
+
+    const articles = await fetchApi<Article[]>({
+      endpoint: 'articles?populate=image',
+      wrappedByKey: 'data',
+    });
+    ---
+
+    <!DOCTYPE html>
+    <html lang="en">
+      <head>
+        <title>Strapi & Astro</title>
+      </head>
+
+      <body>
+        <main>
+          <ul>
+            {
+              articles.map((article) => (
+                <li>
+                  <a href={`/blog/${article.slug}/`}>
+                    {article.title}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </main>
+      </body>
+    </html>
+    ```
+</Steps>
+
+### 記事ページを生成する
+
+`src/pages/blog/[slug].astro`ファイルを作成し、記事ごとに[ページを動的に生成](/ja/guides/routing/#動的ルーティング)します。
+
+<FileTree title="Project Structure">
+  - src/
+    - interfaces/
+      - article.ts
+    - lib/
+      - strapi.ts
+    - pages/
+      - index.astro
+      - blog/
+        - **[slug].astro**
+    - env.d.ts
+  - .env
+  - astro.config.mjs
+  - package.json
+</FileTree>
+
+#### 静的サイト生成
+
+Astroのデフォルトの静的モード（SSG）では、[`getStaticPaths()`](/ja/reference/routing-reference/#getstaticpaths)を使ってStrapiから記事の一覧を取得します。
+
+```astro title="src/pages/blog/[slug].astro"
+---
+import fetchApi from '../../lib/strapi';
+import type Article from '../../interfaces/article';
+
+export async function getStaticPaths() {
+  const articles = await fetchApi<Article[]>({
+    endpoint: 'articles',
+    wrappedByKey: 'data',
+  });
+
+  return articles.map((article) => ({
+    params: { slug: article.slug },
+    props: article,
+  }));
+}
+type Props = Article;
+
+const article = Astro.props;
+---
+```
+
+各記事オブジェクトのプロパティを使って、個別ページのテンプレートを作成します。
+
+```astro title="src/pages/blog/[slug].astro" ins={22-44}
+---
+import MyMarkdownComponent from '../../components/MyMarkdownComponent.astro';
+import fetchApi from '../../lib/strapi';
+import type Article from '../../interfaces/article';
+
+export async function getStaticPaths() {
+  const articles = await fetchApi<Article[]>({
+    endpoint: 'articles',
+    wrappedByKey: 'data',
+  });
+
+  return articles.map((article) => ({
+    params: { slug: article.slug },
+    props: article,
+  }));
+}
+type Props = Article;
+
+const article = Astro.props;
+---
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <title>{article.title}</title>
+  </head>
+
+  <body>
+    <main>
+      <img src={import.meta.env.STRAPI_URL + article.image.data.url} />
+
+      <h1>{article.title}</h1>
+
+      <!-- Render plain text -->
+      <p>{article.content}</p>
+      <!-- Render markdown -->
+      <MyMarkdownComponent>
+        {article.content}
+      </MyMarkdownComponent>
+      <!-- Render html -->
+      <Fragment set:html={article.content} />
+    </main>
+  </body>
+</html>
+```
+:::tip
+コンテンツの形式に合った方法でレンダリングしてください。Markdownの場合は[Markdownガイド](/ja/guides/markdown-content/)を参照してください。HTMLの場合は、安全にレンダリングするための注意点を[`set:html`のリファレンス](/ja/reference/directives-reference/#sethtml)で確認してください。
+:::
+
+#### オンデマンドレンダリング
+
+[アダプターでオンデマンドレンダリングを有効にしている](/ja/guides/on-demand-rendering/)場合は、以下のコードで[動的ルーティングを設定](/ja/guides/routing/#オンデマンド動的ルート)します。
+
+`src/pages/blog/[slug].astro`ファイルを作成します。
+
+```astro title="src/pages/blog/[slug].astro"
+---
+import MyMarkdownComponent from '../../components/MyMarkdownComponent.astro';
+import fetchApi from '../../lib/strapi';
+import type Article from '../../interfaces/article';
+
+const { slug } = Astro.params;
+
+let article: Article;
+
+try {
+  article = await fetchApi<Article>({
+    endpoint: 'articles',
+    wrappedByKey: 'data',
+    wrappedByList: true,
+    query: {
+      'filters[slug][$eq]': slug || '',
+    },
+  });
+} catch (error) {
+  return Astro.redirect('/404');
+}
+---
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <title>{article.title}</title>
+  </head>
+
+  <body>
+    <main>
+      <img src={import.meta.env.STRAPI_URL + article.image.data.url} />
+
+      <h1>{article.title}</h1>
+
+      <!-- Render plain text -->
+      <p>{article.content}</p>
+      <!-- Render markdown -->
+      <MyMarkdownComponent>
+        {article.content}
+      </MyMarkdownComponent>
+      <!-- Render html -->
+      <Fragment set:html={article.content} />
+    </main>
+  </body>
+</html>
+```
+
+このファイルは動的なパラメーター`slug`に一致するページデータをStrapiから取得し、レンダリングします。
+
+`/404`にリダイレクトするため、`src/pages`に404ページを作成します。
+
+```astro title="src/pages/404.astro"
+<html lang="en">
+  <head>
+    <title>Not found</title>
+  </head>
+  <body>
+    <p>Sorry, this page does not exist.</p>
+    <img src="https://http.cat/404" />
+  </body>
+</html>
+```
+
+記事が見つからない場合はこの404ページにリダイレクトされ、かわいい猫がユーザーを出迎えます。
+
+### サイトを公開する
+
+サイトをデプロイするには、[デプロイガイド](/ja/guides/deploy/)で利用するホスティングプロバイダーの手順に従ってください。
+
+#### コンテンツの変更時に再ビルドする
+
+Astroのデフォルトの静的モードを使用している場合は、コンテンツが変更されたときにビルドを実行するWebhookを設定する必要があります。ホスティングプロバイダーがNetlifyまたはVercelの場合は、そのWebhook機能を使ってStrapiからビルドを実行できます。
+
+##### Netlify
+
+NetlifyでWebhookを設定するには、以下の手順に従います。
+
+<Steps>
+1. サイトのダッシュボードを開き、**Build & deploy**をクリックします。
+
+2. **Continuous Deployment**タブで**Build hooks**セクションを探し、**Add build hook**をクリックします。
+
+3. Webhookの名前を入力し、ビルドを実行するブランチを選択します。**Save**をクリックし、生成されたURLをコピーします。
+</Steps>
+
+##### Vercel
+
+VercelでWebhookを設定するには、以下の手順に従います。
+
+<Steps>
+1. プロジェクトのダッシュボードを開き、**Settings**をクリックします。
+
+2. **Git**タブで**Deploy Hooks**セクションを探します。
+
+3. Webhookの名前とビルドを実行するブランチを指定します。**Add**をクリックし、生成されたURLをコピーします。
+</Steps>
+
+##### StrapiにWebhookを追加する
+
+[StrapiのWebhookガイド](https://strapi.io/blog/webhooks)に従って、Strapiの管理画面でWebhookを作成します。
+
+## 公式リソース
+
+- [StrapiによるReact向けブログ作成ガイド](https://strapi.io/blog/build-a-blog-with-next-react-js-strapi)
