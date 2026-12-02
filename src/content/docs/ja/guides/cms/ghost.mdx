@@ -1,0 +1,302 @@
+---
+title: GhostとAstro
+description: GhostをCMSとして使ってAstroプロジェクトにコンテンツを追加します。
+sidebar:
+  label: Ghost
+type: cms
+stub: false
+logo: ghost
+i18nReady: true
+---
+
+import { FileTree, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro'
+
+[Ghost](https://github.com/TryGhost/Ghost)はNode.jsで構築されたオープンソースのヘッドレスコンテンツ管理システムです。
+
+## Astroとの統合
+ここでは[GhostのコンテンツAPI](https://ghost.org/docs/content-api/)を使って、Astroプロジェクトにデータを取り込みます。
+
+### 前提条件
+始める前に、以下を用意してください。
+
+1. **Astroプロジェクト**。まだない場合は[インストールガイド](/ja/install-and-setup/)に沿ってすぐに作成できます。
+
+2. **Ghostサイト**。Ghostで構築済みのサイトが必要です。まだない場合は[ローカル環境](https://ghost.org/docs/install/local/)にセットアップできます。
+
+3. **コンテンツAPIキー**。サイトの`Settings > Integrations`からインテグレーションを作成し、`Content API key`を確認できます。
+
+
+### 認証情報の設定
+
+サイトの認証情報をAstroに追加するには、プロジェクトのルートディレクトリに`.env`ファイルを作成し、次の変数を設定します。
+
+```ini title=".env"
+CONTENT_API_KEY=YOUR_API_KEY
+```
+
+これでプロジェクト内でこの環境変数を使えます。
+
+環境変数に対してIntelliSenseを使うには、`src/`ディレクトリに`env.d.ts`ファイルを作成し、`ImportMetaEnv`を次のように設定します。
+
+```ts title="src/env.d.ts"
+interface ImportMetaEnv {
+  readonly CONTENT_API_KEY: string;
+}
+```
+:::tip
+Astroでの[環境変数の使用方法](/ja/guides/environment-variables/)と`.env`ファイルの詳細を確認してください。
+:::
+
+プロジェクトのルートディレクトリには、次のように新しいファイルが追加されます。
+
+<FileTree title="Project Structure">
+- src/
+  - **env.d.ts**
+- **.env**
+- astro.config.mjs
+- package.json
+</FileTree>
+
+### 依存関係のインストール
+
+Ghostに接続するには、使用するパッケージマネージャーに対応した以下のコマンドで、公式のコンテンツAPIラッパー[`@tryghost/content-api`](https://www.npmjs.com/package/@tryghost/content-api)をインストールします。TypeScriptを使用する場合は、型定義パッケージも必要に応じてインストールできます。
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```shell
+  npm install @tryghost/content-api
+  npm install --save @types/tryghost__content-api
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```shell
+  pnpm add @tryghost/content-api
+  pnpm add --save-dev @types/tryghost__content-api
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```shell
+  yarn add @tryghost/content-api
+  yarn add --dev @types/tryghost__content-api
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+## AstroとGhostでブログを作成する
+
+ここまでの設定で、GhostをCMSとして使うブログを作成できます。
+
+### 前提条件
+
+1. Ghostブログ
+2. [GhostのコンテンツAPI](https://www.npmjs.com/package/@tryghost/content-api)を組み込んだAstroプロジェクト。設定方法の詳細は[Astroとの統合](/ja/guides/cms/ghost/#astroとの統合)を参照してください。
+
+この例では、投稿を一覧表示するインデックスページを作成します。一覧の各投稿には、動的に生成される個別の投稿ページへのリンクを付けます。
+
+### データの取得
+
+GhostのコンテンツAPIパッケージを使ってサイトのデータを取得できます。
+
+まず、`lib`ディレクトリに`ghost.ts`ファイルを作成します。
+
+<FileTree title="Project Structure">
+- src/
+  - lib/
+    - **ghost.ts**
+  - pages/
+    - index.astro
+- astro.config.mjs
+- package.json
+</FileTree>
+
+GhostのダッシュボードにあるIntegrationsページのAPIキーを使って、Ghost APIのインスタンスを初期化します。
+
+```ts title="src/lib/ghost.ts"
+
+import GhostContentAPI from '@tryghost/content-api';
+
+// Create API instance with site credentials
+export const ghostClient = new GhostContentAPI({
+    url: 'http://127.0.0.1:2368', // This is the default URL if your site is running on a local environment
+    key: import.meta.env.CONTENT_API_KEY,
+    version: 'v5.0',
+});
+
+```
+
+
+### 投稿一覧の表示
+
+`src/pages/index.astro`ページでは投稿を一覧表示し、各投稿に説明と個別ページへのリンクを付けます。
+
+<FileTree title="Project Structure">
+- src/
+  - lib/
+    - ghost.ts
+  - pages/
+    - **index.astro**
+- astro.config.mjs
+- package.json
+</FileTree>
+
+Astroのフロントマターで`ghostClient()`をインポートし、`posts.browse()`メソッドでGhostのブログ投稿を取得します。すべての投稿を取得するには`limit: all`を指定します。
+
+```astro title="src/pages/index.astro"
+---
+import { ghostClient } from '../lib/ghost';
+const posts = await ghostClient.posts
+    .browse({
+        limit: 'all',
+    })
+    .catch((err) => {
+        console.error(err);
+    });
+---
+```
+
+コンテンツAPIでデータを取得すると、次のような[投稿ごとのプロパティ](https://ghost.org/docs/content-api/#posts)を含むオブジェクトの配列が返されます。
+- `title`は投稿のタイトル
+- `html`は投稿のコンテンツをHTMLとしてレンダリングしたもの
+- `feature_image`は投稿のアイキャッチ画像のURL
+- `slug`は投稿のスラッグ
+
+取得した`posts`配列を使って、ページにブログ投稿を一覧表示します。
+
+```astro title="src/pages/index.astro"
+---
+import { ghostClient } from '../lib/ghost';
+const posts = await ghostClient.posts
+    .browse({
+        limit: 'all',
+    })
+    .catch((err) => {
+        console.error(err);
+    });
+---
+
+<html lang="en">
+    <head>
+        <title>Astro + Ghost 👻</title>
+    </head>
+    <body>
+
+        {
+            posts?.map((post) => (
+                <a href={`/post/${post.slug}`}>
+                    <h1> {post.title} </h1>
+                </a>
+            ))
+        }
+    </body>
+</html>
+```
+
+### ページの生成
+
+`src/pages/post/[slug].astro`は投稿ごとに[ページを動的に生成します](/ja/guides/routing/#動的ルーティング)。
+
+<FileTree title="Project Structure">
+- src/
+  - lib/
+    -  ghost.ts
+  - pages/
+    - index.astro
+    - post/
+      - **[slug].astro**
+- astro.config.mjs
+- package.json
+</FileTree>
+
+`ghostClient()`をインポートし、`posts.browse()`でブログ投稿を取得します。動的ルーティングごとに対応する投稿をpropsとして返します。
+
+```astro title="src/pages/post/[slug].astro"
+---
+import { ghostClient } from '../../lib/ghost';
+
+export async function getStaticPaths() {
+    const posts = await ghostClient.posts
+        .browse({
+            limit: 'all',
+        })
+        .catch((err) => {
+            console.error(err);
+        });
+
+    return posts?.map((post) => {
+        return {
+            params: {
+                slug: post.slug,
+            },
+            props: {
+                post: post,
+            },
+        };
+    });
+}
+
+const { post } = Astro.props;
+---
+```
+
+各`post`オブジェクトのプロパティを使って、各ページのテンプレートを作成します。
+
+```astro title="src/pages/post/[slug].astro" ins={24-37}
+---
+import { ghostClient } from '../../lib/ghost';
+export async function getStaticPaths() {
+    const posts = await ghostClient.posts
+        .browse({
+            limit: 'all',
+        })
+        .catch((err) => {
+            console.error(err);
+        });
+    return posts?.map((post) => {
+        return {
+            params: {
+                slug: post.slug,
+            },
+            props: {
+                post: post,
+            },
+        };
+    });
+}
+const { post } = Astro.props;
+---
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <title>{post.title}</title>
+    </head>
+    <body>
+        <img src={post.feature_image} alt={post.title} />
+
+        <h1>{post.title}</h1>
+        <p>{post.reading_time} min read</p>
+
+        <Fragment set:html={post.html} />
+    </body>
+</html>
+```
+:::note
+`<Fragment />`はAstroの組み込みコンポーネントです。不要なラッパー要素を追加せずに済むため、Ghostや[WordPress](/ja/guides/cms/wordpress/)などのCMSからHTMLを取得するときに特に便利です。
+:::
+
+### サイトの公開
+サイトをデプロイするには、[デプロイガイド](/ja/guides/deploy/)で使用するホスティングプロバイダーの手順に従ってください。
+
+## コミュニティリソース
+
+<CardGrid>
+
+  <LinkCard title="Astro + Ghost + Tailwind CSS" href="https://andr.ec/posts/astro-ghost-blog/" />
+  <LinkCard title="Building a Corporate site with Astro and Ghost" href="https://artabric.com/post/building-a-corporate-site-with-astro-and-ghost/" />
+  <LinkCard title="astro-starter-ghost" href="https://github.com/PhilDL/astro-starter-ghost" />
+
+</CardGrid>
+
+:::note[リソースを共有しませんか？]
+AstroとGhostを組み合わせる方法を紹介する役立つ動画やブログ記事を見つけたり自分で作ったりしたら、[このリストに追加してください](https://github.com/withastro/docs/edit/main/src/content/docs/en/guides/cms/ghost.mdx)！
+:::
