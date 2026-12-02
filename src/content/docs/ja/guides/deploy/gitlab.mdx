@@ -1,0 +1,126 @@
+---
+title: AstroサイトをGitLab Pagesにデプロイする
+description: GitLab Pagesを使ってAstroサイトをWebにデプロイする方法。
+sidebar:
+  label: GitLab Pages
+type: deploy
+logo: gitlab
+supports: ['static']
+i18nReady: true
+---
+import { Steps } from '@astrojs/starlight/components';
+
+[GitLab Pages](https://docs.gitlab.com/ee/user/project/pages/)を使うと、[GitLab](https://about.gitlab.com/)のプロジェクト、グループ、ユーザーアカウントでAstroサイトをホストできます。
+
+:::tip[サンプルをお探しですか？]
+[GitLab Pages公式のAstroサンプルプロジェクト](https://gitlab.com/pages/astro)を参照してください。
+:::
+
+## デプロイ方法
+
+GitLab CI/CDを使うと、AstroサイトのビルドとGitLab Pagesへのデプロイを自動化できます。そのためには、ソースコードをGitLabでホストし、Astroプロジェクトに以下の変更を加える必要があります。
+
+<Steps>
+
+1. `astro.config.mjs`で[`site`](/ja/reference/configuration-reference/#site)と[`base`](/ja/reference/configuration-reference/#base)を設定します。
+
+    ```js title="astro.config.mjs" ins={4-5}
+    import { defineConfig } from 'astro/config';
+
+    export default defineConfig({
+      site: 'https://<username>.gitlab.io',
+      base: '/<my-repo>',
+      outDir: 'public',
+      publicDir: 'static',
+    });
+    ```
+
+    `site`
+
+    `site`には以下のいずれかの値を指定する必要があります。
+
+    - ユーザー名に基づくURL（`https://<username>.gitlab.io`）
+    - グループ名に基づくURL（`https://<groupname>.gitlab.io`）
+    - GitLabプロジェクトの設定でカスタムドメインを設定している場合はそのURL（例として`https://example.com`）
+
+    GitLab Self-Managedを使用している場合は、`gitlab.io`をインスタンスのPagesドメインに置き換えます。
+
+    `base`
+
+    Astroがリポジトリ名（たとえば`/my-repo`）をサイトのルートとして扱うように、`base`の設定が必要な場合があります。
+
+    :::note
+      ページをルートディレクトリから配信する場合は`base`を設定しないでください。
+    :::
+
+    `base`には先頭にスラッシュを付けたリポジトリ名（たとえば`/my-blog`）を指定します。これにより、Astroはデフォルトの`/`ではなく`/my-repo`をサイトのルートとして認識します。
+
+    :::caution
+        `base`を設定した場合は、サイト内のページへのすべてのリンクの先頭に`base`の値を付ける必要があります。
+
+      ```astro ins="/my-repo"
+      <a href="/my-repo/about">About</a>
+      ```
+
+    詳細は[`base`の設定](/ja/reference/configuration-reference/#base)を参照してください。
+    :::
+
+
+2. `public/`ディレクトリの名前を`static/`に変更します。
+
+3. `astro.config.mjs`に`outDir: 'public'`を設定します。これにより、Astroは静的ビルドの成果物を`public`ディレクトリに出力します。GitLab Pagesでは公開するファイルをこのディレクトリに配置する必要があります。
+
+   Astroプロジェクトで静的ファイルの配置先として[`public/`ディレクトリ](/ja/basics/project-structure/#public)を使っていた場合は、ディレクトリ名を変更し、その新しい名前を`astro.config.mjs`の`publicDir`に設定します。
+
+   `public/`ディレクトリの名前を`static/`に変更した場合、`astro.config.mjs`の設定は以下のようになります。
+
+   ```js title="astro.config.mjs" ins={4-5}
+   import { defineConfig } from 'astro/config';
+   
+   export default defineConfig({
+     outDir: 'public',
+     publicDir: 'static',
+   });
+   ```
+
+4. `.gitignore`でビルドの出力先を変更します。この例では`dist/`を`public/`に変更します。
+
+    ```diff  title=".gitignore"
+    # build output
+    -dist/
+    +public/
+    ```
+
+5. プロジェクトのルートに`.gitlab-ci.yml`という名前のファイルを作成し、以下の内容を記述します。この設定により、コンテンツを変更するたびにサイトがビルドされ、デプロイされます。
+
+   ```yaml title=".gitlab-ci.yml"
+   pages:
+     # The Docker image that will be used to build your app
+     image: node:lts
+
+     before_script:
+       - npm ci
+
+     script:
+       # Specify the steps involved to build your app here
+       - npm run build
+
+     artifacts:
+       paths:
+         # The folder that contains the built files to be published.
+         # This must be called "public".
+         - public
+
+     only:
+       # Trigger a new build and deploy only when there is a push to the
+       # branch(es) below
+       - main
+   ```
+
+6. 変更をコミットし、GitLabにプッシュします。
+
+7. GitLabでリポジトリの**Deploy**メニューを開き、**Pages**を選択します。このページにGitLab Pagesサイトの完全なURLが表示されます。`https://username.gitlab.io/my-repo`の形式でURLを使うには、このページで**Use unique domain**のチェックを外します。
+
+</Steps>
+
+これでサイトが公開されます。Astroプロジェクトのリポジトリに変更をプッシュすると、GitLab CI/CDパイプラインがその変更を自動的にデプロイします。
