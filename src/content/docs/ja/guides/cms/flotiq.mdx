@@ -1,0 +1,301 @@
+---
+title: FlotiqとAstro
+description: FlotiqをCMSとして使い、Astroプロジェクトにコンテンツを追加する
+sidebar:
+  label: Flotiq
+type: cms
+logo: flotiq
+i18nReady: true
+---
+
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+import { Steps } from '@astrojs/starlight/components';
+
+[Flotiq](https://flotiq.com?utm_campaign=flotiq_at_astro_headless_cms&utm_medium=referral&utm_source=astro)は静的サイト、モバイルアプリ、Webアプリなどのフロントエンド向けに設計されたヘッドレスCMSです。開発者やコンテンツ制作者はRESTとGraphQLに基づくAPIを通じてコンテンツを管理・配信できます。
+
+## Astroとの統合
+
+このガイドでは、ヘッドレスCMSであるFlotiqのAPIをAstroプロジェクトで使い、Webサイトにコンテンツを表示します。
+
+### 前提条件
+
+始めるには以下が必要です。
+
+1. **Astroプロジェクト**。`npm create astro@latest`コマンドで新しいプロジェクトを作成できます。
+2. **Flotiqアカウント**。アカウントがない場合は[無料で登録](https://editor.flotiq.com/register?utm_campaign=flotiq_at_astro_headless_cms&utm_medium=referral&utm_source=astro)してください。
+3. **Flotiqの読み取り専用APIキー**。[APIキーの取得方法](https://flotiq.com/docs/API/?utm_campaign=flotiq_at_astro_headless_cms&utm_medium=referral&utm_source=astro)を参照してください。
+
+### 環境変数の設定
+
+Flotiqアカウントの読み取り専用APIキーをAstroプロジェクトのルートにある`.env`ファイルに追加します。
+
+```ini title=".env"
+FLOTIQ_API_KEY=__YOUR_FLOTIQ_API_KEY__
+```
+
+### Flotiqでのコンテンツタイプの定義
+
+まず、データを保存するためにFlotiqでサンプルの[コンテンツタイプ定義](https://flotiq.com/docs/panel/content-types/?utm_campaign=flotiq_at_astro_headless_cms&utm_medium=referral&utm_source=astro)を作成します。
+
+Flotiqアカウントにログインし、以下の設定例を使ってカスタムコンテンツタイプ`Blog Post`を定義します。
+- **ラベル**：Blog Post
+- **API名**：blogpost
+- **フィールド**
+  - **Title**（テキスト、必須）
+  - **Slug**（テキスト、必須）
+  - **Content**（リッチテキスト、必須）
+
+次に、この`Blog Post`タイプでサンプルの[コンテンツオブジェクト](https://flotiq.com/docs/panel/ContentObjects/?utm_campaign=flotiq_at_astro_headless_cms&utm_medium=referral&utm_source=astro)を1つ以上作成します。
+
+### Flotiq TypeScript SDKのインストール
+
+プロジェクトをFlotiqに接続するため、任意のパッケージマネージャーで[Flotiq SDK](https://github.com/flotiq/flotiq-api-ts)をインストールします。
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+    ```sh
+    npm install flotiq-api-ts
+    ```
+  </Fragment>
+  <Fragment slot="pnpm">
+    ```sh
+    pnpm add flotiq-api-ts
+    ```
+  </Fragment>
+  <Fragment slot="yarn">
+    ```sh
+    yarn add flotiq-api-ts
+    ```
+  </Fragment>
+</PackageManagerTabs>
+
+次に、認証情報を使ってSDKを設定します。プロジェクトの`src/lib`ディレクトリに`flotiq.ts`ファイルを作成します。
+
+```ts title="src/lib/flotiq.ts"
+import { FlotiqApi } from "flotiq-api-ts";
+
+export const flotiq = new FlotiqApi(import.meta.env.FLOTIQ_API_KEY);
+```
+
+この設定はプロジェクト全体で使えます。
+
+### Flotiqからのデータ取得と表示
+
+<Steps>
+
+1. コンテンツ用のカスタムAPIである`BlogpostAPI`を使って、Astroページで`Blog Post`のデータを取得します。
+
+    ```astro title="src/pages/index.astro"
+    ---
+    import { flotiq } from "../lib/flotiq";
+    
+    const posts = await flotiq.BlogpostAPI.list();
+    ---
+    ```
+
+2. Astroテンプレートでコンテンツを表示します。投稿の`title`、`slug`、`content`に加え、`internal`に含まれるデータも参照できます。
+
+    ```astro title="src/pages/index.astro" ins={6-21}
+    ---
+    import { flotiq } from "../lib/flotiq";
+    
+    const posts = await flotiq.BlogpostAPI.list();
+    ---
+    <html lang="en">
+    	<head>
+    		<title>Astro</title>
+    	</head>
+    	<body>
+    		{posts.data?.map((post) => (
+    			<section>
+    				<a href={`/posts/${post.slug}`}>
+    				  <h2>{post.title}</h2>
+            </a>
+    				<div>{post.internal?.createdAt}</div>
+    				<div set:html={post.content}/>
+    			</section>
+    		))}
+    	</body>
+    </html>
+    ```
+
+3. 開発サーバーを起動し、`http://localhost:4321`のプレビューを開いてブログ投稿の一覧を確認します。各投稿のリンク先のページはまだ存在しません。次の手順で作成します。
+
+</Steps>
+
+### 個別ページの生成
+
+Astroではすべてのページを事前にレンダリングする方法と、リクエスト時にルーティングを生成する方法の両方を利用できます。[静的サイト生成](#静的サイト生成)または[オンデマンドレンダリング](#オンデマンドレンダリング)の手順に従って、ブログ投稿のルーティングを作成します。
+
+#### 静的サイト生成
+
+静的サイト生成（SSG）モードでは、`getStaticPaths()`メソッドを使ってブログ投稿に対応するすべてのパスをFlotiqから取得します。
+
+<Steps>
+
+1. `/src/pages/posts/`ディレクトリに`[slug].astro`ファイルを作成します。すべてのブログ投稿を取得し、`getStaticPaths()`メソッド内で返します。
+
+    ```astro title="src/pages/posts/[slug].astro" 
+    ---
+    import type { Blogpost } from "flotiq-api-ts";
+    import { flotiq } from "../../lib/flotiq";
+    
+    export async function getStaticPaths() {
+      const posts = await flotiq.BlogpostAPI.list();
+      return posts.data?.map((post) => ({
+        params: { slug: post.slug },
+        props: post
+      })) || []
+    }
+    ---
+    ```
+
+2. 個別の投稿を表示するテンプレートを追加します。
+
+    ```astro title="src/pages/posts/[slug].astro" ins={12-20}
+    ---
+    import type { Blogpost } from "flotiq-api-ts";
+    import { flotiq } from "../../lib/flotiq";
+    
+    export async function getStaticPaths() {
+      const posts = await flotiq.BlogpostAPI.list();
+      return posts.data?.map((post) => ({
+        params: { slug: post.slug },
+        props: post
+      })) || []
+    }
+    const post: Blogpost = Astro.props;
+    ---
+    <html lang="en">
+      <title>{post.title}</title>
+      <body>
+        <h1>{post.title}</h1>
+        <div set:html={post.content}/>
+      </body>
+    </html>
+    ```
+
+3. `http://localhost:4321`を開き、一覧にあるブログ投稿のリンクをクリックします。投稿の個別ページに移動できます。
+
+</Steps>
+
+#### オンデマンドレンダリング
+
+[SSR](/ja/guides/on-demand-rendering/)モードを使う場合は、`slug`をもとに投稿を1件取得する必要があります。
+
+<Steps>
+
+1. `/src/pages/posts/`ディレクトリに`[slug].astro`ファイルを作成します。`slug`フィールドで投稿を取得し、該当するルーティングが見つからない場合に404ページを表示する処理を追加します。
+
+    ```astro title="src/pages/posts/[slug].astro"
+    ---
+    import type { Blogpost } from "flotiq-api-ts";
+    import { flotiq } from "../../lib/flotiq";
+    
+    const { slug } = Astro.params;
+    let post: Blogpost;
+    
+    const blogpostList = await flotiq.BlogpostAPI.list({
+      filters: JSON.stringify({
+        slug: {
+          type: 'equals',
+          filter: slug,
+        }
+      }),
+      limit: 1
+    });
+    
+    if (blogpostList.data?.[0]) {
+      post = blogpostList.data[0]
+    } else {
+      return Astro.redirect('/404');
+    }
+    ---
+    ```
+
+2. 個別の投稿を表示するテンプレートを追加します。
+
+    ```astro title="src/pages/posts/[slug].astro" ins={24-30}
+    ---
+    import type { Blogpost } from "flotiq-api-ts";
+    import { flotiq } from "../../lib/flotiq";
+    
+    const { slug } = Astro.params;
+    let post: Blogpost;
+    
+    const blogpostList = await flotiq.BlogpostAPI.list({
+      filters: JSON.stringify({
+        slug: {
+          type: 'equals',
+          filter: slug,
+        }
+      }),
+      limit: 1
+    });
+    
+    if (blogpostList.data?.[0]) {
+      post = blogpostList.data[0]
+    } else {
+      return Astro.redirect('/404');
+    }
+    ---
+    <html lang="en">
+      <title>{post.title}</title>
+      <body>
+        <h1>{post.title}</h1>
+        <div set:html={post.content}/>
+      </body>
+    </html>
+    ```
+
+3. `http://localhost:4321`を開き、一覧にあるブログ投稿のリンクをクリックします。投稿の個別ページに移動できます。
+
+</Steps>
+
+### コンテンツタイプの変更に伴うSDKの更新
+
+Flotiq TypeScript SDK（`flotiq-api-ts`）を使うと、すべてのデータ型がAstroプロジェクトに正確にマッピングされます。
+
+フィールドの追加や既存のフィールドの変更などでコンテンツタイプの構造を変更した場合は、最新のデータモデルをプロジェクトに反映するためにSDKを更新する必要があります。
+
+お使いのパッケージマネージャーに対応する再ビルドコマンドを実行します。
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+    ```sh
+    npm rebuild flotiq-api-ts
+    ```
+  </Fragment>
+  <Fragment slot="pnpm">
+    ```sh
+    pnpm rebuild flotiq-api-ts
+    ```
+  </Fragment>
+  <Fragment slot="yarn">
+    ```sh
+    yarn rebuild flotiq-api-ts 
+    // for yarn v1 (Classic):
+    // yarn add flotiq-api-ts
+    ```
+  </Fragment>
+</PackageManagerTabs>
+
+SDKが更新され、オブジェクト型、フィールド、APIメソッドが現在のデータモデルと一致します。
+
+## サイトの公開
+
+Webサイトをデプロイするには、Astroの[デプロイガイド](/ja/guides/deploy/)を開き、利用するホスティングプロバイダーの手順に従ってください。
+
+### Flotiqでの変更に応じた再デプロイ
+
+公開済みのサイトを更新するには、コンテンツが変更されるたびにFlotiqからホスティングプロバイダーへWebhookを送信し、再ビルドが実行されるように設定します。
+
+Flotiqでは対象のコンテンツタイプとトリガーとなるイベントを指定してWebhookを設定できます。詳しくは[FlotiqのWebhookドキュメント](https://flotiq.com/docs/panel/webhooks/async-co-webhook/?utm_campaign=flotiq_at_astro_headless_cms&utm_medium=referral&utm_source=astro)を参照してください。
+
+## 公式リソース
+
+- [Flotiqのドキュメント](https://flotiq.com/docs/?utm_campaign=flotiq_at_astro_headless_cms&utm_medium=referral&utm_source=astro)
+
+## コミュニティリソース
+- Maciek Palmowskiによる[Flotiq x Astro](https://maciekpalmowski.dev/blog/flotiq-cms-astro/)
+
