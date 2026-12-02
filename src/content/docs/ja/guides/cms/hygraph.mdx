@@ -1,0 +1,128 @@
+---
+title: HygraphとAstro
+description: HygraphをCMSとして使い、Astroプロジェクトにコンテンツを追加する
+sidebar:
+  label: Hygraph
+type: cms
+logo: hygraph
+i18nReady: true
+---
+import { Steps } from '@astrojs/starlight/components';
+import { FileTree } from '@astrojs/starlight/components';
+
+[Hygraph](https://hygraph.com/)はフェデレーション型のコンテンツ管理プラットフォームです。コンテンツを取得するためのGraphQLエンドポイントを公開しています。
+
+## Astroとの統合
+
+このセクションでは、Astroでコンテンツを取得するために[Hygraph](https://hygraph.com/)のGraphQLエンドポイントを作成します。
+
+### 前提条件
+
+始めるには次のものが必要です。
+
+1. **Hygraphのアカウントとプロジェクト**。アカウントがない場合は[無料で登録](https://app.hygraph.com/signup)して新しいプロジェクトを作成できます。
+
+2. **Hygraphのアクセス権限**。`Project Settings > API Access`でPublic Content APIの権限を設定し、認証なしで読み取りリクエストを送信できるようにします。権限をまだ設定していない場合は、**Yes, initialize defaults**をクリックすると「High Performance Content API」の利用に必要な権限が追加されます。
+
+### エンドポイントを設定する
+
+HygraphのエンドポイントをAstroに追加するには、次の変数を定義した`.env`ファイルをプロジェクトのルートディレクトリに作成します。
+
+```ini title=".env"
+HYGRAPH_ENDPOINT=YOUR_HIGH_PERFORMANCE_API
+```
+
+これでプロジェクト内でこの環境変数を使えるようになります。
+
+環境変数でIntelliSenseを使いたい場合は、`src/`ディレクトリに`env.d.ts`ファイルを作成し、次のように`ImportMetaEnv`を設定します。
+
+```ts title="src/env.d.ts"
+interface ImportMetaEnv {
+  readonly HYGRAPH_ENDPOINT: string;
+}
+```
+
+:::note
+詳しくは、Astroでの[環境変数や`.env`ファイルの使い方](/ja/guides/environment-variables/)を参照してください。
+:::
+
+プロジェクトのルートディレクトリには、次のように新しいファイルが追加されているはずです。
+
+<FileTree title="Project Structure">
+- src/
+  - **env.d.ts**
+- **.env**
+- astro.config.mjs
+- package.json
+</FileTree>
+
+### データを取得する
+
+`HYGRAPH_ENDPOINT`を使ってHygraphプロジェクトからデータを取得します。
+
+たとえば、文字列型のフィールド`title`を持つ`blogPosts`コンテンツタイプのエントリーを取得するには、そのコンテンツを取得するGraphQLクエリを作成します。次に、コンテンツの型を定義し、レスポンスの型に指定します。
+
+```astro title="src/pages/index.astro"
+---
+interface Post {
+	title: string;
+}
+
+const query = {
+	method: "POST",
+	headers: { "Content-Type": "application/json" },
+	body: JSON.stringify({
+		query: `
+      {
+        blogPosts {
+          title
+        }
+      }`,
+	}),
+};
+
+const response = await fetch(import.meta.env.HYGRAPH_ENDPOINT, query);
+const json = await response.json();
+const posts: Post[] = json.data.blogPosts;
+---
+
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<meta name="viewport" content="width=device-width" />
+		<meta name="generator" content={Astro.generator} />
+		<title>Astro</title>
+	</head>
+	<body>
+		<h1>Astro</h1>
+		{
+			posts.map((post) => (
+				<div>
+					<h2>{post.title}</h2>
+				</div>
+			))
+		}
+	</body>
+</html>
+```
+
+## デプロイ
+
+### NetlifyのWebhookを設定する
+
+次の手順でNetlifyのWebhookを設定します。
+
+<Steps>
+1. [Netlifyのデプロイガイド](/ja/guides/deploy/netlify/)に従って、サイトをNetlifyにデプロイします。`HYGRAPH_ENDPOINT`を忘れずに環境変数に追加してください。
+
+2. Hygraphプロジェクトのダッシュボードを開き、**Apps**をクリックします。
+
+3. マーケットプレイスでNetlifyを検索し、表示される手順に従います。
+
+4. 設定が完了すると、Hygraphの画面からクリックひとつでサイトをデプロイできます。
+</Steps>
+
+## コミュニティリソース
+
+- [`marked`でMarkdownを解析するHygraphとAstroのサンプル](https://github.com/camunoz2/example-astrowithhygraph)
