@@ -1,0 +1,257 @@
+---
+title: 最終更新日時を追加する
+description: Markdownプロセッサプラグインを作成し、MarkdownやMDXファイルに最終更新日時を追加します。
+i18nReady: true
+type: recipe
+---
+import { Steps } from '@astrojs/starlight/components';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+import MarkdownProcessorTabs from '~/components/tabs/MarkdownProcessorTabs.astro';
+
+このレシピでは[mdastプラグイン](/ja/guides/markdown-content/#markdownプロセッサプラグイン)を作成し、MarkdownやMDXファイルに最終更新日時を[フロントマターのカスタムプロパティ](/ja/guides/markdown-content/#プログラムによるフロントマターの変更)として追加します。このプロパティを使ってページに最終更新日時を表示できます。
+
+:::note[Git履歴を使用します]
+このレシピではリポジトリのGit履歴をもとに最終更新日時を算出するため、デプロイ先によっては正確な日時を取得できない場合があります。ホスティングサービスが**シャロークローン**を使う場合、Gitの履歴全体は取得されません。
+:::
+
+## レシピ
+
+<Steps>
+1. 使用するMarkdownプロセッサに応じて、以下のパッケージをインストールします。
+
+    <MarkdownProcessorTabs>
+      <Fragment slot="satteri">
+        - [`Day.js`](https://www.npmjs.com/package/dayjs)は日時の変更とフォーマットに使います。
+        - [`@astrojs/markdown-satteri`](https://www.npmjs.com/package/@astrojs/markdown-satteri)は[`satteri()`プロセッサ](/ja/guides/markdown-content/#markdownプロセッサのセットアップ)の設定に使います。
+        - [`satteri`](https://www.npmjs.com/package/satteri)は[Sätteriの`mdast`プラグイン](https://satteri.bruits.org/docs/plugins/#mdast-plugins)の作成に使います。
+
+        <PackageManagerTabs>
+          <Fragment slot="npm">
+            ```shell
+            npm install dayjs @astrojs/markdown-satteri satteri
+            ```
+          </Fragment>
+          <Fragment slot="pnpm">
+            ```shell
+            pnpm add dayjs @astrojs/markdown-satteri satteri
+            ```
+          </Fragment>
+          <Fragment slot="yarn">
+            ```shell
+            yarn add dayjs @astrojs/markdown-satteri satteri
+            ```
+          </Fragment>
+        </PackageManagerTabs>
+      </Fragment>
+      <Fragment slot="unified">
+        - [`Day.js`](https://www.npmjs.com/package/dayjs)は日時の変更とフォーマットに使います。
+        - [`@astrojs/markdown-remark`](https://www.npmjs.com/package/@astrojs/markdown-remark)で[`unified()`プロセッサ](/ja/guides/markdown-content/#markdownプロセッサのセットアップ)を使います。
+
+        <PackageManagerTabs>
+          <Fragment slot="npm">
+            ```shell
+            npm install dayjs @astrojs/markdown-remark
+            ```
+          </Fragment>
+          <Fragment slot="pnpm">
+            ```shell
+            pnpm add dayjs @astrojs/markdown-remark
+            ```
+          </Fragment>
+          <Fragment slot="yarn">
+            ```shell
+            yarn add dayjs @astrojs/markdown-remark
+            ```
+          </Fragment>
+        </PackageManagerTabs>
+      </Fragment>
+    </MarkdownProcessorTabs>
+
+2. mdastプラグインを作成します。
+
+    このプラグインは`execSync`でGitコマンドを実行し、最新のコミットのタイムスタンプをISO 8601形式で取得します。取得したタイムスタンプをファイルのフロントマターに追加します。
+
+    <MarkdownProcessorTabs>
+      <Fragment slot="satteri">
+        ```js title="src/mdast/mdast-modified-time.ts"
+        import { execSync } from "node:child_process";
+        import { fileURLToPath } from "node:url";
+        import { defineMdastPlugin } from "satteri";
+
+        export const mdastModifiedTimePlugin = defineMdastPlugin({
+          name: "mdast-modified-time",
+          before(root, context) {
+            if (!context.fileURL) return;
+
+            const filepath = fileURLToPath(context.fileURL);
+            const result = execSync(`git log -1 --pretty="format:%cI" "${filepath}"`);
+
+            if (context.data.astro !== undefined) {
+              context.data.astro.frontmatter.lastModified = result.toString();
+            }
+          },
+        });
+        ```
+      </Fragment>
+      <Fragment slot="unified">
+        ```js title="remark-modified-time.mjs"
+        import { execSync } from "node:child_process";
+
+        export function remarkModifiedTime() {
+          return function (tree, file) {
+            const filepath = file.history[0];
+            const result = execSync(`git log -1 --pretty="format:%cI" "${filepath}"`);
+            file.data.astro.frontmatter.lastModified = result.toString();
+          };
+        }
+        ```
+      </Fragment>
+    </MarkdownProcessorTabs>
+
+    <details>
+    <summary>Gitの代わりにファイルシステムを使う</summary>
+
+    ファイルの最終更新日時を取得するにはGitの使用を推奨しますが、ファイルシステムが記録した更新日時も使えます。
+    このプラグインは`statSync`を使ってファイルの`mtime`（更新日時）をISO 8601形式で取得します。取得したタイムスタンプをファイルのフロントマターに追加します。
+
+    <MarkdownProcessorTabs>
+      <Fragment slot="satteri">
+        ```js title="src/mdast/mdast-modified-time.ts"
+        import { statSync } from "node:fs";
+        import { fileURLToPath } from "node:url";
+        import { defineMdastPlugin } from "satteri";
+
+        export const mdastModifiedTimePlugin = defineMdastPlugin({
+          name: "mdast-modified-time",
+          before(node, context) {
+            if (!context.fileURL) return;
+
+            const filepath = fileURLToPath(context.fileURL);
+            const result = statSync(filepath);
+
+            if (context.data.astro !== undefined) {
+              context.data.astro.frontmatter.lastModified = result.mtime.toISOString();
+            }
+          },
+        });
+        ```
+      </Fragment>
+      <Fragment slot="unified">
+        ```js title="remark-modified-time.mjs"
+        import { statSync } from "node:fs";
+
+        export function remarkModifiedTime() {
+          return function (tree, file) {
+            const filepath = file.history[0];
+            const result = statSync(filepath);
+            file.data.astro.frontmatter.lastModified = result.mtime.toISOString();
+          };
+        }
+        ```
+      </Fragment>
+    </MarkdownProcessorTabs>
+    </details>
+
+3. 設定ファイルにプラグインを追加します。
+
+    <MarkdownProcessorTabs>
+      <Fragment slot="satteri">
+        ```js title="astro.config.mjs"
+        import { satteri } from "@astrojs/markdown-satteri";
+        import { defineConfig } from "astro/config";
+        import { mdastModifiedTimePlugin } from "./src/mdast/mdast-modified-time";
+
+        export default defineConfig({
+          markdown: {
+            processor: satteri({
+              mdastPlugins: [mdastModifiedTimePlugin],
+            }),
+          },
+        });
+        ```
+      </Fragment>
+      <Fragment slot="unified">
+        ```js title="astro.config.mjs"
+        import { unified } from "@astrojs/markdown-remark";
+        import { defineConfig } from "astro/config";
+        import { remarkModifiedTime } from "./remark-modified-time.mjs";
+
+        export default defineConfig({
+          markdown: {
+            processor: unified({
+              remarkPlugins: [remarkModifiedTime],
+            }),
+          },
+        });
+        ```
+      </Fragment>
+    </MarkdownProcessorTabs>
+
+    これで、すべてのMarkdownドキュメントのフロントマターに`lastModified`プロパティが追加されます。
+
+4. 最終更新日時を表示します。
+
+    コンテンツを[コンテンツコレクション](/ja/guides/content-collections/)に保存している場合は、[`render()`関数から`remarkPluginFrontmatter`](/ja/reference/modules/astro-content/#render)を取得します。次に、テンプレート内の表示したい位置で`lastModified`をレンダリングします。
+
+    ```astro title="src/pages/posts/[slug].astro" {3-4,6,17,19-21,31}
+    ---
+    import { getCollection, render } from "astro:content";
+    import dayjs from "dayjs";
+    import utc from "dayjs/plugin/utc";
+
+    dayjs.extend(utc);
+
+    export async function getStaticPaths() {
+      const blog = await getCollection("blog");
+      return blog.map((entry) => ({
+        params: { slug: entry.id },
+        props: { entry },
+      }));
+    }
+
+    const { entry } = Astro.props;
+    const { Content, remarkPluginFrontmatter } = await render(entry);
+
+    const lastModified = dayjs(remarkPluginFrontmatter.lastModified)
+      .utc()
+      .format("HH:mm:ss DD MMMM YYYY UTC");
+    ---
+
+    <html>
+      <head>
+        <meta charset="utf-8" />
+        <title>{entry.data.title}</title>
+      </head>
+      <body>
+        <title>{entry.data.title}</title>
+        <p>Last Modified: {lastModified}</p>
+        <Content />
+      </body>
+    </html>
+    ```
+
+    [Markdownレイアウト](/ja/basics/layouts/#markdownのレイアウト)を使用している場合は、`Astro.props`から取得したフロントマターの`lastModified`プロパティをレイアウトテンプレートで使います。
+
+    ```astro title="src/layouts/BlogLayout.astro" {2-3,5,7-9,17}
+    ---
+    import dayjs from "dayjs";
+    import utc from "dayjs/plugin/utc";
+
+    dayjs.extend(utc);
+
+    const lastModified = dayjs()
+      .utc(Astro.props.frontmatter.lastModified)
+      .format("HH:mm:ss DD MMMM YYYY UTC");
+    ---
+
+    <html>
+      <head>
+        <meta charset="utf-8" />
+      </head>
+      <body>
+        <p>{lastModified}</p>
+        <slot />
+      </body>
+    </html>
+    ```
+</Steps>
