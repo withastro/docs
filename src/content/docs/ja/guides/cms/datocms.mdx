@@ -1,0 +1,215 @@
+---
+title: DatoCMSとAstro
+description: DatoCMSを使ってAstroプロジェクトにコンテンツを追加します。
+sidebar:
+  label: DatoCMS
+type: cms
+stub: false
+logo: datocms
+i18nReady: true
+---
+import { Steps } from '@astrojs/starlight/components';
+import { FileTree } from '@astrojs/starlight/components';
+import ReadMore from '~/components/ReadMore.astro';
+
+[DatoCMS](https://datocms.com/)はサイトやアプリのデジタルコンテンツを管理するためのWebベースのヘッドレスCMSです。
+
+## Astroとの連携
+
+このガイドでは、AstroプロジェクトでDatoCMSからコンテンツデータを取得し、ページに表示します。
+
+## 前提条件
+
+始める前に以下を用意してください。
+
+- **Astroプロジェクト** — まだ作成していない場合は、[インストールガイド](/ja/install-and-setup/)の手順に従って作成できます。
+- **DatoCMSのアカウントとプロジェクト** — アカウントを持っていない場合は、[無料で登録できます](https://dashboard.datocms.com/signup)。
+- **DatoCMSプロジェクトの読み取り専用APIキー** — プロジェクトの管理ダッシュボードで「Settings」から「API Tokens」を開くと確認できます。
+
+## 認証情報を設定する
+
+Astroプロジェクトのルートに`.env`ファイルがなければ作成します。DatoCMSの管理ダッシュボードで確認したAPIキーを使い、以下のように環境変数を追加します。
+
+```ini title=".env"
+DATOCMS_API_KEY=YOUR_API_KEY
+```
+
+TypeScriptで使うために、`src/`ディレクトリの`env.d.ts`ファイルでこの環境変数の型を宣言します。ファイルがなければ作成し、以下のコードを追加します。
+
+```ts title="src/env.d.ts"
+interface ImportMetaEnv {
+  readonly DATOCMS_API_KEY: string;
+}
+```
+
+ここまでの作業で、ルートディレクトリには以下のファイルがそろいます。
+
+<FileTree title="Project Structure">
+- src/
+  - **env.d.ts**
+- **.env**
+- astro.config.mjs
+- package.json
+</FileTree>
+
+<ReadMore>Astroの[環境変数](/ja/guides/environment-variables/)と`.env`ファイルについて詳しく学べます。</ReadMore>
+
+## DatoCMSでモデルを作成する
+
+DatoCMSプロジェクトの管理ダッシュボードで「Settings」から「Models」を開きます。「Single Instance」を有効にして「Home」というモデルを作成すると、プロジェクトのホームページが作成されます。このモデルにページタイトル用のテキストフィールドを追加します。
+
+プロジェクトの「Content」タブを開き、作成したホームページをクリックします。ここでタイトルを追加できます。ページを保存して次に進みます。
+
+## データを取得する
+
+AstroプロジェクトでCMSのコンテンツを取得して表示するページを開きます。以下のクエリを追加し、DatoCMSのGraphQL APIを使って`home`のコンテンツを取得します。
+
+この例では、DatoCMSから取得したページタイトルを`src/pages/index.astro`に表示します。
+
+```astro title="src/pages/index.astro"
+---
+const response = await fetch('https://graphql.datocms.com/', {
+	method: 'POST',
+	headers: {
+		'Content-Type': 'application/json',
+		Accept: 'application/json',
+		Authorization: `Bearer ${import.meta.env.DATOCMS_API_KEY}`,
+	},
+	body: JSON.stringify({
+		query: `query Homepage {
+          home {
+            title
+          }
+        }
+      `,
+	}),
+});
+
+const json = await response.json();
+const data = json.data.home;
+---
+
+<h1>{data.title}</h1>
+```
+
+このGraphQLクエリは、DatoCMSプロジェクトの`home`ページから`title`フィールドを取得します。ブラウザーでページを再読み込みすると、タイトルが表示されます。
+
+## 動的なモジュラーコンテンツブロックを追加する
+
+DatoCMSプロジェクトに[モジュラーコンテンツ](https://www.datocms.com/docs/content-modelling/modular-content)がある場合は、モジュラーフィールドで使用できるブロックの種類（テキストセクション、動画、引用ブロックなど）ごとに対応する`.astro`コンポーネントを作成する必要があります。
+
+以下は、DatoCMSの「Multiple-paragraph text」ブロックを表示するAstroコンポーネント`<Text />`の例です。
+
+```astro title="src/components/Text.astro"
+---
+export interface TextProps {
+	text: string
+}
+
+export interface Props {
+	item: TextProps
+}
+
+const { item } = Astro.props;
+---
+
+<div set:html={item.text} />
+
+```
+これらのブロックを取得するには、DatoCMSで作成したモジュラーコンテンツブロックを含めるようにGraphQLクエリを編集します。
+
+この例では、DatoCMSでモジュラーコンテンツブロックに**content**という名前を付けています。クエリには各項目に固有の`_modelApiKey`も含めます。これを使うと、コンテンツの作成者がDatoCMSのエディターで選んだブロックに応じて、モジュラーフィールドに表示するブロックを判別できます。Astroテンプレートでは`switch`文を使い、クエリで取得したデータに応じて動的にレンダリングします。
+
+以下は、ホームページに表示するテキストフィールド（`<Text />`）と画像（`<Image />`）のどちらかを作成者が選べるDatoCMSのモジュラーコンテンツブロックの例です。
+
+```astro title="src/pages/index.astro" ins={2,3, 16-27, 39-50}
+---
+import Image from '../components/Image.astro';
+import Text from '../components/Text.astro';
+
+const response = await fetch('https://graphql.datocms.com/', {
+	method: 'POST',
+	headers: {
+		'Content-Type': 'application/json',
+		Accept: 'application/json',
+		Authorization: `Bearer ${import.meta.env.DATOCMS_API_KEY}`,
+	},
+	body: JSON.stringify({
+		query: `query Homepage {
+          home {
+            title
+            content {
+              ... on ImageRecord {
+                _modelApiKey
+               image{
+                url
+               }
+              }
+              ... on TextRecord {
+                _modelApiKey
+                text(markdown: true)
+              }
+            }
+          }
+        }
+      `,
+	}),
+});
+
+const json = await response.json();
+const data = json.data.home;
+---
+
+<h1>{data.title}</h1>
+{
+  data.content.map((item: any) => {
+    switch (item._modelApiKey) {
+      case 'image':
+        return <Image item={item} />;
+      case 'text':
+        return <Text item={item} />;
+      default:
+        return null;
+    }
+  })
+}
+```
+
+## サイトを公開する
+
+Webサイトをデプロイするには、[デプロイガイド](/ja/guides/deploy/)で使用するホスティングプロバイダーの手順に従ってください。
+
+## DatoCMSのコンテンツが変更されたときに公開する
+
+プロジェクトでAstroのデフォルトの静的モードを使用している場合は、コンテンツが変更されたときにビルドを実行するWebhookを設定する必要があります。ホスティングプロバイダーにNetlifyまたはVercelを使用している場合は、そのサービスのWebhook機能を使って、DatoCMSでコンテンツを変更したときにビルドを実行できます。
+
+### Netlify
+
+NetlifyでWebhookを設定する手順は以下のとおりです。
+
+<Steps>
+1. サイトのダッシュボードを開き、**Build & deploy**をクリックします。
+
+2. **Continuous Deployment**タブの**Build hooks**セクションで**Add build hook**をクリックします。
+
+3. Webhookの名前を入力し、ビルド対象のブランチを選択します。**Save**をクリックし、生成されたURLをコピーします。
+</Steps>
+
+### Vercel
+
+VercelでWebhookを設定する手順は以下のとおりです。
+
+<Steps>
+1. プロジェクトのダッシュボードを開き、**Settings**をクリックします。
+
+2. **Git**タブで**Deploy Hooks**セクションを探します。
+
+3. Webhookの名前とビルド対象のブランチを指定します。**Add**をクリックし、生成されたURLをコピーします。
+</Steps>
+
+### DatoCMSにWebhookを追加する
+
+DatoCMSプロジェクトの管理ダッシュボードで**Settings**タブを開き、**Webhooks**をクリックします。プラスアイコンをクリックして新しいWebhookを作成し、名前を付けます。URL欄に使用するホスティングサービスで生成されたURLを貼り付けます。「Trigger」では、用途に合ったオプションを選択します。たとえば、新しいレコードが公開されるたびにビルドを実行できます。
+
+## スタータープロジェクト
+AstroとDatoCMSでサイトを作成する方法は、DatoCMSのマーケットプレイスにある[Astro Starter Kit](https://www.datocms.com/marketplace/starters/astro-starter-kit)でも確認できます。
