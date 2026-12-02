@@ -2,7 +2,7 @@ import { navDictionary } from '../../util/navDictionary';
 
 export default navDictionary({
 	tutorial: 'Tutorial',
-	
+
 	guides: 'Guide',
 	'guides.welcome': 'Benvenuto, mondo!',
 	'guides.newProject': 'Inizia un nuovo progetto',
