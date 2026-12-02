@@ -1,0 +1,99 @@
+---
+title: レンダリングされたMarkdownにTailwind Typographyでスタイルを適用する
+description: レンダリングされたMarkdownに@tailwind/typographyでスタイルを適用する方法を学びます。
+i18nReady: true
+type: recipe
+---
+import { Steps } from '@astrojs/starlight/components';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+
+[Tailwind](https://tailwindcss.com)のTypographyプラグインを使うと、Astroの[**コンテンツコレクション**](/ja/guides/content-collections/)などからレンダリングしたMarkdownにスタイルを適用できます。
+
+このレシピでは、Tailwindのユーティリティクラスを使ってMarkdownコンテンツにスタイルを適用するための再利用可能なAstroコンポーネントの作り方を説明します。
+
+## 前提条件
+
+次の条件を満たすAstroプロジェクトが必要です。
+
+	- [TailwindのViteプラグイン](/ja/guides/styling/#tailwind)がインストールされていること。
+	- Astroの[コンテンツコレクション](/ja/guides/content-collections/)を使用していること。
+
+## `@tailwindcss/typography`の設定
+
+まず任意のパッケージマネージャーで`@tailwindcss/typography`をインストールします。
+
+<PackageManagerTabs>
+ 	<Fragment slot="npm">
+	```shell 
+	npm install -D @tailwindcss/typography
+	```
+	</Fragment>
+  	<Fragment slot="pnpm">
+	```shell 
+	pnpm add -D @tailwindcss/typography
+	```
+	</Fragment>
+  	<Fragment slot="yarn">
+	```shell
+	yarn add --dev @tailwindcss/typography
+	```
+	</Fragment>
+</PackageManagerTabs>
+
+次にTailwindの設定ファイルにこのパッケージをプラグインとして追加します。
+
+```css title="src/styles/global.css" ins={2}
+@import 'tailwindcss';
+@plugin '@tailwindcss/typography';
+```
+
+## レシピ
+
+<Steps>
+1. レンダリングされたMarkdownを囲む`<Prose />`コンポーネントを作成します。このコンポーネントでは`<div>`の中に`<slot />`を配置します。親要素の`<div>`に`prose`クラスを追加し、必要に応じて[Tailwindの要素修飾子](https://tailwindcss.com/docs/typography-plugin#element-modifiers)も追加します。
+
+    ```astro title="src/components/Prose.astro"
+    ---
+    ---
+    <div 
+      class="prose dark:prose-invert 
+      prose-h1:font-bold prose-h1:text-xl 
+      prose-a:text-blue-600 prose-p:text-justify prose-img:rounded-xl 
+      prose-headings:underline">
+      <slot />
+    </div>
+    ```
+    :::tip
+    `@tailwindcss/typography`プラグインでは、[**要素修飾子**](https://tailwindcss.com/docs/typography-plugin#element-modifiers)を使って`prose`クラスを持つコンテナ内の子コンポーネントにスタイルを適用できます。
+
+    要素修飾子の基本構文は次のとおりです。
+
+      ```
+      prose-[element]:class-to-apply
+      ``` 
+
+    たとえば`prose-h1:font-bold`を指定すると、すべての`<h1>`タグにTailwindの`font-bold`クラスが適用されます。
+    :::
+
+2. Markdownをレンダリングするページで、コンテンツコレクションのエントリを取得します。`await render(entry)`で取得した`<Content />`コンポーネントを`<Prose />`の子として渡すと、MarkdownコンテンツにTailwindのスタイルが適用されます。
+
+    ```astro title="src/pages/index.astro"
+    ---
+    import Prose from '../components/Prose.astro';
+    import Layout from '../layouts/Layout.astro';
+    import { getEntry, render } from 'astro:content';
+
+    const entry = await getEntry('collection', 'entry');
+    const { Content } = await render(entry);
+    ---
+    <Layout>
+      <Prose>
+        <Content />
+      </Prose>
+    </Layout>
+    ```
+</Steps>
+
+## リソース
+
+- [Tailwind Typographyのドキュメント](https://tailwindcss.com/docs/typography-plugin)
