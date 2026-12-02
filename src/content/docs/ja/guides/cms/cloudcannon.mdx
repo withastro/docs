@@ -1,0 +1,291 @@
+---
+title: CloudCannonとAstro
+description: CloudCannonをCMSとして使い、Astroプロジェクトにコンテンツを追加します。
+sidebar:
+  label: CloudCannon
+type: cms
+stub: true
+logo: cloudcannon
+i18nReady: true
+featuredListing:
+  tagline: Git-based CMS built for speed, security, and zero headaches.
+---
+
+import { Steps, FileTree } from '@astrojs/starlight/components';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+
+[CloudCannon](https://cloudcannon.com)は、Gitベースのヘッドレスコンテンツ管理システムです。ビジュアルエディターを使って、変更をその場で確認しながらコンテンツやUIコンポーネントを編集できます。
+
+:::tip
+プロジェクトをゼロから始める場合は、[CloudCannon Astro Component Starterテンプレート](https://astro-component-starter.cc)を使うとセットアップ時間を短縮できます。このテンプレートには、CloudCannonのビジュアル編集に対応したコンポーネントが40種類以上用意されています。
+:::
+
+## Astroとの統合
+
+このガイドでは、CloudCannonのサイトダッシュボードを使ってCloudCannonをAstroのCMSとして設定する手順を説明します。
+
+サイトダッシュボードにはAstroのファイルが整理された状態で表示されます。ファイルは次のエディターで編集できます。
+
+- [ビジュアルエディター](https://cloudcannon.com/documentation/articles/the-visual-editor/)では、サイトのインタラクティブなプレビューでページを直接編集できます。
+- [コンテンツエディター](https://cloudcannon.com/documentation/articles/the-content-editor/)では、シンプルな画面でWYSIWYG形式のリッチテキスト編集ができます。
+- [データエディター](https://cloudcannon.com/documentation/articles/the-data-editor/)では、構造化データファイルやマークアップを管理できます。
+
+ファイルのソースコードに軽微な変更を加えるための簡易的な[ソースエディター](https://cloudcannon.com/documentation/articles/the-source-editor/)もブラウザー内で利用できます。このエディターへのアクセス権限はロールごとに設定できます。
+
+## 前提条件
+
+1. CloudCannonアカウント。アカウントを持っていない場合は、[CloudCannonに登録](https://app.cloudcannon.com/register)できます。
+2. ローカルまたはCloudCannonが対応するGitプロバイダー（GitHub、GitLab、Bitbucket）に保存されている既存のAstroプロジェクト。既存のプロジェクトがない場合は、CloudCannonの[Astro Component Starter](https://astro-component-starter.cc)から始められます。
+
+## 新しいCloudCannonサイトの設定
+
+次の手順では、ダッシュボードから新しいCloudCannonサイトを設定します。このサイトを既存のAstroリポジトリに接続すると、CloudCannonのWYSIWYGテキストエディターでコンテンツを管理・編集できます。
+
+<Steps>
+
+1. CloudCannonの組織ホームページで新しいサイトを作成します。
+2. Gitプロバイダーで認証し、接続するAstroリポジトリを選択します。
+3. サイト名を決めます。CloudCannonがサイトを作成し、ファイルの同期を開始します。
+4. サイトダッシュボードに表示されるCloudCannonの案内に従い、CloudCannonの設定ファイル（`cloudcannon.config.yml`）を作成するなど、サイトのセットアップを完了します。
+5. CloudCannonの設定ファイルに設定を追加し、編集者向けの画面の表示や動作を調整します。CloudCannonの[設定モード](https://cloudcannon.com/documentation/articles/what-is-configuration-mode/)で編集するか、コードエディターで設定を手動で追加できます。
+6. 設定モードをオフにし、コンテンツ制作者向けの編集画面に戻ります。設定ファイルは他のファイルとともにリポジトリに保存されます。
+
+</Steps>
+
+サイトダッシュボードでAstroサイトのコンテンツファイルを確認し、ファイルの種類に応じて[コンテンツエディター](https://cloudcannon.com/documentation/articles/what-is-the-content-editor/)（`.md`、`.mdx`など）、[データエディター](https://cloudcannon.com/documentation/articles/what-is-the-data-editor/)（`.yml`、`.json`など）、[ビジュアルエディター](https://cloudcannon.com/documentation/articles/what-is-the-visual-editor/)（`.astro`など）で編集できます。
+
+ほかにも、CloudCannonでは[ファイルをコレクションに整理](#cloudcannonのコレクションとスキーマ)したり、[CloudCannonスキーマを作成](#コレクション用のcloudcannonスキーマの作成)したり、プロジェクトで[ビジュアル編集](#ビジュアル編集の設定)を使えるように設定したりできます。
+
+詳しい手順は、[CloudCannonの入門ガイド](https://cloudcannon.com/documentation/guides/getting-started-with-cloudcannon/)を参照してください。
+
+## CloudCannonのコレクションとスキーマ
+
+[Astroのコンテンツコレクション](/ja/guides/content-collections/)を使っているなら、CloudCannonのコレクションやスキーマも同じように考えられます。コレクションはサイトダッシュボードでファイルを整理したり探したりするために使い、スキーマは新しいコンテンツエントリの形式を定義するために使います。
+
+CloudCannonのサイトダッシュボードでは、Astroプロジェクトのページやコンテンツをコレクションに整理できます。各コレクションは形式の似た関連ファイルをまとめたものです。同じ種類のコンテンツをまとめて確認できるため編集しやすくなり、コンテンツファイルを探したり、並べ替えたり、絞り込んだりするのも簡単になります。
+
+### コレクション用のCloudCannonスキーマの作成
+
+CloudCannonのエントリのデータプロパティが、コンテンツコレクションで定義したZodのバリデーション用`schema`に合うように、[CloudCannonスキーマ](https://cloudcannon.com/documentation/articles/what-is-a-schema/)を作成できます。CloudCannonスキーマは、新しいエントリを作るための空のテンプレートです。このテンプレートを使うと、CloudCannonで作成する新しいドキュメントにコンテンツコレクションが要求するプロパティがそろい、プロジェクトの型エラーを防げます。個人ブログの著者名など、新しいドキュメントに使うデフォルト値をスキーマに含めることもできます。
+
+次の例では、Markdownで書いたブログ記事用のAstroのコンテンツコレクション（`blog`）に基づいて、CloudCannonスキーマを作成します。このスキーマは、CloudCannonの「Posts」コレクションから[新しいエントリを作成](#新しいエントリの作成)する際に使用できます。
+
+<Steps>
+
+1. `.cloudcannon/schemas/`ディレクトリがなければ作成します。
+2. 既存の空ファイルをこのディレクトリに追加し、ブログ記事のデフォルトテンプレートとして使います。ファイル名は任意ですが、拡張子はAstroのコンテンツコレクションのエントリと同じにする必要があります（例として`post.md`）。
+3. コンテンツコレクションのスキーマで必須のフロントマターフィールドを記述します。値の指定は不要ですが、値を指定すると新しいエントリの作成時に自動で入力されます。これらのフィールドはコンテンツエディターのサイドバーに表示されます。
+
+      次のブログ記事用スキーマの例では、タイトル、著者、日付のプレースホルダーを指定しています。
+
+      ```markdown title=".cloudcannon/schemas/post.md"
+      ---
+      title:
+      author:
+      date:
+      ---
+      
+      ```
+4. CloudCannonの設定ファイルの`collections_config`プロパティで、「Posts」コレクションの設定にスキーマファイルのパスを追加します。
+
+      ```yml title="cloudcannon.config.yml" ins={6-9}
+      collections_config:
+        posts:
+          path: content/blog
+          name: Posts
+          icon: post_add
+          schemas:
+            default:
+              path: .cloudcannon/schemas/post.md
+              name: Blog Post Entry
+      ```
+</Steps>
+
+## 新しいエントリの作成
+
+CloudCannonのサイトダッシュボードでは「Add」ボタンで新しいコンテンツを作成できます。現在開いているコレクションに応じて、`cloudcannon.config.yml`で定義したスキーマからエントリの種類を選択できます。
+
+CloudCannonにファイルをアップロードしたり、Astroプロジェクト内で直接ファイルを作成したりすることもできます。サイトの変更を保存すると、どちらで作成したファイルも同期され、CloudCannonとAstroプロジェクトの両方で利用できます。
+
+次の例では、Astroの`blog`コンテンツコレクションの要件に合わせて作成した`post.md`のテンプレートスキーマを使い、CloudCannonのサイトダッシュボードの「Posts」コレクションから新しいブログ記事を作成します。
+
+<Steps>
+1. CloudCannonのサイトダッシュボードで、追加するコンテンツの種類に対応するコレクションを開きます。たとえば、新しいブログ記事を追加するには「Posts」コレクションを開きます。
+
+2. 「Add」ボタンで新しい記事を作成します。CloudCannonの`post.md`スキーマを設定済みの場合は、デフォルトのブログ記事エントリを選択して新しい記事を作成できます。
+
+3. コンテンツエディターのサイドバーで必要なフィールド（`title`、`author`、`date`など）を入力し、記事の本文を書いて保存します。
+
+4. 記事はCloudCannon内にローカルで保存されます。サイトダッシュボードの「Posts」コレクションに表示されているはずです。このダッシュボードページから各記事を確認・編集できます。
+
+5. 新しい記事をAstroリポジトリにコミットできる状態になったら、サイトダッシュボードのナビゲーションサイドバーで「Save」を選択します。リポジトリへの前回のコミット以降にサイトに加えた未保存の変更がすべて表示されます。内容を確認し、保存または破棄する変更を選択できます。
+
+6. Astroプロジェクトのファイルに戻り、Gitで新しい変更をプルします。指定したディレクトリに、新しい記事の`.md`ファイルが作成されています。次はその一例です。
+    <FileTree title="Project Structure">
+    - src/
+      - content/
+        - blog/
+          - **my-new-post.md**
+    </FileTree>
+
+7. コードエディターでそのファイルを開き、入力したMarkdownの内容が表示されることを確認します。次はその一例です。
+      ```markdown
+      ---
+      title: My New Post
+      author: Sarah
+      date: 2025-11-12
+      ---
+      
+      This is my very first post created in CloudCannon. I am **super** excited!
+      ```
+</Steps>
+
+## CloudCannonコンテンツのレンダリング
+
+他のAstroプロジェクトと同様に、AstroのコンテンツコレクションAPIを使って[記事やコレクションをクエリして表示](/ja/guides/content-collections/#querying-build-time-collections)できます。
+
+### コレクションの一覧表示
+
+次の例では、各記事のタイトルを一覧表示し、個別の記事ページへのリンクを付けます。
+
+```astro title="src/pages/blog.astro" {4}
+---
+import { getCollection } from 'astro:content';
+
+const posts = await getCollection('blog');
+---
+<ul>
+  {posts.map(post => (
+    <li>
+      <a href={`/posts/${post.id}`}>{post.data.title}</a>
+    </li>
+  ))}
+</ul>
+```
+
+### 単一のエントリの表示
+
+個別の記事のコンテンツは、[`render()`でHTMLにレンダリング](/ja/guides/content-collections/#rendering-body-content)し、`<Content />`コンポーネントで表示できます。
+
+```astro title="src/pages/blog/my-first-post.astro" {8,14} ", render"
+---
+import { getEntry, render } from 'astro:content';
+
+const entry = await getEntry('blog', 'my-first-post');
+if (!entry) {
+  throw new Error('Blog post not found');
+}
+const { Content } = await render(entry);
+---
+
+<main>
+  <h1>{entry.data.title}</h1>
+  <p>By: {entry.data.author}</p>
+  <Content />
+</main>
+
+```
+
+コレクションのコンテンツをクエリ、絞り込み、表示する方法などの詳細は、[コンテンツコレクションのドキュメント](/ja/guides/content-collections/)を参照してください。
+
+## CloudCannonとAstroのデプロイ
+
+[CloudCannonはすべてのプランで無料のウェブホスティングを提供しています](https://cloudcannon.com/documentation/articles/what-is-web-hosting/)。このホスティングには内部でCloudflareが使われています。ただし、Gitリポジトリからデプロイできるホスティングプロバイダーであれば、そのほとんどでサイトをホスティングできます。
+
+ウェブサイトをデプロイするには、[デプロイガイド](/ja/guides/deploy/)を参照し、利用したいホスティングプロバイダーの手順に従ってください。
+
+## ビジュアル編集の設定
+
+CloudCannonの[ビジュアルエディター](https://cloudcannon.com/documentation/articles/the-visual-editor/)では、サイトのインタラクティブなライブプレビュー上でテキストや画像などのコンテンツを確認・編集できます。編集には、編集可能領域、データパネル、サイドバーを使えます。
+
+[CloudCannonのビジュアル編集の設定ガイド](https://cloudcannon.com/documentation/guides/set-up-visual-editing/)の手順に従ってください。このガイドはサイトダッシュボードからも参照できます。DOM要素にHTMLの`data-`属性を設定するか、Webコンポーネントを挿入することで、ライブプレビューの[編集可能領域](https://cloudcannon.com/documentation/guides/set-up-visual-editing/an-overview-of-editable-regions/)を定義する方法を説明しています。
+
+たとえば、次のテンプレートでは`author`の値をライブプレビューで編集できるようにします。
+
+```html
+<p>By: <editable-text data-prop="author">{author}</editable-text></p>
+```
+
+### コンポーネントのビジュアル編集
+
+CloudCannonでは、[コンポーネントの編集可能領域を定義](https://cloudcannon.com/documentation/guides/set-up-visual-editing/visual-editing-for-components/)することで、ビジュアルエディターでAstroコンポーネントをリアルタイムに再レンダリングできます。これにより、Astroコンポーネントでも同じインタラクティブな編集ができます。
+
+<Steps>
+1. [`@cloudcannon/editable-regions`](https://github.com/CloudCannon/editable-regions)パッケージをインストールします。
+
+    <PackageManagerTabs>
+      <Fragment slot="npm">
+      ```shell
+      npm install @cloudcannon/editable-regions
+      ```
+      </Fragment>
+      <Fragment slot="pnpm">
+      ```shell
+      pnpm add @cloudcannon/editable-regions
+      ```
+      </Fragment>
+      <Fragment slot="yarn">
+      ```shell
+      yarn add @cloudcannon/editable-regions
+      ```
+      </Fragment>
+    </PackageManagerTabs>
+
+2. `editableRegions`インテグレーションをAstroの設定に追加します。
+
+    ```js title="astro.config.mjs" ins={2} ins="editableRegions()"
+    import { defineConfig } from 'astro/config';
+    import editableRegions from "@cloudcannon/editable-regions/astro-integration";
+
+    export default defineConfig({
+      // ...
+      integrations: [editableRegions()],
+      // ...
+    });
+    ```
+
+3. [CloudCannonの手順に従ってコンポーネントを登録](https://cloudcannon.com/documentation/guides/set-up-visual-editing/visual-editing-for-components/#register-your-components)します。これにより、ビジュアルエディターのクライアント側で使用するコンポーネントとしてCloudCannonに認識され、バンドルされます。
+
+4. ビジュアル編集に必要な属性をコンポーネントに追加します。たとえば、次の`CTA.astro`コンポーネントでは、説明文やボタンの色などのプロパティをCloudCannonのビジュアルエディターで更新できます。
+
+    ```astro title="src/components/CTA.astro"
+    ---
+    const { description, link, buttonText, buttonColor } = Astro.props;
+    ---
+
+    <p data-editable="text" data-prop="description">{description}</p>
+    <a href={link}>
+        <span data-editable="text" data-prop="buttonText" style={`background-color: ${buttonColor}`}>{buttonText}</span>
+    </a>
+
+    ```
+</Steps>
+
+## CloudCannon向けのAgent Skills
+
+CloudCannonは、[AIコーディングエージェント向けのオープンソースのスキル集](https://github.com/CloudCannon/agent-skills)を公開しています。これらのスキルは、Astroサイトを新たに移行する際のコンテンツの確認、設定ファイルの作成、編集可能領域を使ったビジュアル編集の追加、ビルドの検証を代行します。スキルは組み合わせて使えるため、移行全体を実行することも、すでにCloudCannonを使っているAstroサイトにビジュアル編集を追加するなど、必要な作業だけを実行することもできます。
+
+<Steps>
+
+1. プロジェクトのルートで`npx skills add CloudCannon/agent-skills --all`を実行します。
+
+2. AIコーディングエージェントでプロジェクトを開きます。
+
+3. サイトをCloudCannonに移行するようエージェントに依頼します。
+
+    ```
+    Migrate this site to CloudCannon using the migrating-to-cloudcannon skill. If the skill is not found, look in .agents/, otherwise do not continue.
+    ```
+
+</Steps>
+
+## 公式リソース
+
+- [Astro向けCMSのCloudCannon](https://cloudcannon.com/astro-cms/)
+- [Astro Component Starter](https://astro-component-starter.cc/)
+- [Astro Jetstreamテンプレート](https://cloudcannon.com/templates/jetstream/?ssg=astro)
+- [Astro Senditテンプレート](https://cloudcannon.com/templates/sendit/?ssg=astro)
+- [AstroとCloudCannon向けのAgent Skills](https://github.com/CloudCannon/agent-skills)
+- 動画「[AstroとCloudCannon CMSで始めるWYSIWYGでのブログ記事作成](https://www.youtube.com/watch?v=VCbZV-SCr20)」
+- 動画「[CloudCannonの設定モードの使い方](https://www.youtube.com/watch?v=3OOyYcPD46Y)」
+- 動画「[Astroサイトのビジュアル編集](https://www.youtube.com/watch?v=RMbPsyJ5Gms)」
