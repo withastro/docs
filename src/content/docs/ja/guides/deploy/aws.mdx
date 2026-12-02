@@ -1,0 +1,362 @@
+---
+title: AstroサイトをAWSにデプロイする
+description: AWSを使ってAstroサイトをウェブに公開する方法。
+sidebar:
+  label: AWS
+type: deploy
+logo: aws
+supports: ['ssr', 'static']
+i18nReady: true
+---
+import ReadMore from '~/components/ReadMore.astro';
+import { Steps } from '@astrojs/starlight/components';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+
+[AWS](https://aws.amazon.com/)は、さまざまな機能を備えたウェブアプリのホスティングプラットフォームです。Astroサイトのデプロイにも使えます。
+
+プロジェクトをAWSにデプロイするには、[AWSコンソール](https://aws.amazon.com/console/)を使います（ほとんどの操作は[AWS CLI](https://aws.amazon.com/cli/)でも実行できます）。このガイドでは、[AWS Amplify](https://aws.amazon.com/amplify/)、[S3の静的ウェブサイトホスティング](https://aws.amazon.com/s3/)、[CloudFront](https://aws.amazon.com/cloudfront/)を使ってサイトをAWSにデプロイする手順を説明します。
+
+## AWS Amplify
+
+AWS Amplifyは、ウェブやモバイルのフロントエンド開発者がAWS上でフルスタックアプリケーションをすばやく簡単に構築するためのツールと機能をまとめたものです。Astroプロジェクトは静的サイトとしても、サーバーでレンダリングするサイトとしてもデプロイできます。
+
+### 静的サイト
+
+Astroプロジェクトはデフォルトで静的サイトです。
+
+<Steps>
+1. Amplify Hostingで新しいプロジェクトを作成します。
+
+2. リポジトリをAmplifyに接続します。
+
+3. プロジェクトのビルド手順に合わせてビルド設定を変更します。
+
+    <PackageManagerTabs>
+    <Fragment slot="pnpm">
+    ```yaml
+    version: 1
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            - npm i -g pnpm
+            - pnpm config set store-dir .pnpm-store
+            - pnpm i
+        build:
+          commands:
+            - pnpm run build
+      artifacts:
+        baseDirectory: /dist
+        files:
+          - '**/*'
+      cache:
+        paths:
+          - .pnpm-store/**/*
+    ```
+    </Fragment>
+    <Fragment slot="npm">
+    ```yaml
+    version: 1
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            - npm ci
+        build:
+          commands:
+            - npm run build
+      artifacts:
+        baseDirectory: /dist
+        files:
+          - '**/*'
+      cache:
+        paths:
+          - node_modules/**/*
+    ```
+    </Fragment>
+    <Fragment slot="yarn">
+    ```yaml
+    version: 1
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            - yarn install
+        build:
+          commands:
+            - yarn build
+      artifacts:
+        baseDirectory: /dist
+        files:
+          - '**/*'
+      cache:
+        paths:
+          - node_modules/**/*
+    ```
+    </Fragment>
+    </PackageManagerTabs>
+</Steps>
+
+Amplifyはサイトを自動でデプロイし、リポジトリにコミットをプッシュするとサイトを更新します。
+
+### オンデマンドレンダリング用のアダプター
+
+プロジェクトをサーバーでレンダリングするサイトとしてデプロイするには、コミュニティがメンテナンスするサードパーティ製の[AWS Amplifyアダプター](https://github.com/alexnguyennz/astro-aws-amplify)を使い、設定を変更する必要があります。
+
+まずAmplifyアダプターをインストールします。
+
+<PackageManagerTabs>
+  <Fragment slot="pnpm">
+  ```shell
+  pnpm add astro-aws-amplify
+  ```
+  </Fragment>
+  <Fragment slot="npm">
+  ```shell
+  npm install astro-aws-amplify
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```shell
+  yarn add astro-aws-amplify
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+次に`astro.config.*`ファイルにアダプターを追加し、出力モードを`server`に設定します。
+
+```js title="astro.config.mjs" ins={2, 6, 7}
+import { defineConfig } from 'astro/config';
+import awsAmplify from 'astro-aws-amplify';
+
+export default defineConfig({
+  // ...
+  output: "server",
+  adapter: awsAmplify(),
+});
+```
+
+アダプターのインストールが完了したら、Amplifyプロジェクトを設定できます。
+
+<Steps>
+1. Amplify Hostingで新しいプロジェクトを作成します。
+
+2. リポジトリをAmplifyに接続します。
+
+3. アダプターのビルド手順に合わせてビルド設定を変更します。AWSコンソールでビルド設定を編集するか、プロジェクトのルートに`amplify.yaml`を追加します。
+
+    <PackageManagerTabs>
+    <Fragment slot="pnpm">
+    ```yaml
+    version: 1
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            - npm i -g pnpm
+            - pnpm config set store-dir .pnpm-store
+            - pnpm i
+        build:
+          commands:
+            - pnpm run build
+            - mv node_modules ./.amplify-hosting/compute/default
+      artifacts:
+        baseDirectory: .amplify-hosting
+        files:
+          - '**/*'
+      cache:
+        paths:
+          - .pnpm-store/**/*
+    ```
+    </Fragment>
+    <Fragment slot="npm">
+    ```yaml
+    version: 1
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            - npm ci --cache .npm --prefer-offline
+        build:
+          commands:
+            - npm run build
+            - mv node_modules ./.amplify-hosting/compute/default
+      artifacts:
+        baseDirectory: .amplify-hosting
+        files:
+          - '**/*'
+      cache:
+        paths:
+          - .npm/**/*
+    ```
+    </Fragment>
+    <Fragment slot="yarn">
+    ```yaml
+    version: 1
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            - yarn install
+        build:
+          commands:
+            - yarn build
+            - mv node_modules ./.amplify-hosting/compute/default
+      artifacts:
+        baseDirectory: .amplify-hosting
+        files:
+          - '**/*'
+      cache:
+        paths:
+          - node_modules/**/*
+    ```
+    </Fragment>
+    </PackageManagerTabs>
+</Steps>
+
+Amplifyはサイトを自動でデプロイし、リポジトリにコミットをプッシュするとサイトを更新します。
+
+<ReadMore>
+  詳細は[AWSのAstroデプロイガイド](https://docs.aws.amazon.com/amplify/latest/userguide/get-started-astro.html)を参照してください。
+</ReadMore>
+
+## S3の静的ウェブサイトホスティング
+
+S3はアプリケーションの土台となるサービスです。プロジェクトのファイルやその他のアセットを保存します。S3の料金はファイルの保存量とリクエスト数に応じて発生します。S3の詳細は[AWSドキュメント](https://aws.amazon.com/s3/)を参照してください。
+
+<Steps>
+1. プロジェクト名を使ってS3バケットを作成します。
+
+    :::tip
+    バケット名は世界全体で一意にする必要があります。プロジェクト名とサイトのドメイン名を組み合わせることをおすすめします。
+    :::
+
+2. **「Block all public access」**を無効にします。AWSではデフォルトですべてのバケットが非公開です。公開するには、バケットのプロパティで「Block public access」のチェックを外します。
+
+3. `dist`にあるビルド済みのファイルをS3にアップロードします。コンソールから手動でアップロードするか、AWS CLIを使います。AWS CLIを使う場合は、[AWSの認証情報で認証](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.html)してから次のコマンドを実行します。
+
+    ```
+    aws s3 cp dist/ s3://<BUCKET_NAME>/ --recursive
+    ```
+
+4. パブリックアクセスを許可するようにバケットポリシーを変更します。この設定はバケットの**Permissions > Bucket policy**にあります。
+
+    ```json
+    {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "PublicReadGetObject",
+          "Effect": "Allow",
+          "Principal": "*",
+          "Action": "s3:GetObject",
+          "Resource": "arn:aws:s3:::<BUCKET_NAME>/*"
+        }
+      ]
+    }
+    ```
+
+    :::caution
+    `<BUCKET_NAME>`をバケット名に置き換えてください。
+    :::
+
+5. バケットのウェブサイトホスティングを有効にします。この設定はバケットの**Properties > Static website hosting**にあります。インデックスドキュメントに`index.html`を、エラードキュメントに`404.html`を設定します。新しいウェブサイトのURLは、バケットの**Properties > Static website hosting**で確認できます。
+
+    :::note
+    シングルページアプリケーション（SPA）をデプロイする場合は、エラードキュメントに`index.html`を設定します。
+    :::
+</Steps>
+
+## S3とCloudFrontの連携
+
+CloudFrontは、コンテンツ配信ネットワーク（CDN）の機能を提供するウェブサービスです。ウェブサーバーのコンテンツをキャッシュし、エンドユーザーに配信します。CloudFrontの料金はデータの転送量に応じて発生します。S3バケットにCloudFrontを追加すると、費用対効果が高まり、配信も速くなります。
+
+S3とCloudFrontを連携させるには、次の値でCloudFrontディストリビューションを作成します。
+  - **Origin domain**にはS3バケットの静的ウェブサイトエンドポイントを指定します。エンドポイントはS3バケットの**Properties > Static website hosting**で確認できます。S3バケットを選択し、表示される案内をクリックしてバケットのアドレスを静的ウェブサイトエンドポイントに置き換えることもできます。
+  - **Viewer protocol policy**には「Redirect to HTTPS」を指定します。
+
+この設定により、CloudFrontのCDN経由でサイトが配信されます。バケットに対応するCloudFrontディストリビューションのURLは、**Distributions > Domain name**で確認できます。
+
+:::note
+CloudFrontをS3の静的ウェブサイトエンドポイントに接続する場合は、S3バケットポリシーでアクセスを制御します。バケットポリシーの詳細は[S3の静的ウェブサイトホスティング](/ja/guides/deploy/aws/#s3の静的ウェブサイトホスティング)を参照してください。
+:::
+
+## GitHub Actionsを使った継続的デプロイ
+
+AWSへの継続的デプロイを設定する方法はいくつかあります。コードをGitHubで管理している場合は、[GitHub Actions](https://github.com/features/actions)を使ってコミットをプッシュするたびにサイトをデプロイできます。
+
+<Steps>
+1. AWSアカウントで[IAM](https://aws.amazon.com/iam/)を使い、次の権限を持つポリシーを作成します。このポリシーにより、コミットをプッシュしたときにS3バケットへビルド済みのファイルをアップロードし、CloudFrontディストリビューションでキャッシュされたファイルを無効化できます。
+
+    ```json
+    {
+      "Version": "2012-10-17",
+      "Statement": [
+          {
+              "Sid": "VisualEditor0",
+              "Effect": "Allow",
+              "Action": [
+                  "s3:PutObject",
+                  "s3:ListBucket",
+                  "s3:DeleteObject",
+                  "cloudfront:CreateInvalidation"
+              ],
+              "Resource": [
+                  "<DISTRIBUTION_ARN>",
+                  "arn:aws:s3:::<BUCKET_NAME>/*",
+                  "arn:aws:s3:::<BUCKET_NAME>"
+              ]
+          }
+      ]
+    }
+    ```
+
+    :::caution
+    `<DISTRIBUTION_ARN>`と`<BUCKET_NAME>`を置き換えてください。DISTRIBUTION_ARNは**CloudFront > Distributions > Details**で確認できます。
+    :::
+
+2. 新しいIAMユーザーを作成し、そのユーザーにポリシーをアタッチします。これにより`AWS_SECRET_ACCESS_KEY`と`AWS_ACCESS_KEY_ID`を取得できます。
+
+3. このサンプルワークフローをリポジトリの`.github/workflows/deploy.yml`に追加し、GitHubにプッシュします。GitHubのリポジトリで**Settings** > **Secrets** > **Actions**を開き、`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`、`BUCKET_ID`、`DISTRIBUTION_ID`をシークレットとして登録する必要があります。<kbd>New repository secret</kbd>をクリックして1つずつ追加します。
+
+    ```yaml
+    name: Deploy Website
+
+    on:
+      push:
+        branches:
+          - main
+
+    jobs:
+      deploy:
+        runs-on: ubuntu-latest
+        steps:
+          - name: Checkout
+            uses: actions/checkout@v7
+          - name: Configure AWS Credentials
+            uses: aws-actions/configure-aws-credentials@v6
+            with:
+              aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+              aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+              aws-region: us-east-1
+          - name: Install modules
+            run: npm ci
+          - name: Build application
+            run: npm run build
+          - name: Deploy to S3
+            run: aws s3 sync --delete ./dist/ s3://${{ secrets.BUCKET_ID }}
+          - name: Create CloudFront invalidation
+            run: aws cloudfront create-invalidation --distribution-id ${{ secrets.DISTRIBUTION_ID }} --paths "/*"
+    ```
+
+    :::note
+    `BUCKET_ID`はS3バケット名です。`DISTRIBUTION_ID`はCloudFrontディストリビューションのIDです。このIDは**CloudFront > Distributions > ID**で確認できます。
+    :::
+</Steps>
+
+## コミュニティリソース
+
+- [AstroをAWS Amplifyにデプロイする](https://www.launchfa.st/blog/deploy-astro-aws-amplify)
+- [AstroをAWS Elastic Beanstalkにデプロイする](https://www.launchfa.st/blog/deploy-astro-aws-elastic-beanstalk)
+- [AstroをAWS Fargate上のAmazon ECSにデプロイする](https://www.launchfa.st/blog/deploy-astro-aws-fargate)
+- [AmplifyでのSSRデプロイのトラブルシューティング](https://docs.aws.amazon.com/amplify/latest/userguide/troubleshooting-ssr-deployment.html)
