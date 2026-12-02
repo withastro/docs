@@ -1,0 +1,100 @@
+---
+title: AstroサイトをSevallaにデプロイする
+description: Sevallaを使ってAstroサイトをウェブにデプロイする方法。
+type: deploy
+logo: sevalla
+i18nReady: true
+sidebar:
+  label: Sevalla
+supports: ['ssr', 'static']
+---
+import { Steps } from '@astrojs/starlight/components';
+
+[Sevalla](https://sevalla.com/)は、静的サイト、アプリケーション、データベースのホスティングと管理をまとめて行えるプラットフォームです。
+
+このガイドでは、AstroプロジェクトをSevallaにデプロイする手順を説明します。
+
+## 前提条件
+
+- [**Sevalla**のアカウント](https://sevalla.com/signup/)。
+- Astroプロジェクトをプッシュした[公開GitリポジトリまたはSevallaが対応する非公開Gitリポジトリ](https://docs.sevalla.com/applications/git/overview)（GitHub、GitLab、Bitbucketのいずれか）。
+
+## 静的サイトのデプロイ
+
+Sevallaの静的サイトホスティングでは、サイトをグローバルなエッジネットワークに直接デプロイします。
+
+<Steps>
+1. Sevallaのダッシュボードで新しい[**Static Site**](https://docs.sevalla.com/static-sites/get-started/add-a-static-site)を作成します。
+
+2. Gitリポジトリ（GitHub、GitLab、Bitbucketのいずれか）を接続します。
+
+3. リポジトリとブランチ（たとえば`main`）を選択します。
+
+4. ビルドを次のように設定します。
+
+   - **ビルドコマンド**に`npm run build`を指定します。
+   - **公開ディレクトリ**に`dist`を指定します。
+
+5. **Create Static Site**をクリックしてデプロイします。
+</Steps>
+
+:::note
+Astroのデフォルトは`output: 'static'`のため、静的サイトのデプロイに追加の設定は不要です。
+:::
+
+## SSRのデプロイ
+
+Sevallaのアプリケーションホスティングはフルスタックアプリケーションに対応しています。Node.jsアダプターを使えば、[オンデマンドレンダリング](/ja/guides/on-demand-rendering/)（サーバーサイドレンダリング）を利用するAstroプロジェクトをデプロイできます。
+
+<Steps>
+1. Astroプロジェクトに[`@astrojs/node`アダプター](/ja/guides/integrations-guide/node/)を追加します。
+
+   ```bash
+   npx astro add node
+   ```
+
+2. `astro.config.mjs`でアダプターを設定します。`mode: 'standalone'`を指定し、サーバーがすべてのアドレスで待ち受けるように`host: true`を設定します（コンテナ環境では必須です）。
+
+   ```js title="astro.config.mjs" {5,6-8,10}
+   import { defineConfig } from 'astro/config';
+   import node from '@astrojs/node';
+
+   export default defineConfig({
+     output: 'server',
+     adapter: node({
+       mode: 'standalone'
+     }),
+     server: {
+       host: true
+     }
+   });
+   ```
+
+3. `package.json`に、ビルドしたサーバーを起動する`start`スクリプトがあることを確認します。
+
+   ```json title="package.json" {2}
+   "scripts": {
+     "start": "node ./dist/server/entry.mjs"
+   }
+   ```
+
+4. Sevallaのダッシュボードで新しい[**Application**](https://docs.sevalla.com/applications/get-started/add-an-application)を作成します。
+
+5. Gitリポジトリを接続します。
+
+6. ビルドを次のように設定します。
+
+   - **ビルド方法**の設定では、SevallaがNixpacksを使ってNode.jsプロジェクトを自動検出します。
+   - **ビルドコマンド**に`npm run build`を指定します。
+   - **起動コマンド**に`npm run start`を指定します。
+
+7. **Create Application**をクリックしてデプロイします。
+</Steps>
+
+## トラブルシューティング
+
+### ビルドの失敗
+Sevallaのダッシュボードで[**Build Logs**](https://docs.sevalla.com/applications/runtime-logs)を開き、エラーメッセージを確認します。すべての依存関係が`dependencies`に含まれていることを確認します（実行時に必要な依存関係は`devDependencies`に含めません）。
+
+### Node.jsのバージョン
+Sevallaで選択したNode.jsのバージョンがローカルの開発環境と一致することを確認します（ローカルでは`node -v`で確認できます）。
