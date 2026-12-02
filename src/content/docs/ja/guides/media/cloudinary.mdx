@@ -1,0 +1,228 @@
+---
+title: CloudinaryとAstro
+description: Cloudinaryを使ってAstroプロジェクトに画像や動画を追加します。
+sidebar:
+  label: Cloudinary
+type: media
+stub: true
+logo: cloudinary
+i18nReady: true
+---
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+
+[Cloudinary](https://cloudinary.com)は画像・動画プラットフォームであり、ヘッドレスのデジタルアセット管理（DAM）ツールでもあります。アセットをホストし、Cloudinaryのコンテンツ配信ネットワーク（CDN）から配信できます。
+
+Cloudinaryから配信する場合は変換APIも利用できます。背景の除去、動的な切り抜きやサイズ変更、生成AIなどの機能を使ってアセットを編集できます。
+
+## AstroでCloudinaryを使う
+
+CloudinaryはさまざまなSDKをサポートしており、Astroの実行環境に応じて選べます。
+
+[Cloudinary Astro SDK](https://astro.cloudinary.dev/)は画像、動画、アップロード用のAstroネイティブコンポーネントに加え、Astroのコンテンツコレクションで使えるコンテンツローダーを提供します。
+
+画像URLの生成には、Cloudinaryの[Node.js SDK](https://cloudinary.com/documentation/node_integration)と[JavaScript SDK](https://cloudinary.com/documentation/javascript_integration)も使えます。Node.js SDKからはCloudinary APIにリクエストを送り、アセットのアップロード、リソースの取得、コンテンツの分析もできます。
+
+## 前提条件
+
+- 既存のAstroプロジェクト
+- Cloudinaryアカウント
+
+## Astro Cloudinaryをインストールする
+
+お使いのパッケージマネージャーに対応するコマンドを実行し、Cloudinary Astro SDKをインストールします。
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```shell
+  npm install astro-cloudinary
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```shell
+  pnpm add astro-cloudinary
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```shell
+  yarn add astro-cloudinary
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+## アカウントを設定する
+
+プロジェクトのルートに`.env`ファイルを作成し、Cloudinaryの認証情報を追加します。
+
+```shell title=".env"
+PUBLIC_CLOUDINARY_CLOUD_NAME="<Your Cloud Name>"
+
+// Only needed if using CldUploadWidget or cldAssetsLoader
+PUBLIC_CLOUDINARY_API_KEY="<Your API Key>"
+CLOUDINARY_API_SECRET="<Your API Secret>"
+```
+
+## Cloudinaryの画像を使う
+
+`.astro`コンポーネントに画像を追加するには、`<CldImage>`コンポーネントに画像データ（`src`、`width`、`alt`など）を渡します。画像が自動で最適化され、変換APIも利用できます。
+
+```jsx title="Component.astro"
+---
+import { CldImage } from 'astro-cloudinary';
+---
+<CldImage
+  src="<Public ID>"
+  width="<Width>"
+  height="<Height>"
+  alt="<Description>"
+/>
+```
+
+詳細は[Cloudinaryの`<CldImage>`のドキュメント](https://astro.cloudinary.dev/cldimage/basic-usage)を参照してください。
+
+## Cloudinaryの動画を使う
+
+`.astro`コンポーネントに動画を追加するには、`<CldVideoPlayer>`を追加して適切なプロパティを渡します。このコンポーネントは動画を自動で最適化し、[Cloudinary Video Player](https://cloudinary.com/documentation/cloudinary_video_player)で埋め込みます。
+
+```jsx title="Component.astro"
+---
+import { CldVideoPlayer } from 'astro-cloudinary';
+---
+<CldVideoPlayer
+  src="<Public ID>"
+  width="<Width>"
+  height="<Height>"
+/>
+```
+
+詳細は[Cloudinaryの`<CldVideoPlayer>`のドキュメント](https://astro.cloudinary.dev/cldvideoplayer/basic-usage)を参照してください。
+
+## Cloudinaryへのアップロードを有効にする
+
+ウェブサイトやアプリのUIからファイルをアップロードできるようにするには、`<CldUploadWidget>`を追加して[Cloudinary Upload Widget](https://cloudinary.com/documentation/upload_widget)を埋め込みます。
+
+次の例では、署名なしの[アップロードプリセット](https://cloudinary.com/documentation/upload_presets)を渡し、署名なしのアップロードを許可するウィジェットを作成します。
+
+```jsx title="Component.astro"
+---
+import { CldUploadWidget } from 'astro-cloudinary';
+---
+<CldUploadWidget uploadPreset="<Upload Preset>">
+  <button>Upload</button>
+</CldUploadWidget>
+```
+
+署名付きアップロードについては、Astro Cloudinaryのドキュメントにある[ガイドと使用例](https://astro.cloudinary.dev/clduploadwidget/signed-uploads)を参照してください。
+
+詳細は[Cloudinaryの`<CldUploadWidget>`のドキュメント](https://astro.cloudinary.dev/clduploadwidget/basic-usage)を参照してください。
+
+## Cloudinaryのコンテンツローダー
+
+Cloudinary Astro SDKはCloudinaryのアセットをコンテンツコレクションに読み込むためのコンテンツローダー`cldAssetsLoader`を提供します。
+
+画像や動画のコレクションを読み込むには、`loader: cldAssetsLoader ({})`を設定し、必要に応じて`folder`を指定します。
+
+```jsx title="content.config.ts"
+import { defineCollection } from 'astro:content';
+import { cldAssetsLoader } from 'astro-cloudinary/loaders';
+
+export const collections = {
+  assets: defineCollection({
+    loader: cldAssetsLoader({
+      folder: '<Folder>' // Optional, without loads root directory
+    })
+  }),
+}
+```
+
+[クエリ関数`getCollection()`または`getEntry()`](/ja/guides/content-collections/#querying-build-time-collections)を使って、コレクションから1つまたは複数の画像や動画を取得できます。
+
+詳細は[Cloudinaryの`cldAssetsLoader`のドキュメント](https://astro.cloudinary.dev/cldassetsloader/basic-usage)を参照してください。
+
+## Cloudinaryの画像URLを生成する
+
+Astro Cloudinary SDKには画像URLを生成して利用するためのヘルパー`getCldOgImageUrl()`があります。画像を表示するのにコンポーネントではなくURLが必要な場合に使います。
+
+画像URLのよくある用途は、ソーシャルメディアカード用のOpen Graph画像を`<meta>`タグで指定することです。コンポーネントと同じように、このヘルパーでもCloudinaryの変換機能を使ってページごとに独自のソーシャルカードを動的に作成できます。
+
+次の例では、`getCldOgImageUrl()`でOpen Graph画像のURLを生成し、ソーシャルメディアカードに必要な`<meta>`タグを設定します。
+
+```jsx title="Layout.astro"
+---
+import { getCldOgImageUrl } from 'astro-cloudinary/helpers';
+const ogImageUrl = getCldOgImageUrl({ src: '<Public ID>' });
+---
+<meta property="og:image" content={ogImageUrl} />
+<meta property="og:image:secure_url" content={ogImageUrl} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="twitter:title" content="<Twitter Title>" />
+<meta property="twitter:card" content="summary_large_image" />
+<meta property="twitter:image" content={ogImageUrl} />
+```
+
+
+Cloudinaryのドキュメントには[ソーシャルメディアカードのテンプレート](https://astro.cloudinary.dev/templates/social-media-cards)があります。
+
+詳細は[Cloudinaryの`getCldOgImageUrl()`のドキュメント](https://astro.cloudinary.dev/getcldogimageurl/basic-usage)を参照してください。
+
+## Node.jsでCloudinaryを使う
+
+AstroをNode.js環境で使用している場合は、より複雑なアセット管理、アップロード、分析にCloudinary Node.js SDKを使えます。
+
+お使いのパッケージマネージャーに対応するコマンドを実行し、Cloudinary Node.js SDKをインストールします。
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```shell
+  npm install cloudinary
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```shell
+  pnpm add cloudinary
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```shell
+  yarn add cloudinary
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+`.env`ファイルに以下の環境変数を追加します。
+
+```shell title=".env"
+PUBLIC_CLOUDINARY_CLOUD_NAME="<Your Cloud Name>"
+PUBLIC_CLOUDINARY_API_KEY="<Your API Key>"
+CLOUDINARY_API_SECRET="<Your API Secret>"
+```
+
+Astroコンポーネントのフロントマターを囲む区切り記号の間に以下のコードを追加し、新しいCloudinaryインスタンスでアカウントを設定します。
+
+```js title="Component.astro"
+---
+import { v2 as cloudinary } from "cloudinary";
+
+cloudinary.config({
+  cloud_name: import.meta.env.PUBLIC_CLOUDINARY_CLOUD_NAME,
+  api_key: import.meta.env.PUBLIC_CLOUDINARY_API_KEY,
+  api_secret: import.meta.env.CLOUDINARY_API_SECRET,
+});
+---
+```
+
+これでCloudinaryのすべてのAPIを利用でき、画像、動画、その他の対応ファイルを操作できます。
+
+```js title="Component.astro"
+await cloudinary.uploader.upload('./path/to/file');
+```
+
+[AstroのフォームとCloudinary Node.js SDKを使ってファイルをアップロードする方法](https://www.youtube.com/watch?v=DQUYMyT2MTM)を参照してください。
+
+
+## 公式リソース
+
+- [Cloudinary Astro SDK](https://astro.cloudinary.dev/)
+- [Cloudinary Node.js SDK](https://cloudinary.com/documentation/node_integration)
+- [AstroでCloudinaryを使う（YouTube）](https://www.youtube.com/playlist?list=PL8dVGjLA2oMqnpf2tShn1exf5GkSWuu5-)
+- [Cloudinary Astro SDKのコード例（GitHub）](https://github.com/cloudinary-community/cloudinary-examples/tree/main/examples/astro-cloudinary)
