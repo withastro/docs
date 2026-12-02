@@ -1,0 +1,109 @@
+---
+title: ビルド出力のファイル名をカスタマイズする
+description: ViteのRollupオプションを使って、Astroがビルド時に生成するアセット（JavaScript、CSS、画像など）のデフォルトの命名パターンを変更する方法を学びます。
+i18nReady: true
+type: recipe
+---
+import { Steps } from '@astrojs/starlight/components';
+import { FileTree } from '@astrojs/starlight/components';
+import ReadMore from '~/components/ReadMore.astro';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+
+デフォルトでは、`astro build`コマンドは[プロジェクトのソース](/ja/basics/project-structure/#src)（`src/`ディレクトリ内のJavaScriptやCSSファイルなど）から生成したアセットを、ハッシュ付きのファイル名（例：`_astro/index.DRf8L97S.js`）で`_astro`ディレクトリに出力します。ハッシュ付きのファイル名は長期キャッシュに適しています。
+
+出力ファイル名の変更は通常不要ですが、広告ブロッカーの対象になり得る名前（`ads.js`など）のスクリプトがある場合や、特定の命名規則でアセットを整理したい場合に役立ちます。Rollupの出力オプションを使うと、組織やデプロイの要件に合わせてビルド出力の構成を細かく調整できます。
+
+## レシピ
+
+このレシピでは、`vite.environments.client.build.rollupOptions`を設定して、ビルドで生成したアセットを次の構成と命名パターンで出力します。
+-   JavaScriptのエントリーファイル（ページやレイアウトに直接関連するスクリプトなど）は`dist/js/[name]-[hash].js`です。
+-   コード分割で生成されるJavaScriptチャンク（動的にインポートするコンポーネントや共有モジュールなど）は`dist/js/chunks/[name]-[hash].js`です。
+-   その他のアセット（CSS、画像、フォントなど）は`dist/static/[name]-[hash][extname]`です（例：`dist/static/styles-a1b2c3d4.css`、`dist/static/logo-e5f6g7h8.svg`）。
+
+<Steps>
+
+1.  Viteの設定にRollupの出力オプションを追加します。
+
+    以下の`vite.environments.client.build.rollupOptions.output`設定を`astro.config.mjs`に追加します。Rollupの[`entryFileNames`](https://rollupjs.org/configuration-options/#output-entryfilenames)、[`chunkFileNames`](https://rollupjs.org/configuration-options/#output-chunkfilenames)、[`assetFileNames`](https://rollupjs.org/configuration-options/#output-assetfilenames)でアセットの命名パターンを指定できます。
+
+    ```javascript title="astro.config.mjs" ins
+    import { defineConfig } from 'astro/config';
+
+    export default defineConfig({
+      // ...
+      vite: {
+        environments: {
+          client: {
+            build: {
+              rollupOptions: {
+                output: {
+                  // path names relative to `outDir`
+                  entryFileNames: 'js/[name]-[hash].js',
+                  chunkFileNames: 'js/chunks/[name]-[hash].js',
+                  assetFileNames: 'static/[name]-[hash][extname]',
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    ```
+
+    この例では、ファイル名に次のプレースホルダーを使います。
+    *   `[name]`は元のファイル名です（拡張子とパスを除きます）。
+    *   `[hash]`はファイルの内容に基づくハッシュで、キャッシュの無効化に欠かせません。`[hash:8]`のように長さも指定できます。アセットを更新するとファイル名が変わるため、ブラウザーはキャッシュに残った古いファイルを使わずに新しいファイルをダウンロードします。
+    *   `[extname]`は先頭のドットを含む元の拡張子です（例：`.js`、`.css`、`.svg`）。
+
+    <ReadMore>
+    これらのオプションで使えるプレースホルダーの一覧や、より高度なパターンについては[Rollupの設定ドキュメント](https://rollupjs.org/configuration-options/)を参照してください。
+    </ReadMore>
+
+2.  プロジェクトをビルドします。
+
+    ファイル名の変更は本番ビルドの出力にのみ適用されるため、プロジェクトのビルドコマンドを実行します。
+
+    <PackageManagerTabs>
+      <Fragment slot="npm">
+      ```shell
+      npm run build
+      ```
+      </Fragment>
+      <Fragment slot="pnpm">
+      ```shell
+      pnpm build
+      ```
+      </Fragment>
+      <Fragment slot="yarn">
+      ```shell
+      yarn build
+      ```
+      </Fragment>
+    </PackageManagerTabs>
+
+3. ビルドが完了したら、[出力ディレクトリ](/ja/reference/configuration-reference/#outdir)（デフォルトは`dist/`）を確認します。
+
+    プロジェクトの`src`から生成したアセットのファイル名と配置が新しいパターンどおりか確認します。（[`public/`ディレクトリ](/ja/basics/project-structure/#public)のファイルは出力ディレクトリにそのままコピーされるため、これらのRollupの命名オプションの影響を受けません。）
+
+    ビルド後のディレクトリ構成はプロジェクトの内容によって異なります。以下はその一例です。
+
+    <FileTree>
+    - dist/
+      - js/
+        - index-a1b2c3d4.js
+        - chunks/
+          - common-e5f6g7h8.js
+      - img/
+        - logo-i9j0k1l2.png
+      - fonts/
+        - myfont-q2w3e4r5.woff2
+      - static_assets/
+        - styles-m3n4o5p6.css
+      - index.html
+      - about/
+        - index.html
+      - ... (その他のHTMLファイルと公開アセット)
+    </FileTree>
+
+</Steps>
+
