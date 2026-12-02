@@ -1,0 +1,375 @@
+---
+title: 国際化（i18n）のルーティング
+sidebar:
+  label: 国際化（i18n）
+description: Astroのi18nルーティング機能を使って、サイトのページをローカライズする方法を説明します。
+i18nReady: true
+---
+
+import { FileTree } from '@astrojs/starlight/components';
+import Since from '~/components/Since.astro'
+
+Astroの国際化（i18n）機能を使うと、プロジェクトをさまざまな言語の利用者に対応させられます。このルーティングAPIは、多言語サイトのURLの生成、利用、検証に役立ちます。
+
+Astroのi18nルーティングを使うと、デフォルト言語の設定やページの相対URLの生成に加え、訪問者がブラウザーで指定した優先言語に対応した多言語コンテンツを提供できます。言語ごとにフォールバック先も指定できるため、訪問者を常にサイト内の既存のコンテンツへ案内できます。
+
+## ルーティングの仕組み
+
+Astroは[ミドルウェア](/ja/guides/middleware/)でルーティングを実装しています。このミドルウェア関数は[チェーンの先頭](/ja/guides/middleware/#ミドルウェアを連結する)に配置されますが、追加されたミドルウェアや各ページから返されるすべての`Response`を待ってから自身の処理を実行します。
+
+つまり、まず独自のミドルウェアやページで定義した処理（リダイレクトなど）が実行され、対応するページがレンダリングされます。その後、i18nミドルウェアがローカライズされたURLに対応する有効なルーティングがあるかを検証するなどの処理を行います。
+
+[Astroのi18nミドルウェアに独自のi18n処理を追加したり、標準のミドルウェアを独自の処理で置き換えたり](#manual)することもできます。この場合も`astro:i18n`のヘルパー関数を使いつつ、ルーティングをさらに細かく制御できます。
+
+
+## i18nルーティングの設定
+
+`i18n`の設定で、対応するすべての言語を[一覧（`locales`）](/ja/reference/configuration-reference/#i18nlocales)として指定し、そのうち1つを[デフォルト言語（`defaultLocale`）](/ja/reference/configuration-reference/#i18ndefaultlocale)に設定します。目的のURLに合わせてルーティングやフォールバックの動作を細かく設定することもできます。
+
+```js title="astro.config.mjs"
+import { defineConfig } from "astro/config"
+export default defineConfig({
+  i18n: {
+    locales: ["es", "en", "pt-br"],
+    defaultLocale: "en",
+  }
+})
+```
+
+### 言語ごとのフォルダーの作成
+
+ローカライズされたコンテンツを言語ごとのフォルダーに整理します。`src/pages/`内の任意の場所に言語ごとの`/[locale]/`フォルダーを作成すると、Astroの[ファイルベースルーティング](/ja/guides/routing/)によって対応するURLパスにページが生成されます。
+
+フォルダー名は`locales`の項目と完全に一致する必要があります。`defaultLocale`用のフォルダーは、`prefixDefaultLocale: true`を設定してデフォルト言語のURLパス（`/en/about/`など）にも言語のプレフィックスを付ける場合にのみ作成します。
+
+<FileTree>
+- src
+  - pages
+    - about.astro
+    - index.astro
+    - es
+      - about.astro
+      - index.astro
+    - pt-br
+      - about.astro
+      - index.astro
+</FileTree>
+
+:::note
+言語ごとのフォルダーを`/pages/`フォルダーの直下に配置する必要はありません。
+:::
+
+
+### リンクの作成
+
+i18nルーティングを設定すると、[`astro:i18n`モジュール](/ja/reference/modules/astro-i18n/)の[`getRelativeLocaleUrl()`](/ja/reference/modules/astro-i18n/#getrelativelocaleurl)などのヘルパー関数を使って、サイト内のページへのリンクを生成できます。生成されたリンクは常に対象言語のページを正しく指すため、サイト内のURLの利用や検証に役立ちます。
+
+リンクを手動で記述することもできます。
+
+```astro title="src/pages/es/index.astro"
+---
+import { getRelativeLocaleUrl } from 'astro:i18n';
+
+// defaultLocale is "es"
+const aboutURL = getRelativeLocaleUrl("es", "about");
+---
+
+<a href="/get-started/">¡Vamos!</a>
+<a href={getRelativeLocaleUrl('es', 'blog')}>Blog</a>
+<a href={aboutURL}>Acerca</a> 
+``` 
+
+## `routing`
+
+Astroに組み込まれたファイルベースルーティングは、`src/pages/`内のファイル構成に基づいてURLを自動で生成します。
+
+i18nルーティングを設定すると、i18nヘルパー関数はこのファイル構成と、それに対応するURLパスの情報を利用できます。この情報をもとに、プロジェクト内のルーティングに対応するURLを生成、利用、検証できます。これらのオプションの多くは組み合わせて使えるため、言語ごとに柔軟な設定ができます。
+
+さらに細かく制御したい場合は、[独自のルーティング処理を手動で実装](#manual)することもできます。
+
+### `prefixDefaultLocale`
+
+<p><Since v="3.5.0" /></p>
+
+このオプションでは、デフォルト言語のURLにも`/en/about/`のように言語のプレフィックスを付けるかどうかを指定します。
+
+デフォルト言語以外の対応言語には**必ず**言語のプレフィックス（`/fr/`や`/french/`など）が付き、コンテンツファイルは対応するフォルダーに配置する必要があります。このオプションを使うと、デフォルト言語にも同じURL構造を適用するかどうかを指定できます。
+
+すべての言語でファイル構成とURL構造を一致させる必要があるため、この設定はデフォルト言語のページファイルの配置先（`src/pages/about/`や`src/pages/en/about`など）も決定します。
+
+- `"prefixDefaultLocale: false"`（デフォルト）の場合、デフォルト言語のURLには`/[locale]/`プレフィックスが**付きません**。それ以外のロケールのURLにはプレフィックスが付きます。
+
+- `"prefixDefaultLocale: true"`の場合、デフォルト言語を含むすべてのURLに`/[locale]/`プレフィックスが付きます。
+
+
+#### `prefixDefaultLocale: false`
+
+```js title="astro.config.mjs" ins={7}
+import { defineConfig } from "astro/config"
+export default defineConfig({
+  i18n: {
+    locales: ["es", "en", "fr"],
+    defaultLocale: "en",
+    routing: {
+        prefixDefaultLocale: false
+    }
+  }
+})
+```
+
+これは**デフォルト値**です。デフォルト言語のURLに`/[locale]/`プレフィックスを**付けず**、その言語のファイルを`src/pages/`の直下に配置する場合に指定します。
+
+<FileTree>
+  - src
+    - pages
+      - about.astro
+      - index.astro
+      - es
+        - about.astro
+        - index.astro
+      - fr
+        - about.astro
+        - index.astro
+</FileTree>
+
+- `src/pages/about.astro`に対応するURLは`example.com/about/`です。
+- `src/pages/fr/about.astro`に対応するURLは`example.com/fr/about/`です。
+
+
+#### `prefixDefaultLocale: true`
+
+```js title="astro.config.mjs" ins={7}
+import { defineConfig } from "astro/config"
+export default defineConfig({
+  i18n: {
+    locales: ["es", "en", "fr"],
+    defaultLocale: "en",
+    routing: {
+        prefixDefaultLocale: true
+    }
+  }
+})
+```
+
+すべてのルーティングでURLに`/locale/`プレフィックスを付け、`defaultLocale`を含むすべての言語のページファイルを対応するフォルダーに配置する場合に指定します。
+
+    <FileTree>
+    - src
+      - pages
+        - **index.astro** // このファイルは常に必要です
+        - en
+          - index.astro
+          - about.astro
+        - es
+          - about.astro
+          - index.astro
+        - pt-br
+          - about.astro
+          - index.astro
+    </FileTree>
+
+- `example.com/about/`など、ロケールのプレフィックスがないURLは、[フォールバックの設定](#フォールバック)をしない限り404（Not Found）ステータスコードを返します。
+
+#### ホームURLのリダイレクト設定
+
+デフォルト言語のURLにプレフィックスを付けても、既定ではサイトのインデックスページには適用されません。ホームページを設定したロケール構造の外に配置し、ホームURLを除くすべてのローカライズされたURLにプレフィックスを付けられます。
+
+この動作は変更でき、サイトのホームURLからデフォルトロケールのプレフィックス付きURLにもリダイレクトできます。`prefixDefaultLocale: true`を設定している場合は、`redirectToDefaultLocale: true`を追加で設定できます。これにより、`src/pages/index.astro`から生成されるホームURL（`/`）は`/[defaultLocale]/`にリダイレクトされます。
+
+### `manual`
+
+<p><Since v="4.6.0" /></p>
+
+このオプションを有効にすると、Astroのi18nミドルウェアが**無効**になり、独自の処理を実装できます。`routing: "manual"`と同時に、`prefixDefaultLocale`などの他の`routing`オプションは設定できません。
+
+独自のルーティング処理を実装するか、独自のミドルウェアと組み合わせて[Astroのi18nミドルウェアを手動で実行](#middleware関数)する必要があります。
+
+```js title="astro.config.mjs"
+import { defineConfig } from "astro/config"
+export default defineConfig({
+  i18n: {
+    locales: ["es", "en", "fr"],
+    defaultLocale: "en",
+    routing: "manual"
+  }
+})
+```
+
+Astroは、独自のミドルウェアでデフォルトのルーティング、例外、フォールバックの動作、エラー処理などを制御するためのヘルパー関数を提供しています。[`redirectToDefaultLocale()`](/ja/reference/modules/astro-i18n/#redirecttodefaultlocale)、[`notFound()`](/ja/reference/modules/astro-i18n/#notfound)、[`redirectToFallback()`](/ja/reference/modules/astro-i18n/#redirecttofallback)が使えます。
+
+
+```js title="src/middleware.js"
+import { defineMiddleware } from "astro:middleware";
+import { redirectToDefaultLocale } from "astro:i18n"; // function available with `manual` routing
+export const onRequest = defineMiddleware((ctx, next) => {
+  if (ctx.url.pathname.startsWith("/about")) {
+    return next();
+  } else {
+    return redirectToDefaultLocale(ctx, 302);
+  }
+})
+```
+
+#### `middleware()`関数
+
+[`middleware()`](/ja/reference/modules/astro-i18n/#middleware)関数を使うと、Astroのi18nルーティングを拡張できます。Astroのi18nルーティングをすべて置き換えずに独自の処理を追加できます。
+
+[ルーティングオプション](#routing)を指定した`middleware()`を独自のミドルウェアと組み合わせて実行できます。実行順序は[`sequence()`](/ja/reference/modules/astro-middleware/#sequence)で指定します。
+
+```js title="src/middleware.js"
+import { defineMiddleware, sequence } from "astro:middleware";
+import { middleware } from "astro:i18n"; // Astro's own i18n routing config
+
+export const userMiddleware = defineMiddleware(async (ctx, next) => {
+  // this response might come from Astro's i18n middleware, and it might return a 404
+  const response = await next();
+  // the /about page is an exception and we want to render it
+  if (ctx.url.pathname.startsWith("/about")) {
+    return new Response("About page", {
+      status: 200,
+    });
+  } else {
+    return response;
+  }
+});
+
+export const onRequest = sequence(
+  userMiddleware,
+  middleware({
+    redirectToDefaultLocale: false,
+    prefixDefaultLocale: true,
+    fallbackType: "redirect",
+  }),
+);
+```
+
+## `domains`
+
+<p><Since v="4.9.0" /></p>
+
+このルーティングオプションを使うと、言語ごとにドメインを設定できます。対象は、`site`を設定し、[`@astrojs/node`](/ja/guides/integrations-guide/node/)、[`@astrojs/vercel`](/ja/guides/integrations-guide/vercel/)、[`@astrojs/cloudflare`](/ja/guides/integrations-guide/cloudflare/)のいずれかのアダプターを使って`server`モードでレンダリングするプロジェクトです。
+
+`i18n.domains`を追加し、対応する`locales`の任意の項目をカスタムURLに割り当てます。
+
+```js title="astro.config.mjs" {4-8} ins={15-18}
+import { defineConfig } from "astro/config"
+import node from "@astrojs/node"
+export default defineConfig({
+  site: "https://example.com",
+  output: "server", // required, with no prerendered pages
+  adapter: node({
+    mode: 'standalone',
+  }),
+  i18n: {
+    locales: ["es", "en", "fr", "ja"],
+    defaultLocale: "en",
+    routing: {
+      prefixDefaultLocale: false
+    },
+    domains: {
+      fr: "https://fr.example.com",
+      es: "https://example.es"
+    }
+  }
+})
+```
+
+ドメインを割り当てていない`locales`の項目には、`prefixDefaultLocale`の設定が適用されます。
+
+上の設定では、次のURLが生成されます。
+
+- `/fr/about.astro`から`https://fr.example.com/about`が生成されます。
+- `/es/about.astro`から`https://example.es/about`が生成されます。
+- `/ja/about.astro`から`https://example.com/ja/about`が生成されます。
+- `/about.astro`から`https://example.com/about`が生成されます。
+
+これらのURLは、`getAbsoluteLocaleUrl()`関数と`getAbsoluteLocaleUrlList()`関数からも返されます。
+
+### 制限事項
+
+この機能には以下の制限があります。
+- `site`オプションは必須です。
+- `output`オプションを`"server"`に設定する必要があります。
+- 個別に事前レンダリングするページは設定できません。
+
+
+Astroはこの機能を提供するために、次のヘッダーなどを参照します。
+- [`X-Forwarded-Host`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Forwarded-Host)と[`Host`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Host)です。Astroは前者を使用し、存在しない場合は後者を参照します。
+- [`X-Forwarded-Proto`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Forwarded-Proto)と、サーバーリクエストの[`URL#protocol`](https://developer.mozilla.org/en-US/docs/Web/API/URL/protocol)です。
+
+サーバープロキシやホスティングプラットフォームがこれらの情報を提供できることを確認してください。これらのヘッダーを取得できない場合は、404ステータスコードのページが返されます。
+
+## フォールバック
+
+ある言語のページが存在しない場合（まだ翻訳されていない場合など）、404ページの代わりに別の`locale`のコンテンツを表示するよう言語ごとに設定できます。すべてのURLに対応するページがまだそろっていなくても、訪問者にコンテンツを提供したい場合に役立ちます。
+
+フォールバックでは、各言語のフォールバック先をどの言語にするか（[`i18n.fallback`](/ja/reference/configuration-reference/#i18nfallback)）と、そのコンテンツの表示に[リダイレクト](/ja/guides/routing/#リダイレクト)と[リライト](/ja/guides/routing/#リライト)のどちらを使うか（Astro v4.15.0で追加された[`i18n.routing.fallbackType`](/ja/reference/configuration-reference/#i18nroutingfallbacktype)）を設定します。
+
+たとえば`i18n.fallback: { fr: "es" }`を設定すると、Astroは`src/pages/es/`にある各ページに対応するページを`src/pages/fr/`側でもビルドします。
+
+対応するページがまだ存在しない場合は、`fallbackType`の設定に応じて次のようにページが生成されます。
+
+- 対応する`es`のURLにリダイレクトするページを生成します（デフォルトの動作です）。
+- `/es/`のページと同じコンテンツを表示するページを生成します（`i18n.routing.fallbackType: "rewrite"`の場合です）。
+
+たとえば、以下の設定では`fr`のページが見つからないときのフォールバック先を`es`に指定します。`src/pages/fr/my-page.astro`が存在しない場合、`example.com/fr/my-page/`にアクセスした訪問者には、404ページではなく`example.com/es/my-page/`のコンテンツがリダイレクトなしで表示されます。
+
+```js title="astro.config.mjs" ins={6-8,10} 
+import { defineConfig } from "astro/config"
+export default defineConfig({
+  i18n: {
+    locales: ["es", "en", "fr"],
+    defaultLocale: "en",
+    fallback: {
+      fr: "es"  
+    },
+    routing: {
+      fallbackType: "rewrite"
+    }
+  }
+})
+```
+
+## カスタムロケールパス
+
+Astroでは、サイトが対応する`locales`を文字列（`"en"`や`"pt-br"`など）で指定するほか、任意の数の[ブラウザーが認識する言語コード（`codes`）](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Accept-Language#syntax)をカスタムURLパス（`path`）に割り当てられます。ロケールにはプロジェクトのフォルダー構成に対応する任意の形式の文字列を使えますが、`codes`はブラウザーが受け付ける形式に従う必要があります。
+
+`locales`配列にオブジェクトを渡し、カスタムURLプレフィックスを`path`キーで、そのURLに割り当てる言語を`codes`で指定します。この場合、`/[locale]/`フォルダーの名前を`path`の値と完全に一致させる必要があります。URLは`path`の値を使って生成されます。
+
+これは、同じ言語の複数のバリエーション（`"fr"`、`"fr-BR"`、`"fr-CA"`など）をすべて同じURLパス`/fr/`に割り当てたい場合や、パス自体を`/french/`などに変更したい場合に便利です。
+
+```js title="astro.config.mjs" del={4} ins={5-8}
+import { defineConfig } from "astro/config"
+export default defineConfig({
+  i18n: {
+    locales: ["es", "en", "fr"],
+    locales: ["es", "en", {
+      path: "french", // no slashes included
+      codes: ["fr", "fr-BR", "fr-CA"]
+    }],
+    defaultLocale: "en",
+    routing: {
+        prefixDefaultLocale: true
+    }
+  }
+})
+```
+
+[`astro:i18n`仮想モジュール](/ja/reference/modules/astro-i18n/)の関数（`getRelativeLocaleUrl()`など）を使って、設定に基づく有効なURLパスを生成する場合は、[`locale`の値に`path`を使用](/ja/reference/modules/astro-i18n/#getlocalebypath)してください。
+
+## ブラウザーの言語の検出
+
+Astroのi18nルーティングでは、オンデマンドレンダリングされるページでブラウザーの言語を検出するために、`Astro.preferredLocale`と`Astro.preferredLocaleList`の2つのプロパティを使えます。静的に事前レンダリングされるページを含むすべてのページで、`Astro.currentLocale`を使えます。
+
+これらのプロパティを使うと、ブラウザーの`Accept-Language`ヘッダーと設定済みの`locales`（文字列または`codes`）を照合して、訪問者の優先言語を自動的に反映できます。
+
+- [`Astro.preferredLocale`](/ja/reference/api-reference/#preferredlocale)は、ブラウザーの優先ロケールが`locales`配列に含まれている場合に、訪問者の**優先ロケール**を返します。一致するロケールがない場合、この値は`undefined`です。
+
+- [`Astro.preferredLocaleList`](/ja/reference/api-reference/#preferredlocalelist)は、ブラウザーが指定したロケールのうち、サイトが対応するすべてのロケールの配列です。ブラウザーが指定した言語のどれも`locales`配列に含まれていない場合は`[]`になります。ブラウザーが優先言語を指定していない場合、この値は[`i18n.locales`]になります。
+
+- [`Astro.currentLocale`](/ja/reference/api-reference/#currentlocale)は、`locales`の設定で指定した形式に従って現在のURLから求めたロケールです。URLに`/[locale]/`プレフィックスがない場合は、デフォルトで[`i18n.defaultLocale`](/ja/reference/configuration-reference/#i18ndefaultlocale)になります。
+
+訪問者の優先言語を正しく照合できるように、[ブラウザーが使用する形式](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Accept-Language#syntax)で`codes`を指定してください。
+
+[`site`]: /ja/reference/configuration-reference/#site
+[`i18n.locales`]: /ja/reference/configuration-reference/#i18nlocales
