@@ -1,0 +1,238 @@
+---
+title: KeystaticとAstro
+description: KeystaticをCMSとして使い、Astroプロジェクトにコンテンツを追加します。
+sidebar:
+  label: Keystatic
+type: cms
+logo: keystatic
+i18nReady: true
+---
+import { Steps } from '@astrojs/starlight/components';
+import { FileTree } from '@astrojs/starlight/components';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+
+[Keystatic](https://keystatic.com/)はオープンソースのヘッドレスコンテンツ管理システムです。コンテンツを構造化し、GitHubと同期できます。
+
+:::tip
+**AstroとKeystaticを使った新しいプロジェクトをゼロから始める**場合は、[Keystatic CLI](https://keystatic.com/docs/quick-start#keystatic-cli)で数秒のうちにプロジェクトを生成できます。
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```shell
+  npm create @keystatic@latest
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```shell
+  pnpm create @keystatic@latest
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```shell
+  yarn create @keystatic
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+Astroテンプレートを選択すれば、[デプロイ](#keystaticとastroのデプロイ)に進めます。
+:::
+
+## 前提条件
+
+- 既存のAstroプロジェクト（[アダプターの設定](/ja/guides/on-demand-rendering/)が必要です）。
+
+:::note
+KeystaticのデータをGitHubと同期する場合は、プロジェクトのリポジトリで**書き込み権限（`write`）を持つGitHubアカウント**も必要です。
+:::
+
+## 依存関係のインストール
+
+お使いのパッケージマネージャーで`astro add`コマンドを実行し、Markdoc（コンテンツエントリ用）とReact（Keystaticの管理ダッシュボード用）の両方のインテグレーションをAstroプロジェクトに追加します。
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```shell
+  npx astro add react markdoc
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```shell
+  pnpm astro add react markdoc
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```shell
+  yarn astro add react markdoc
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+次の2つのKeystaticパッケージも必要です。
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```shell
+  npm install @keystatic/core @keystatic/astro
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```shell
+  pnpm add @keystatic/core @keystatic/astro
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```shell
+  yarn add @keystatic/core @keystatic/astro
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+## Astroインテグレーションの追加
+
+Astroの設定ファイルに`@keystatic/astro`のAstroインテグレーションを追加します。
+
+```js  ins={6} ins=", keystatic()"
+// astro.config.mjs
+import { defineConfig } from 'astro/config'
+
+import react from '@astrojs/react'
+import markdoc from '@astrojs/markdoc'
+import keystatic from '@keystatic/astro'
+
+// https://astro.build/config
+export default defineConfig({
+  integrations: [react(), markdoc(), keystatic()],
+  output: 'static',
+})
+```
+
+## Keystatic設定ファイルの作成
+
+コンテンツのスキーマを定義するにはKeystaticの設定ファイルが必要です。このファイルを使って、必要に応じてプロジェクトを特定のGitHubリポジトリに接続することもできます。
+
+プロジェクトのルートに`keystatic.config.ts`というファイルを作成し、以下のコードを追加してストレージの種類（`local`）と1つのコンテンツコレクション（`posts`）を定義します。
+
+```ts {8-25}
+// keystatic.config.ts
+import { config, fields, collection } from '@keystatic/core';
+
+export default config({
+  storage: {
+    kind: 'local',
+  },
+
+  collections: {
+    posts: collection({
+      label: 'Posts',
+      slugField: 'title',
+      path: 'src/content/posts/*',
+      format: { contentField: 'content' },
+      schema: {
+        title: fields.slug({ name: { label: 'Title' } }),
+        content: fields.markdoc({
+          label: 'Content',
+        }),
+      },
+    }),
+  },
+});
+```
+
+:::note[すでにコンテンツコレクションを使っていますか？]
+Astroプロジェクトですでに[コンテンツコレクション](/ja/guides/content-collections/)を使用している場合は、既存のスキーマで定義したコレクションと完全に一致するように上のスキーマを更新してください。
+:::
+
+これでKeystaticがスキーマに基づいてコンテンツを管理できるようになりました。
+
+## Keystaticをローカルで実行する
+
+Keystaticの管理ダッシュボードを開くために、Astroの開発サーバーを起動します。
+
+    ```bash
+    npm run dev
+    ```
+
+ブラウザーで`http://127.0.0.1:4321/keystatic`を開くと、Keystaticの管理画面を確認できます。
+
+## 新しい投稿の作成
+
+<Steps>
+1. Keystaticの管理ダッシュボードで「Posts」コレクションをクリックします。
+
+2. ボタンを使って新しい投稿を作成します。タイトルに「My First Post」と入力し、本文を書いてから投稿を保存します。
+
+3. 「Posts」コレクションに投稿が表示されます。このダッシュボードから個別の投稿を閲覧・編集できます。
+
+4. Astroプロジェクトに戻ってファイルを確認します。`src/content/posts`ディレクトリに新しい投稿の`.mdoc`ファイルが作成されています。
+    <FileTree title="Project Structure">
+    - src/
+      - content/
+        - posts/
+          - **my-first-post.mdoc**
+    </FileTree>
+
+5. コードエディターでそのファイルを開き、入力したMarkdownコンテンツが表示されることを確認します。以下はその一例です。
+      ```markdown title="src/content/posts/my-first-post.mdoc"
+      ---
+      title: My First Post
+      ---
+      
+      This is my very first post. I am **super** excited!
+      ```
+</Steps>
+
+## Keystaticのコンテンツをレンダリングする
+
+通常のAstroプロジェクトと同じように[投稿やコレクションをクエリして表示します](/ja/guides/content-collections/#querying-build-time-collections)。
+
+### コレクションの一覧表示
+
+次の例では投稿タイトルの一覧を表示し、各タイトルに個別の投稿ページへのリンクを付けます。
+
+```astro title="src/pages/posts/index.astro" {4}
+---
+import { getCollection } from 'astro:content'
+
+const posts = await getCollection('posts')
+---
+<ul>
+  {posts.map(post => (
+    <li>
+      <a href={`/posts/${post.id}`}>{post.data.title}</a>
+    </li>
+  ))}
+</ul>
+```
+
+### 個別のエントリの表示
+
+個別の投稿の本文は、[`render()`で取得した`<Content />`コンポーネントを使ってHTMLにレンダリングできます](/ja/guides/content-collections/#rendering-body-content)。
+
+```astro title="src/pages/posts/my-first-post.astro" {8,13} ", render"
+---
+import { getEntry, render } from "astro:content";
+
+const post = await getEntry("posts", "my-first-post");
+if (!post) {
+  throw new Error("Post not found");
+}
+const { Content } = await render(post);
+---
+
+<main>
+  <h1>{post.data.title}</h1>
+  <Content />
+</main>
+```
+
+コレクションのコンテンツのクエリ、絞り込み、表示などについて詳しくは、[コンテンツコレクションのドキュメント](/ja/guides/content-collections/)を参照してください。
+## KeystaticとAstroのデプロイ
+
+ウェブサイトをデプロイするには、[デプロイガイド](/ja/guides/deploy/)で利用するホスティングプロバイダーの手順に従ってください。
+
+デプロイ先でコンテンツを管理できるように、[KeystaticをGitHubに接続する](https://keystatic.com/docs/connect-to-github)ことも検討してください。
+
+## 公式リソース
+
+- [Keystaticの公式ガイド](https://keystatic.com/docs/installation-astro)を参照してください。
+- [Keystaticスターターテンプレート](https://github.com/Thinkmill/keystatic/tree/main/templates/astro)
