@@ -1,0 +1,384 @@
+---
+title: Builder.ioとAstro
+description: Builder.ioのビジュアルCMSを使ってAstroプロジェクトにコンテンツを追加する
+sidebar:
+  label: Builder.io
+type: cms
+logo: builderio
+stub: false
+i18nReady: true
+---
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro'
+import ReadMore from '~/components/ReadMore.astro';
+import { FileTree } from '@astrojs/starlight/components';
+import { Steps } from '@astrojs/starlight/components';
+
+[Builder.io](https://www.builder.io/)は、ドラッグ＆ドロップでコンテンツを編集してWebサイトを作成できるビジュアルCMSです。
+
+このレシピでは、クライアントサイドのJavaScriptを一切使わずにBuilderのスペースをAstroに接続する方法を紹介します。
+
+
+## 前提条件
+
+始めるには次のものが必要です。
+
+* **Builderのアカウントとスペース**。アカウントがない場合は[無料で登録](https://www.builder.io/)して、新しいスペースを作成してください。既存のスペースも使えますが、その場合はモデル名（`blogpost`）とカスタムデータフィールドに合わせてコードを変更する必要があります。
+* **BuilderのAPIキー**。この公開キーを使ってBuilderからコンテンツを取得します。キーの確認方法は[Builderのガイド](https://www.builder.io/c/docs/using-your-api-key#finding-your-public-api-key)を参照してください。
+
+## 認証情報の設定
+
+BuilderのAPIキーとモデル名をAstroに追加するには、プロジェクトのルートディレクトリに`.env`ファイルを作成し、次の変数を追加します。ファイルがすでにある場合は、そのファイルを使います。
+
+```ini title=".env"
+BUILDER_API_PUBLIC_KEY=YOUR_API_KEY
+BUILDER_BLOGPOST_MODEL='blogpost'
+```
+
+これでAPIキーをプロジェクト内で使えます。
+
+:::note
+執筆時点では[このキーは公開されています](https://www.builder.io/c/docs/using-your-api-key#prerequisites)。キーを隠したり暗号化したりする必要はありません。
+:::
+
+環境変数に対してIntelliSenseを使いたい場合は、`src/`ディレクトリに`env.d.ts`ファイルを作成し、次のように`ImportMetaEnv`を設定します。
+
+```ts title="src/env.d.ts"
+interface ImportMetaEnv {
+  readonly BUILDER_API_PUBLIC_KEY: string;
+}
+```
+
+ここまでの設定を終えると、プロジェクトには次のファイルが含まれます。
+
+<FileTree title="Project Structure">
+- src/
+  - **env.d.ts**
+- **.env**
+- astro.config.mjs
+- package.json
+</FileTree>
+
+<ReadMore>Astroの[環境変数](/ja/guides/environment-variables/)のガイドでは、`.env`ファイルについても説明しています。</ReadMore>
+
+## AstroとBuilderでブログを作る
+
+### ブログ記事のモデルを作成する
+
+以下の手順では、`blogpost`という名前のBuilderモデル（種類は「Section」）を使ってAstroでブログを作成します。このモデルには`title`と`slug`の2つの必須テキストフィールドがあります。
+
+:::tip[動画で手順を確認する]
+[Builderの公式チュートリアル](https://www.builder.io/blog/creating-blog#creating-a-blog-article-model)では、この手順を動画で確認できます。
+:::
+
+Builderアプリでブログ記事のモデルを作成します。**Models**タブを開き、**+ Create Model**ボタンをクリックして、次のフィールドと値を設定します。
+
+- **Type**：Section
+- **Name**："blogpost"
+- **Description**："This model is for a blog post"
+
+新しいモデルで、**+ New Custom Field**ボタンを使って次の2つのフィールドを作成します。
+
+1. テキストフィールド
+    - **Name**："title"
+    - **Required**：Yes
+    - **Default value**："I forgot to give this a title"
+
+    （その他のパラメーターはデフォルト値のままにします）
+
+2. テキストフィールド
+    - **Name**："slug"
+    - **Required**：Yes
+    - **Default value**："some-slugs-take-their-time"
+
+    （その他のパラメーターはデフォルト値のままにします）
+
+最後に右上の**Save**ボタンをクリックします。
+
+:::caution[スラッグ]
+`slug`フィールドには次の注意点があります。
+
+* スラッグには数字だけの値を使わないでください。数字だけにするとBuilderのAPIへの取得リクエストが失敗するようです。
+
+* サイトのルーティングはスラッグに依存するため、スラッグが重複しないようにしてください。
+:::
+
+### プレビューを設定する
+
+Builderのビジュアルエディターを使うには、専用の`<builder-component>`をレンダリングする`src/pages/builder-preview.astro`ページを作成します。
+
+<FileTree title="Project Structure">
+- src/
+  - pages/
+    - **builder-preview.astro**
+  - env.d.ts
+- .env
+- astro.config.mjs
+- package.json
+</FileTree>
+
+次の内容を追加します。
+
+```astro title="src/pages/builder-preview.astro"
+---
+const builderAPIpublicKey = import.meta.env.BUILDER_API_PUBLIC_KEY;
+const builderModel = import.meta.env.BUILDER_BLOGPOST_MODEL;
+---
+
+<html lang="en">
+  <head>
+    <title>Preview for builder.io</title>
+  </head>
+  <body>
+    <header>This is your header</header>
+
+    <builder-component model={builderModel} api-key={builderAPIpublicKey}
+    ></builder-component>
+    <script async src="https://cdn.builder.io/js/webcomponents"></script>
+
+    <footer>This is your footer</footer>
+  </body>
+</html>
+
+```
+
+この例では`<builder-component>`で、BuilderがCMSのコンテンツを挿入する位置を指定しています。
+
+#### 新しいルーティングをプレビューURLに設定する
+
+<Steps>
+1. プロトコルを含むプレビューの完全なURL（例として`https://{your host}/builder-preview`）をクリップボードにコピーします。
+
+2. Builderのスペースで**Models**タブを開き、作成したモデルを選びます。手順1でコピーしたURLを**Preview URL**フィールドに貼り付けます。`https://`などのプロトコルを含む完全なURLを指定してください。
+
+3. 右上の**Save**ボタンをクリックします。
+</Steps>
+
+:::tip
+サイトをデプロイするときは、プレビューURLを`https://myAwesomeAstroBlog.com/builder-preview`のように本番環境のURLに合わせて変更します。
+:::
+
+#### プレビューURLの設定をテストする
+
+<Steps>
+1. サイトにアクセスできること（たとえば開発サーバーが起動していること）と、`/builder-preview`のルーティングが機能していることを確認します。
+
+2. Builderのスペースの**Content**タブで**New**をクリックし、`blogpost`モデルの新しいコンテンツエントリを作成します。
+
+3. 開いたBuilderエディターで、中央に大きな**Add Block**ボタンがある`builder-preview.astro`ページを確認できます。
+</Steps>
+
+:::tip[トラブルシューティング]
+
+プレビューがうまく動作しない場合は、次の点を確認してください。
+
+* 開発サーバーが起動しているなど、サイトにアクセスできる状態か確認します。
+* AstroプロジェクトのURLとBuilderアプリで設定したURLが完全に一致していることを確認します。
+* `https://`などのプロトコルを含む完全なURLを使っていることを確認します。
+* [StackBlitz](https://stackblitz.com/)のような仮想環境を使っている場合は、ワークスペースの再起動時に通常はプロジェクトのURLが新しくなるため、URLをコピーして貼り付け直す必要がある場合があります。
+
+その他の対処法は[Builderのトラブルシューティングガイド](https://www.builder.io/c/docs/guides/preview-url-working)を参照してください。
+:::
+
+### ブログ記事を作成する
+
+<Steps>
+1. Builderのビジュアルエディターで、次の値を使って新しいコンテンツエントリを作成します。
+    - **title**：'First post, woohoo!'
+    - **slug**：'first-post-woohoo'
+
+2. **Add Block**ボタンを使って記事の本文を含むテキストフィールドを追加し、記事を完成させます。
+
+3. エディターの上にあるテキストフィールドにエントリ名を入力します。この名前がBuilderアプリの一覧に表示されます。
+
+4. 準備ができたら右上の**Publish**ボタンをクリックします。
+
+5. 必要な数だけ記事を作成します。すべてのコンテンツエントリに`title`、`slug`、記事の本文が含まれていることを確認してください。
+</Steps>
+
+### ブログ記事の一覧を表示する
+
+すべての記事のタイトルを取得し、各記事のページへのリンクとして一覧表示するには、`src/pages/index.astro`に次の内容を追加します。
+
+```astro title="src/pages/index.astro" {8}
+---
+const builderAPIpublicKey = import.meta.env.BUILDER_API_PUBLIC_KEY;
+const builderModel = import.meta.env.BUILDER_BLOGPOST_MODEL;
+
+const { results: posts } = await fetch(
+  `https://cdn.builder.io/api/v3/content/${builderModel}?${new URLSearchParams({
+    apiKey: builderAPIpublicKey,
+    fields: ["data.slug", "data.title"].join(","),
+    cachebust: "true",
+  }).toString()}`
+)
+  .then((res) => res.json())
+  .catch();
+---
+
+<html lang="en">
+  <head>
+    <title>Blog Index</title>
+  </head>
+  <body>
+    <ul>
+      {
+        posts.flatMap((post: any) => (
+          <li>
+            <a href={`/posts/${post.data.slug}`}>{post.data.title}</a>
+          </li>
+        ))
+      }
+    </ul>
+  </body>
+</html>
+```
+
+コンテンツAPIでの取得結果には、各記事のデータを格納したオブジェクトの配列が含まれます。`fields`クエリパラメーターで、Builderが返すデータを指定します（ハイライトされたコードを参照）。`slug`と`title`は、Builderモデルに追加したカスタムデータフィールドの名前と一致させます。
+
+取得した`posts`配列を使って、ホームページにブログ記事のタイトル一覧を表示します。個別ページのルーティングは次の手順で作成します。
+
+:::tip[フレームワークとの連携]
+AstroプロジェクトでSvelte、Vue、ReactなどのJavaScriptフレームワークを使っている場合は、REST APIに直接リクエストする代わりに[Builderのインテグレーション](https://www.builder.io/m/integrations)を使えます。
+:::
+
+インデックスページを開くと、ブログ記事のタイトルがリンクの一覧として表示されます。
+
+
+### 個別のブログ記事を表示する
+
+記事ごとに[ページを動的に生成する](/ja/guides/routing/#動的ルーティング)`src/pages/posts/[slug].astro`ページを作成します。
+
+<FileTree title="Project Structure">
+- src/
+  - pages/
+    - index.astro
+    - posts/
+      - **[slug].astro**
+  - env.d.ts
+- .env
+- astro.config.mjs
+- package.json
+</FileTree>
+
+このファイルには次の要素が必要です。
+- Builderから`slug`の情報を取得し、ブログ記事ごとに静的ルーティングを作成する[`getStaticPaths()`](/ja/reference/routing-reference/#getstaticpaths)関数。
+- `slug`を識別子としてBuilder APIにリクエストし、記事の本文とメタデータ（`title`など）を取得する`fetch()`呼び出し。
+- 記事の本文をHTMLとしてレンダリングする、テンプレート内の`<Fragment />`。
+
+次のコードスニペットでは、それぞれの箇所をハイライトしています。
+
+```astro title="src/pages/posts/[slug].astro"  ins={2, 26, 33, 41, 52}
+---
+export async function getStaticPaths() {
+  const builderModel = import.meta.env.BUILDER_BLOGPOST_MODEL;
+  const builderAPIpublicKey = import.meta.env.BUILDER_API_PUBLIC_KEY;
+  const { results: posts } = await fetch(
+    `https://cdn.builder.io/api/v3/content/${builderModel}?${new URLSearchParams(
+      {
+        apiKey: builderAPIpublicKey,
+        fields: ["data.slug", "data.title"].join(","),
+        cachebust: "true",
+      },
+    ).toString()}`
+  )
+    .then((res) => res.json())
+    .catch
+    // ...catch some errors...);
+    ();
+  return posts.map((post: any) => ({
+    params: { slug: post.data.slug },
+    props: { title: post.data.title },
+  }));
+}
+const { slug } = Astro.params;
+const { title } = Astro.props;
+const builderModel = import.meta.env.BUILDER_BLOGPOST_MODEL;
+const builderAPIpublicKey = import.meta.env.BUILDER_API_PUBLIC_KEY;
+// Builder's API requires this field but for this use case the url doesn't seem to matter - the API returns the same HTML
+const encodedUrl = encodeURIComponent("moot");
+const { html: postHTML } = await fetch(
+  `https://cdn.builder.io/api/v1/qwik/${builderModel}?${new URLSearchParams({
+    apiKey: builderAPIpublicKey,
+    url: encodedUrl,
+    "query.data.slug": slug,
+    cachebust: "true",
+  }).toString()}`,
+)
+  .then((res) => res.json())
+  .catch();
+---
+
+<html lang="en">
+  <head>
+    <title>{title}</title>
+  </head>
+  <body>
+    <header>This is your header</header>
+    <article>
+      <Fragment set:html={postHTML} />
+    </article>
+    <footer>This is your footer</footer>
+  </body>
+</html>
+```
+
+:::note
+[`getStaticPaths()`は独立したスコープで実行される](/ja/reference/routing-reference/#getstaticpaths)ため、`builderModel`と`builderAPIpublicKey`はそれぞれ2回定義する必要があります。
+:::
+
+インデックスページのリンクをクリックすると、個別のブログ記事ページに移動します。
+
+### サイトを公開する
+
+Webサイトをデプロイするには、[デプロイガイド](/ja/guides/deploy/)で利用するホスティングプロバイダーの手順に従ってください。
+
+#### Builderでコンテンツを変更したときに再ビルドする
+
+Astroのデフォルトの静的モードを使っている場合は、コンテンツの変更時に再ビルドを開始するためのWebhookを設定する必要があります。NetlifyやVercelをホスティングプロバイダーとして使っている場合は、そのWebhook機能を使って、Builderエディターで**Publish**をクリックするたびに再ビルドできます。
+
+##### Netlify
+
+<Steps>
+1. サイトのダッシュボードで**Site Settings**を開き、**Build & deploy**をクリックします。
+
+2. **Continuous Deployment**タブで**Build hooks**セクションを探し、**Add build hook**をクリックします。
+
+3. Webhookの名前を入力し、ビルド対象のブランチを選択します。**Save**をクリックし、生成されたURLをコピーします。
+</Steps>
+
+##### Vercel
+
+<Steps>
+1. プロジェクトのダッシュボードを開き、**Settings**をクリックします。
+
+2. **Git**タブで**Deploy Hooks**セクションを探します。
+
+3. Webhookの名前とビルド対象のブランチを指定します。**Add**をクリックし、生成されたURLをコピーします。
+</Steps>
+
+##### BuilderにWebhookを追加する
+
+:::tip[公式リソース]
+詳細は[Webhookの追加に関するBuilderのガイド](https://www.builder.io/c/docs/webhooks)を参照してください。
+:::
+
+<Steps>
+1. Builderのダッシュボードでモデル（**`blogpost`**）を開きます。**Show More Options**を開き、一番下の**Edit Webhooks**を選択します。
+
+2. **Webhook**をクリックして新しいWebhookを追加します。ホスティングプロバイダーが生成したURLを**Url**フィールドに貼り付けます。
+
+3. URLフィールドの下にある**Show Advanced**をクリックし、**Disable Payload**をオンにします。ペイロードを無効にすると、BuilderはよりシンプルなPOSTリクエストをホスティングプロバイダーに送信します。これはサイトの規模が大きくなると役立つ場合があります。**Done**をクリックして設定を保存します。
+</Steps>
+
+Webhookを設定すると、Builderエディターで**Publish**ボタンをクリックするたびにホスティングプロバイダーがサイトを再ビルドし、Astroが新しく公開されたデータを取得します。あとはコンテンツの作成に専念できます。
+
+
+## 公式リソース
+
+- AstroとSolidJSを使った[Builder.ioの公式スタータープロジェクト](https://github.com/BuilderIO/builder/tree/main/examples/astro-solidjs)を参照してください。
+- [Builderの公式クイックスタートガイド](https://www.builder.io/c/docs/quickstart#step-1-add-builder-as-a-dependency)では、REST APIの使い方と、Qwik、React、VueなどのJavaScriptフレームワークとの連携によるデータ取得方法の両方を説明しています。
+- API呼び出しに問題がある場合は、[BuilderのAPIエクスプローラー](https://builder.io/api-explorer)が役立ちます。
+
+## コミュニティリソース
+
+- Yoav Ganbarによる[Builder.ioのビジュアルCMSをAstroに接続する](https://www.hamatoyogi.dev/blog/astro-log/connecting-builderio-to-astro)を参照してください。
