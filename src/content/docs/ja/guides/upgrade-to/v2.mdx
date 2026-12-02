@@ -1,0 +1,420 @@
+---
+title: Astro v2へのアップグレード
+description: プロジェクトをAstroの最新バージョンにアップグレードする方法。
+sidebar:
+  label: v2.0
+i18nReady: true
+---
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+import { FileTree } from '@astrojs/starlight/components';
+import { Steps } from '@astrojs/starlight/components';
+
+このガイドでは、Astro v1からAstro v2への移行方法を説明します。
+
+古いプロジェクトを先にv1へアップグレードする必要がある場合は、[以前の移行ガイド](/ja/guides/upgrade-to/v1/)を参照してください。
+
+## Astroのアップグレード
+
+パッケージマネージャーを使用して、プロジェクトのAstroを最新バージョンに更新します。Astroインテグレーションを使用している場合は、それらも最新バージョンに更新してください。
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```shell
+  # Upgrade to Astro v2.x
+  npm install astro@latest
+  
+  # Example: upgrade React and Tailwind integrations
+  npm install @astrojs/react@latest @astrojs/tailwind@latest
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```shell
+  # Upgrade to Astro v2.x
+  pnpm add astro@latest
+
+  # Example: upgrade React and Tailwind integrations
+  pnpm add @astrojs/react@latest @astrojs/tailwind@latest
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```shell
+  # Upgrade to Astro v2.x
+  yarn add astro@latest
+  
+  # Example: upgrade React and Tailwind integrations
+  yarn add @astrojs/react@latest @astrojs/tailwind@latest
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+## Astro v2.0の破壊的な変更
+
+Astro v2.0には破壊的な変更がいくつかあり、以前に非推奨となった機能の一部も削除されています。v2.0へのアップグレード後にプロジェクトが期待どおりに動作しない場合は、このガイドですべての破壊的な変更の概要とコードベースの更新手順を確認してください。
+
+リリースノートの全文は[変更履歴](https://github.com/withastro/astro/blob/main/packages/astro/CHANGELOG.md)を参照してください。
+
+### 削除：Node 14のサポート
+
+Node 14は2023年4月にサポートが終了する予定です。
+
+Astro v2.0では、すべてのAstroユーザーがNodeのより新しい機能を利用できるように、Node 14のサポートを完全に廃止しました。
+
+#### どうすればよいですか？
+
+ 開発環境とデプロイ環境の両方で**バージョン`16.12.0`以上のNode**を使用していることを確認してください。
+
+<Steps>
+1. 次のコマンドでローカルのNodeのバージョンを確認します。
+
+    ```sh
+    node -v
+ 
+    ```
+    ローカルの開発環境をアップグレードする必要がある場合は、[Nodeをインストール](https://nodejs.org/en/download/)してください。
+
+2. [デプロイ環境](/ja/guides/deploy/)のドキュメントを参照し、Node 16がサポートされていることを確認します。
+
+    Astroプロジェクトで使用するNodeのバージョンに`16.12.0`を指定するには、ダッシュボードで設定するか`.nvmrc`ファイルを使用します。
+</Steps>
+
+### 予約済み：`src/content/`
+
+Astro v2.0には、MarkdownやMDXファイルを[コンテンツコレクション](/ja/guides/content-collections/)にまとめるためのCollections APIが追加されました。このAPIは`src/content/`を専用フォルダーとして予約します。
+
+#### どうすればよいですか？
+
+`src/content/`フォルダーがすでにある場合は、競合を避けるために名前を変更してください。このフォルダーは今後、[コンテンツコレクション](/ja/guides/content-collections/)にのみ使用できます。
+
+### 変更：`Astro.site`の末尾のスラッシュ
+
+v1.xでは、`astro.config.mjs`の`site`に設定したURLを`Astro.site`で取得すると、必ず末尾にスラッシュが付いていました。
+
+Astro v2.0では`site`の値を変更しなくなりました。`Astro.site`は設定された値をそのまま使用するため、末尾のスラッシュが必要な場合は明示的に指定します。
+
+#### どうすればよいですか？
+
+ `astro.config.mjs`の`site`に設定したURLの末尾にスラッシュを追加してください。
+
+```js del={5} ins={6}
+// astro.config.mjs
+import { defineConfig } from 'astro/config';
+
+export default defineConfig({
+  site: 'https://example.com',
+  site: 'https://example.com/',
+});
+```
+
+### 変更：ビルドしたアセットの`_astro/`フォルダー
+
+v1.xでは、ビルドしたアセットの出力先が`assets/`や`chunks/`、ビルド出力のルートなどに分かれていました。
+
+Astro v2.0ではビルドしたすべてのアセットの出力先を新しい`_astro/`フォルダーに統一しました。
+
+<FileTree>
+- dist/
+  - _astro
+    - client.9218e799.js
+    - index.df3f880e0.css
+</FileTree>
+
+出力先は[新しい`build.assets`設定オプション](/ja/reference/configuration-reference/#buildassets)で指定できます。
+
+#### どうすればよいですか？
+
+デプロイ先のプラットフォームの設定がアセットの出力先に依存している場合は、その設定を更新してください。
+
+### 変更：Markdownプラグインの設定
+
+#### 削除：`extendDefaultPlugins`
+
+v1.xでは、独自のMarkdownプラグインを追加する際に`markdown.extendDefaultPlugins`を使ってAstroのデフォルトプラグインを再度有効にしていました。
+
+Astro v2.0ではこの動作がデフォルトになったため、この設定オプションを完全に削除しました。
+
+Markdownの設定にremarkやrehypeのプラグインを追加しても、**Astroのデフォルトプラグインは引き続き有効です**。独自の`remarkPlugins`や`rehypePlugins`の設定にかかわらず、GitHub-Flavored MarkdownとSmartyPantsが適用されます。
+
+##### どうすればよいですか？
+
+設定から`extendDefaultPlugins`を削除してください。Astro v2.0ではデフォルトの動作になったため、この行は代わりの設定を追加せずに削除できます。
+
+```js del={6}
+// astro.config.mjs
+import { defineConfig } from 'astro/config';
+
+export default defineConfig({
+  markdown: {
+    extendDefaultPlugins,
+  }
+});
+```
+
+#### 追加：`gfm`と`smartypants`
+
+v1.xでは`markdown.extendDefaultPlugins: false`を設定すると、Astroの両方のデフォルトMarkdownプラグイン（GitHub-Flavored MarkdownとSmartyPants）を無効にできました。
+
+Astro v2.0では`markdown.extendDefaultPlugins: false`に代わり、Astroに組み込まれているデフォルトのMarkdownプラグインを個別に制御する真偽値のオプションが追加されました。どちらもデフォルトで有効で、それぞれを独立して`false`に設定できます。
+
+##### どうすればよいですか？
+
+`extendDefaultPlugins: false`を削除し、代わりに各プラグインを個別に無効にするフラグを追加してください。
+
+- `markdown.gfm: false`でGitHub-Flavored Markdownを無効にします。
+- `markdown.smartypants: false`でSmartyPantsを無効にします。
+
+```js del={6} ins={7-8}
+// astro.config.mjs
+import { defineConfig } from 'astro/config';
+
+export default defineConfig({
+  markdown: {
+    extendDefaultPlugins: false,
+    smartypants: false,
+    gfm: false,
+  }
+});
+```
+
+### 変更：MDXプラグインの設定
+
+#### 置き換え：`extendPlugins`から`extendMarkdownConfig`へ
+
+v1.xでは、MDXインテグレーションの`extendPlugins`オプションで、MDXファイルにMarkdown設定のすべてを継承するか（`markdown`）、Astroのデフォルトプラグインのみを継承するか（`default`）を指定していました。
+
+Astro v2.0では`mdx.extendPlugins`で制御していた動作を、個別に設定できる3つの新しいオプションに置き換えました。いずれもデフォルトは`true`です。
+
+- **[`mdx.extendMarkdownConfig`](/ja/guides/integrations-guide/mdx/#extendmarkdownconfig)**（Markdown設定をすべて継承するか、まったく継承しないかを指定します）
+- **`mdx.gfm`**（MDXでGitHub-Flavored Markdownを有効または無効にします）
+- **`mdx.smartypants`**（MDXでSmartyPantsを有効または無効にします）
+
+##### どうすればよいですか？
+
+設定から`extendPlugins: 'markdown'`を削除してください。この動作はデフォルトになりました。
+
+```js del={8}
+// astro.config.mjs
+import { defineConfig } from 'astro/config';
+import mdx from '@astrojs/mdx';
+
+export default defineConfig({
+  integrations: [
+    mdx({
+      extendPlugins: 'markdown',
+    }),
+  ],
+});
+```
+
+`extendPlugins: 'defaults'`を`extendMarkdownConfig: false`に置き換え、GitHub-Flavored MarkdownとSmartyPantsをMDXで個別に有効にするオプションを追加してください。
+
+```js del={8} ins={9-11}
+// astro.config.mjs
+import { defineConfig } from 'astro/config';
+import mdx from '@astrojs/mdx';
+
+export default defineConfig({
+  integrations: [
+    mdx({
+      extendPlugins: 'defaults',
+      extendMarkdownConfig: false,
+      smartypants: true,
+      gfm: true,
+    }),
+  ],
+});
+```
+
+#### 追加：Markdownに対応するMDX設定オプション
+
+Astro v2.0では、`drafts`を除くすべての[Markdownの設定オプション](/ja/reference/configuration-reference/#markdown-options)をMDXインテグレーションの設定で個別に指定できます。
+
+```js
+// astro.config.mjs
+import { defineConfig } from 'astro/config';
+import mdx from '@astrojs/mdx';
+
+export default defineConfig({
+  markdown: {
+    remarkPlugins: [remarkPlugin1],
+    gfm: true,
+  },
+  integrations: [
+    mdx({
+      remarkPlugins: [remarkPlugin2],
+      gfm: false,
+    })
+  ]
+});
+```
+
+##### どうすればよいですか？
+
+MarkdownとMDXの設定を見直し、現在の設定と新たに利用できるオプションを比較してください。
+
+### 変更：プラグインからフロントマターへのアクセス
+
+v1.xでは、remarkとrehypeのプラグインからユーザーのフロントマターにアクセスできませんでした。Astroはファイルのフロントマターをプラグインに渡さず、プラグインのフロントマターとファイルのフロントマターをマージしていました。
+
+Astro v2.0ではフロントマターの注入により、remarkとrehypeのプラグインからユーザーのフロントマターにアクセスできます。プラグインの作成者は既存のフロントマターを変更したり、ほかのプロパティをもとに新しいプロパティの値を計算したりできます。
+
+#### どうすればよいですか？
+
+自作のremarkプラグインやrehypeプラグインの動作に変更がないか確認してください。`data.astro.frontmatter`には空のオブジェクトではなく、MarkdownまたはMDXドキュメントの*フロントマター全体*が格納されるようになった点に注意してください。
+
+### 変更：RSSの設定
+
+v1.xでは、AstroのRSSパッケージで`items: import.meta.glob(...)`を使用してRSSフィードの項目一覧を生成できました。この使い方は非推奨となり、将来削除されます。
+
+Astro v2.0では`items`プロパティに渡す値をラップする`pagesGlobToRssItems()`が導入されました。
+
+#### どうすればよいですか？
+
+`pagesGlobToRssItems()`ヘルパーをインポートし、既存の`import.meta.glob()`の呼び出しをこのヘルパーでラップしてください。
+
+```js ins={3, 8, 10}
+// src/pages/rss.xml.js
+import rss, {
+  pagesGlobToRssItems
+} from '@astrojs/rss';
+
+export async function get(context) {
+  return rss({
+    items: await pagesGlobToRssItems(
+      import.meta.glob('./blog/*.{md,mdx}'),
+    ),
+  });
+}
+```
+
+### 変更：SvelteのIDEサポート
+
+Astro v2.0で[`@astrojs/svelte`インテグレーション](/ja/guides/integrations-guide/svelte/)を使用する場合は、プロジェクトに`svelte.config.js`ファイルが必要です。IDEで自動補完を提供するために使用されます。
+
+#### どうすればよいですか？
+
+プロジェクトのルートに`svelte.config.js`ファイルを追加してください。
+
+```js
+// svelte.config.js
+import { vitePreprocess } from '@astrojs/svelte';
+
+export default {
+  preprocess: vitePreprocess(),
+};
+```
+
+新規ユーザーの場合は、`astro add svelte`を実行するとこのファイルが自動的に追加されます。
+
+### 削除：`legacy.astroFlavoredMarkdown`
+
+Astro v1.0では、従来のAstro-Flavored Markdown（Markdown内のコンポーネントとも呼ばれます）がレガシー機能になりました。
+
+Astro v2.0では`legacy.astroFlavoredMarkdown`オプションを完全に削除しました。`.md`ファイル内でコンポーネントをインポートして使用することはできません。
+
+#### どうすればよいですか？
+
+このレガシーフラグを削除してください。Astroでは利用できなくなりました。
+
+```js del={3-5}
+// astro.config.mjs
+export default defineConfig({
+	legacy: {
+		astroFlavoredMarkdown: true,
+	},
+})
+
+```
+
+v1.xでこの機能を使用していた場合は、Markdown構文にコンポーネントやJSX式を組み込める[MDXインテグレーションの使用](/ja/guides/integrations-guide/mdx/)をおすすめします。
+
+### 削除：`Astro.resolve()`
+
+Astro v0.24では、ブラウザーで参照するアセットの解決済みURLを取得するための`Astro.resolve()`を非推奨にしました。
+
+Astro v2.0ではこのオプションを完全に削除しました。コードで`Astro.resolve()`を使用するとエラーが発生します。
+
+#### どうすればよいですか？
+
+代わりに、次の例のように`import`でアセットのパスを解決してください。
+
+```astro
+---
+// src/pages/index.astro
+import 'style.css';
+import imageUrl from './image.png';
+---
+
+<img src={imageUrl} />
+```
+
+### 削除：`Astro.fetchContent()`
+
+Astro v0.26では、ローカルのMarkdownファイルからデータを取得するための`Astro.fetchContent()`を非推奨にしました。
+
+Astro v2.0ではこのオプションを完全に削除しました。コードで`Astro.fetchContent()`を使用するとエラーが発生します。
+
+#### どうすればよいですか？
+
+`Astro.glob()`でMarkdownファイルを取得するか、[コンテンツコレクション](/ja/guides/content-collections/)に移行してください。
+
+```astro
+---
+// src/pages/index.astro
+const allPosts = await Astro.glob('./posts/*.md');
+---
+```
+
+### 削除：`Astro.canonicalURL`
+
+Astro v1.0では、正規URLを組み立てるための`Astro.canonicalURL`を非推奨にしました。
+
+Astro v2.0ではこのオプションを完全に削除しました。コードで`Astro.canonicalURL`を使用するとエラーが発生します。
+
+#### どうすればよいですか？
+
+正規URLの組み立てには`Astro.url`を使用してください。
+
+```astro
+---
+// src/pages/index.astro
+const canonicalURL = new URL(Astro.url.pathname, Astro.site);
+---
+
+```
+
+### 更新：Vite 4
+
+Astro v2.0ではVite 3に代わり、2022年12月にリリースされた[Vite 4](https://vite.dev/)を使用します。
+
+#### どうすればよいですか？
+
+基本的にコードの変更は不要です。アップグレードの大部分はAstro内部で対応していますが、Viteの細かな挙動がバージョン間で変わることはあります。
+
+問題が発生した場合は、公式の[Vite移行ガイド](https://vite.dev/guide/migration.html)を参照してください。
+
+## Astro v2.0で削除された実験的フラグ
+
+`astro.config.mjs`から次の実験的フラグを削除してください。
+
+```js del={5-9}
+// astro.config.mjs
+import { defineConfig } from 'astro/config';
+
+export default defineConfig({
+  experimental: {
+    contentCollections: true,
+    prerender: true,
+    errorOverlay: true,
+  },
+})
+```
+
+以下の機能はデフォルトで利用できるようになりました。
+
+- [コンテンツコレクション](/ja/guides/content-collections/)で、MarkdownやMDXファイルを型安全に管理できます。
+- SSRを使用している場合に[個々のページを静的HTMLにプリレンダリング](/ja/guides/on-demand-rendering/)すると、速度が向上しキャッシュしやすくなります。
+- デザインが刷新されたエラーメッセージのオーバーレイを利用できます。
+
+## 既知の問題
+
+現在、既知の問題はありません。
