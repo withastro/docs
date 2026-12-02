@@ -1,0 +1,322 @@
+---
+title: 開発ツールバーアプリを作成する
+description: サイトで使う開発ツールバーアプリの作成方法を紹介します。
+type: recipe
+i18nReady: true
+---
+
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro'
+import { FileTree } from '@astrojs/starlight/components';
+import { Steps } from '@astrojs/starlight/components';
+import ReadMore from '~/components/ReadMore.astro';
+
+Astroには[開発ツールバー](/ja/guides/dev-toolbar/)が組み込まれています。サイトを検査したり、アクセシビリティやパフォーマンスの問題を確認したりできます。開発ツールバーはカスタムアプリで拡張できます。
+
+## 励ましのメッセージを表示する開発ツールバーアプリを作成する
+
+このレシピでは、サイトの開発中にモチベーションを保つための開発ツールバーアプリを作成します。このアプリはオンにするたびに励ましのメッセージを表示します。
+
+:::tip 
+すぐに始めたい場合は`toolbar-app`テンプレートを使って新しいAstroプロジェクトを作成してください。
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+    ```shell
+    npm create astro@latest -- --template toolbar-app
+    ```
+  </Fragment>
+  <Fragment slot="pnpm">
+    ```shell
+    pnpm create astro -- --template toolbar-app
+    ```
+  </Fragment>
+  <Fragment slot="yarn">
+    ```shell
+    yarn create astro -- --template toolbar-app
+    ```
+  </Fragment>
+</PackageManagerTabs>
+
+アプリを一から作りたい場合は、この先の手順に進んでください。
+:::
+
+### Astroインテグレーションを作成する
+
+開発ツールバーアプリを追加するには、[Astroインテグレーション](/ja/guides/integrations/)で[`astro:config:setup`フック](/ja/reference/integrations-reference/#astroconfigsetup)を使う必要があります。ツールバーアプリ本体と、既存のAstroプロジェクトのツールバーにアプリを追加するインテグレーションの両方を作成します。
+
+<Steps>
+
+1. 既存のAstroプロジェクトのルートに、アプリとインテグレーションのファイルを置く`my-toolbar-app/`フォルダーを作成します。その中に`app.ts`と`my-integration.ts`の2つのファイルを作成します。
+
+    <FileTree>
+    - **my-toolbar-app/**
+      - **app.ts**
+      - **my-integration.ts**
+    - src/
+      - pages/
+      - ...
+    - astro.config.mjs
+    - package.json
+    - tsconfig.json
+    </FileTree>
+
+2. `my-integration.ts`に以下のコードを追加します。ここではインテグレーションの名前を指定し、`astro:config:setup`フック内で[`addDevToolbarApp()`関数](/ja/reference/dev-toolbar-app-reference/#toolbar-app-integration-setup)を使って開発ツールバーアプリを追加します。
+
+    ```ts title="my-toolbar-app/my-integration.ts" "'astro:config:setup'" "hooks" "addDevToolbarApp"
+    import { fileURLToPath } from 'node:url';
+    import type { AstroIntegration } from 'astro';
+
+    export default {
+      name: 'my-astro-integration',
+      hooks: {
+        'astro:config:setup': ({ addDevToolbarApp }) => {  
+          addDevToolbarApp({
+            id: "my-toolbar-app",
+            name: "My Toolbar App",
+            icon: "🚀",
+            entrypoint: fileURLToPath(new URL('./app.ts', import.meta.url))
+          });
+        },
+      },
+    } satisfies AstroIntegration;
+    ```
+
+
+    :::note[エントリーポイントに相対パスを使う]
+    `entrypoint`は開発ツールバーアプリのファイルへのパスです。**既存のAstroプロジェクトのルートからの相対パス**であり、インテグレーションのフォルダー（`my-toolbar-app`）からの相対パスではありません。
+
+    エントリーポイントに相対パスを使うには、`import.meta.url`で現在のファイルのパスを取得し、そこを基準にエントリーポイントのパスを解決します。
+    :::
+
+3. このインテグレーションをプロジェクトで使うには、`astro.config.mjs`の`integrations`配列に追加します。
+
+    ```js title="astro.config.mjs" ins={2,5}
+    import { defineConfig } from 'astro/config';
+    import myIntegration from './my-toolbar-app/my-integration.ts';
+
+    export default defineConfig({
+      integrations: [myIntegration],
+    })
+    ```
+
+4. 開発サーバーがまだ起動していなければ起動します。インテグレーションがプロジェクトに正しく追加されていれば、開発ツールバーに「undefined」というアプリが表示されます。
+
+    ただし、アプリ本体はまだ作成していないため、読み込みに失敗したというエラーも表示されます。アプリ本体は次のセクションで作成します。
+
+</Steps>
+
+<ReadMore>Astroインテグレーションの作成について詳しくは、[AstroインテグレーションAPIのドキュメント](/ja/reference/integrations-reference/)を参照してください。</ReadMore>
+
+### アプリを作成する
+
+開発ツールバーアプリは`astro/toolbar`モジュールの`defineToolbarApp()`関数で定義します。この関数は`init()`関数を持つオブジェクトを受け取ります。`init()`は開発ツールバーアプリが読み込まれたときに呼び出されます。
+
+`init()`関数には、画面に要素をレンダリングする処理、開発ツールバーとクライアント側でイベントをやり取りする処理、サーバーと通信する処理などを記述します。
+
+```ts title="app.ts"
+import { defineToolbarApp } from "astro/toolbar";
+
+export default defineToolbarApp({
+    init(canvas, app, server) {
+      // ...
+    },
+});
+```
+
+励ましのメッセージを画面に表示するには、`canvas`プロパティを使って標準の[ShadowRoot](https://developer.mozilla.org/en-US/docs/Web/API/ShadowRoot)にアクセスします。標準のDOM APIを使って要素を作成し、ShadowRootに追加できます。
+
+<Steps>
+
+1. 以下のコードを`my-toolbar-app/app.ts`にコピーします。このコードは励ましのメッセージの一覧を定義し、ランダムに選んだメッセージを含む新しい`<h1>`要素を作成します。
+
+    ```ts title="my-toolbar-app/app.ts" {3-8, 12-15}
+    import { defineToolbarApp } from "astro/toolbar";
+
+    const motivationalMessages = [
+      "You're doing great!",
+      "Keep up the good work!",
+      "You're awesome!",
+      "You're a star!",
+    ];
+
+    export default defineToolbarApp({
+        init(canvas) {
+          const h1 = document.createElement('h1');
+          h1.textContent = motivationalMessages[Math.floor(Math.random() * motivationalMessages.length)];
+
+          canvas.append(h1);
+        },
+    });
+    ```
+
+2. 開発サーバーがまだ起動していなければ起動し、開発ツールバーでアプリをオンにします。アプリが正しく動作していれば、画面の左上に励ましのメッセージが表示されます。（メッセージの内容は本当です！）
+
+    ただし、`init()`関数が呼び出されるのはアプリの読み込み時に1回だけなので、アプリのオンとオフを切り替えてもメッセージは変わりません。
+
+3. クライアント側でアプリの操作に反応するように、`app`引数を追加します。`onAppToggled()`を使うと、ツールバーアプリをオンにするたびにメッセージをランダムに選び直せます。
+
+    ```ts title="app.ts" ins=", app" ins={17-21}
+    import { defineToolbarApp } from "astro/toolbar";
+
+    const motivationalMessages = [
+      "You're doing great!",
+      "Keep up the good work!",
+      "You're awesome!",
+      "You're a star!",
+    ];
+
+    export default defineToolbarApp({
+        init(canvas, app) {
+          const h1 = document.createElement('h1');
+          h1.textContent = motivationalMessages[Math.floor(Math.random() * motivationalMessages.length)];
+          
+          canvas.append(h1);
+
+          // Display a random message when the app is toggled
+          app.onToggled(({ state }) => {
+            const newMessage = motivationalMessages[Math.floor(Math.random() * motivationalMessages.length)];
+            h1.textContent = newMessage;
+          });
+        },
+    });
+    ```
+
+4. ブラウザーのプレビューで、アプリのオンとオフを何度か切り替えます。この変更により、アプリをオンにするたびにランダムにメッセージが選ばれるので、何度でも励ましてもらえます！
+
+</Steps>
+
+<ReadMore>開発ツールバーアプリの作成について詳しくは、[Astro Dev Toolbar APIのドキュメント](/ja/reference/dev-toolbar-app-reference/)を参照してください。</ReadMore>
+
+## UIフレームワークを使ってアプリを作成する
+
+React、Vue、SvelteなどのUIフレームワークでも開発ツールバーアプリを作成できます。これらのフレームワークを使うとUIをより宣言的に記述でき、コードが読みやすく保守しやすくなります。
+
+このページの前半では、JavaScriptを使って既存のAstroプロジェクトに励ましのメッセージを表示する開発ツールバーアプリを組み込みました。同じアプリはPreactなどのUIフレームワークでも作成できます。ビルド工程が必要かどうかは、使うフレームワークによって異なります。
+
+:::note 
+JavaScriptとUIフレームワークのどちらで開発ツールバーアプリを作成する場合でも、アプリをツールバーに追加する[インテグレーションの作成](#astroインテグレーションを作成する)が必要です。
+:::
+
+### ビルド工程が不要な場合
+
+使うフレームワークが対応していれば、ビルド工程なしで開発ツールバーアプリを作成できます。たとえば、Preactの`h`関数で要素を作成し、ShadowRootに直接レンダリングできます。
+
+```ts title="app.ts"
+import { defineToolbarApp } from "astro/toolbar";
+import { render, h } from "preact";
+
+const motivationalMessages = [
+  "You're doing great!",
+  "Keep up the good work!",
+  "You're awesome!",
+  "You're a star!",
+];
+
+export default defineToolbarApp({
+    init(canvas) {
+      const message = motivationalMessages[Math.floor(Math.random() * motivationalMessages.length)];
+      render(h('h1', null, message), canvas);
+    },
+});
+```
+
+ビルド工程なしで開発ツールバーアプリを作成するなら、[`htm`パッケージ](https://github.com/developit/htm)もおすすめです。ReactとPreactには標準で対応しており、ほかのフレームワークでも使えます。
+
+```ts title="app.ts" ins={3, 15}
+import { defineToolbarApp } from "astro/toolbar";
+import { render } from "preact";
+import { html } from 'htm/preact';
+
+const motivationalMessages = [
+  "You're doing great!",
+  "Keep up the good work!",
+  "You're awesome!",
+  "You're a star!",
+];
+
+export default defineToolbarApp({
+    init(canvas) {
+      const message = motivationalMessages[Math.floor(Math.random() * motivationalMessages.length)];
+      render(html`<h1>${message}</h1>`, canvas);
+    },
+});
+```
+
+どちらの方法でも、プロジェクトを起動してアプリをオンにすると、画面の左上に励ましのメッセージが表示されます。
+
+### ビルド工程が必要な場合
+
+Astroは開発ツールバーアプリのJSXコードを前処理しないため、開発ツールバーアプリでJSXコンポーネントを使うにはビルド工程が必要です。
+
+以下の手順ではTypeScriptを使いますが、Babel、Rollup、ESBuildなど、JSXコードをコンパイルできるほかのツールも使えます。
+
+<Steps>
+1. プロジェクトにTypeScriptをインストールします。
+
+    <PackageManagerTabs>
+      <Fragment slot="npm">
+        ```shell
+        npm install --save-dev typescript
+        ```
+      </Fragment>
+      <Fragment slot="pnpm">
+        ```shell
+        pnpm install --save-dev typescript
+        ```
+      </Fragment>
+      <Fragment slot="yarn">
+        ```shell
+        yarn add --dev typescript
+        ```
+      </Fragment>
+    </PackageManagerTabs>
+
+2. ツールバーアプリのフォルダーのルートに`tsconfig.json`ファイルを作成し、ビルドに必要な設定と使用するフレームワーク（[React](https://react-typescript-cheatsheet.netlify.app/docs/basic/setup)、[Preact](https://preactjs.com/guide/v10/typescript)、[Solid](https://docs.solidjs.com/configuration/typescript)）に応じた設定を記述します。Preactの場合は以下のように設定します。
+
+    ```json title="my-toolbar-app/tsconfig.json"
+    {
+      "compilerOptions": {
+        "skipLibCheck": true,
+        "module": "NodeNext",
+        "jsx": "react-jsx",
+        "jsxImportSource": "preact",
+      }
+    }
+    ```
+
+3. インテグレーションの`entrypoint`を変更し、コンパイル済みのファイルを指定します。パスはAstroプロジェクトのルートからの相対パスです。
+
+    ```ts title="my-integration.ts" ins="app.js"
+    addDevToolbarApp({
+      id: "my-toolbar-app",
+      name: "My Toolbar App",
+      icon: "🚀",
+      entrypoint: join(__dirname, "./app.js"),
+    });
+    ```
+
+4. `tsc`を実行してツールバーアプリをビルドします。変更するたびに自動で再ビルドするには、代わりに`tsc --watch`を実行します。
+
+      これで`app.ts`の名前を`app.tsx`（または`.jsx`）に変更し、JSX構文を使って開発ツールバーアプリを作成できます。
+
+      ```tsx title="app.tsx"
+      import { defineToolbarApp } from "astro/toolbar";
+      import { render } from "preact";
+
+      const motivationalMessages = [
+        "You're doing great!",
+        "Keep up the good work!",
+        "You're awesome!",
+        "You're a star!",
+      ];
+
+      export default defineToolbarApp({
+          init(canvas) {
+            const message = motivationalMessages[Math.floor(Math.random() * motivationalMessages.length)];
+            render(<h1>{message}</h1>, canvas);
+          },
+      });
+      ```
+</Steps>
+
+これで好きなUIフレームワークを使って開発ツールバーアプリを作成できます！
