@@ -1,0 +1,290 @@
+---
+title: RSSフィードを追加する
+description: AstroサイトにRSSフィードを追加して、ユーザーがコンテンツを購読できるようにします。
+i18nReady: true
+type: recipe
+---
+import Since from '~/components/Since.astro';
+import { Steps } from '@astrojs/starlight/components';
+import ReadMore from '~/components/ReadMore.astro';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+
+Astroは、ブログなどのコンテンツを配信するウェブサイト向けにRSSフィードをすばやく自動生成できます。RSSフィードがあれば、ユーザーはサイトのコンテンツを簡単に購読できます。
+
+## `@astrojs/rss`をセットアップする
+
+[`@astrojs/rss`](https://github.com/withastro/astro/tree/main/packages/astro-rss)パッケージには、[APIエンドポイント](/ja/guides/endpoints/#静的ファイルエンドポイント)を使ってRSSフィードを生成するためのヘルパーが用意されています。静的サイトをビルドするときにフィードを生成できるほか、[SSRアダプター](/ja/guides/on-demand-rendering/)を使う場合はオンデマンドでも生成できます。
+
+<Steps>
+1. 任意のパッケージマネージャーで`@astrojs/rss`をインストールします。
+
+    <PackageManagerTabs>
+      <Fragment slot="npm">
+      ```shell
+      npm install @astrojs/rss
+      ```
+      </Fragment>
+      <Fragment slot="pnpm">
+      ```shell
+      pnpm add @astrojs/rss
+      ```
+      </Fragment>
+      <Fragment slot="yarn">
+      ```shell
+      yarn add @astrojs/rss
+      ```
+      </Fragment>
+    </PackageManagerTabs>
+
+    :::tip
+    プロジェクトの`astro.config`で[`site`を設定](/ja/reference/configuration-reference/#site)していることを確認してください。この設定は、RSSフィードに掲載する記事へのリンクを生成するために使われます。
+    :::
+
+2. `src/pages/`に任意の名前で、拡張子が`.xml.js`のファイルを作成します。ファイル名はフィードの配信URLに使われます。RSSフィードのURLには、`feed.xml`や`rss.xml`がよく使われます。
+
+    たとえば、`src/pages/rss.xml.js`を作成すると、`site/rss.xml`でRSSフィードを配信できます。
+
+3. `.xml.js`ファイルに`@astrojs/rss`パッケージの`rss()`ヘルパーをインポートします。以下のパラメーターを`rss()`に渡し、その結果を返す関数をエクスポートします。
+
+    ```js title="src/pages/rss.xml.js"
+    import rss from '@astrojs/rss';
+
+    export function GET(context) {
+      return rss({
+        // `<title>` field in output xml
+        title: 'Buzz’s Blog',
+        // `<description>` field in output xml
+        description: 'A humble Astronaut’s guide to the stars',
+        // Pull in your project "site" from the endpoint context
+        // https://docs.astro.build/en/reference/api-reference/#site
+        site: context.site,
+        // Array of `<item>`s in output xml
+        // See "Generating items" section for examples using content collections and glob imports
+        items: [],
+        // (optional) inject custom xml
+        customData: `<language>en-us</language>`,
+      });
+    }
+    ```
+</Steps>
+
+<ReadMore>すべての設定項目については、[`@astrojs/rss`のREADME](https://github.com/withastro/astro/tree/main/packages/astro-rss)を参照してください。</ReadMore>
+
+## `items`を生成する
+
+`items`フィールドには、RSSフィードのアイテムを表すオブジェクトの配列を指定します。コンテンツコレクションのエントリから生成するには`getCollection()`を、ページファイルから生成するには`pagesGlobToRssItems()`を使います。
+
+RSSフィードの標準形式では、公開された各アイテムのメタデータに次のような値が含まれます。
+
+- `title`はエントリのタイトルです。`description`を指定している場合に限り省略できます。それ以外の場合は必須です。
+- `description`はエントリの短い抜粋または説明です。`title`を指定している場合に限り省略できます。それ以外の場合は必須です。
+- `link`はエントリの掲載元のURLです（任意）。
+- `pubDate`はエントリの公開日です（任意）。
+- `content`は記事の全文です（任意）。
+
+<ReadMore>すべてのオプションについては、[`items`の設定リファレンス](https://github.com/withastro/astro/tree/main/packages/astro-rss#items)を参照してください。</ReadMore>
+
+### コンテンツコレクションを使う
+
+[コンテンツコレクション](/ja/guides/content-collections/)で管理するページからRSSフィードを作成するには、`getCollection()`関数で`items`配列に必要なデータを取得します。取得したデータから、`title`や`description`など、フィードに含めたい各プロパティの値を指定します。
+
+```js title="src/pages/rss.xml.js" "items:" "const blog = await getCollection('blog');"
+import rss from '@astrojs/rss';
+import { getCollection } from 'astro:content';
+
+export async function GET(context) {
+  const blog = await getCollection('blog');
+  return rss({
+    title: 'Buzz’s Blog',
+    description: 'A humble Astronaut’s guide to the stars',
+    site: context.site,
+    items: blog.map((post) => ({
+      title: post.data.title,
+      pubDate: post.data.pubDate,
+      description: post.data.description,
+      // Compute RSS link from post `id`
+      // This example assumes all posts are rendered as `/blog/[id]` routes
+      link: `/blog/${post.id}/`,
+    })),
+  });
+}
+```
+
+RSSのプロパティ要件を満たすように、既存のブログコレクションのスキーマを置き換えることもできます。
+
+すべてのブログエントリから有効なRSSフィードアイテムが生成されるようにするには、スキーマのプロパティを個別に定義する代わりに、`rssSchema`をインポートして適用できます。
+
+```js title="src/content.config.ts" "rssSchema"
+import { defineCollection } from 'astro:content';
+import { rssSchema } from '@astrojs/rss';
+
+const blog = defineCollection({
+  schema: rssSchema,
+});
+
+export const collections = { blog };
+```
+
+### globインポートを使う
+
+<p><Since v="2.1.0" pkg="@astrojs/rss" /></p>
+
+`src/pages/`内のドキュメントからRSSフィードを作成するには、`pagesGlobToRssItems()`ヘルパーを使います。このヘルパーは[`import.meta.glob`](https://vite.dev/guide/features.html#glob-import)の結果を受け取り、有効なRSSフィードアイテムの配列を返します。対象のページを指定する方法については、[globパターンの書き方](/ja/guides/imports/#glob-patterns)を参照してください。
+
+:::caution
+この関数は、フィードに必要なプロパティがすべて各ドキュメントのフロントマターに含まれていることを前提とし、検証は行いません。エラーが発生した場合は、各ページのフロントマターを手動で確認してください。
+:::
+
+```js title="src/pages/rss.xml.js" "pagesGlobToRssItems" "await pagesGlobToRssItems("
+import rss, { pagesGlobToRssItems } from '@astrojs/rss';
+
+export async function GET(context) {
+  return rss({
+    title: 'Buzz’s Blog',
+    description: 'A humble Astronaut’s guide to the stars',
+    site: context.site,
+    items: await pagesGlobToRssItems(
+      import.meta.glob('./blog/*.{md,mdx}'),
+    ),
+  });
+}
+```
+
+:::note[古いバージョンをお使いですか？]
+v2.1.0より前の`@astrojs/rss`では、globの結果を`pagesGlobToRssItems()`でラップせずに直接`items`に渡します。
+```js
+items: import.meta.glob('./blog/*.{md,mdx}'),
+```
+
+この方法はAstro v2.1.0以降のすべてのバージョンで非推奨となっており、現在のプロジェクトでは使えません。
+:::
+
+### 記事の全文を含める
+
+<p><Since v="1.6.14" /></p>
+
+記事の全文をHTMLで提供するには、`rss.items`の`content`キーを設定します。これにより、`@astrojs/rss`で記事のMarkdownテキストの全文をRSSリーダーに配信できます。完全なURLを指定した画像とリンクにも対応しています。ただし、画像や他のページへの内部リンクに相対パスは使えません。
+
+記事の全文をレンダリングする場合は、通常のMarkdownテキスト以外に記事に含まれる画像、相対リンク、スタイル、スクリプトなどの要素も考慮する必要があります。これらの要素を処理したり、サイト上での見た目や操作にしか使わない要素など、RSSフィードに不要なものを取り除いたりするには、`src/pages/rss.xml.js`エンドポイントに処理を追加する必要がある場合があります。
+
+実装の参考として、こうした課題の一部に対応した[コミュニティによる実装例](https://github.com/delucis/astro-blog-full-text-rss/blob/latest/src/pages/rss.xml.ts)を参照できます。
+
+:::tip
+[`sanitize-html`](https://www.npmjs.com/package/sanitize-html)などのパッケージを使うと、コンテンツを適切にサニタイズし、エスケープやエンコードもできます。その際に問題のない要素や属性も削除される場合があるため、出力を確認し、必要に応じてパッケージを設定してください。
+:::
+
+コンテンツコレクションを使う場合は、[`markdown-it`](https://github.com/markdown-it/markdown-it)などの標準的なMarkdownパーサーで記事の`body`をレンダリングします。その結果をサニタイズする際は、コンテンツのレンダリングに必要な`<img>`などの追加タグも含めます。
+
+```js title="src/pages/rss.xml.js" ins={3, 4, 5, 16}
+import rss from '@astrojs/rss';
+import { getCollection } from 'astro:content';
+import sanitizeHtml from 'sanitize-html';
+import MarkdownIt from 'markdown-it';
+const parser = new MarkdownIt();
+
+export async function GET(context) {
+  const blog = await getCollection('blog');
+  return rss({
+    title: 'Buzz’s Blog',
+    description: 'A humble Astronaut’s guide to the stars',
+    site: context.site,
+    items: blog.map((post) => ({
+      link: `/blog/${post.id}/`,
+      // Note: this will not process components or JSX expressions in MDX files.
+      content: sanitizeHtml(parser.render(post.body), {
+        allowedTags: sanitizeHtml.defaults.allowedTags.concat(['img'])
+      }),
+      ...post.data,
+    })),
+  });
+}
+```
+
+globインポートでMarkdownファイルを読み込む場合は、`compiledContent()`ヘルパーを使って、サニタイズの対象となるレンダリング済みのHTMLを取得できます。この機能はMDXファイルには**対応していません**。
+
+```js title="src/pages/rss.xml.js" ins={2, 13}
+import rss from '@astrojs/rss';
+import sanitizeHtml from 'sanitize-html';
+
+export async function GET(context) {
+  const postImportResult = import.meta.glob('../posts/**/*.md', { eager: true });
+  const posts = Object.values(postImportResult);
+  return rss({
+    title: 'Buzz’s Blog',
+    description: 'A humble Astronaut’s guide to the stars',
+    site: context.site,
+    items: await Promise.all(posts.map(async (post) => ({
+      link: post.url,
+      content: sanitizeHtml((await post.compiledContent())),
+      ...post.frontmatter,
+    }))),
+  });
+}
+```
+
+## 末尾のスラッシュを削除する
+
+Astroが生成するRSSフィード内のリンクには、`trailingSlash`の設定値にかかわらずデフォルトで末尾にスラッシュが付きます。そのため、RSSフィード内のリンクと記事のURLが完全には一致しない場合があります。
+
+`astro.config.mjs`で`trailingSlash: "never"`を設定している場合は、`rss()`ヘルパーで`trailingSlash: false`を指定すると、フィード内のリンクがプロジェクトの設定に従います。
+
+```ts title="src/pages/rss.xml.js" ins={9}
+import rss from '@astrojs/rss';
+
+export function GET(context) {
+  const posts = Object.values(postImportResult);
+  return rss({
+    title: 'Buzz’s Blog',
+    description: 'A humble Astronaut’s guide to the stars',
+    site: context.site,
+    trailingSlash: false,
+    items: posts.map((post) => ({
+      link: post.url,
+      ...post.frontmatter,
+    })),
+  });
+}
+```
+
+## スタイルシートを追加する
+
+RSSフィードにスタイルを適用すると、ブラウザーでファイルを開いたときに読みやすくなります。
+
+`rss`関数の`stylesheet`オプションで、スタイルシートへの絶対パスを指定します。
+
+```js
+rss({
+  // ex. use your stylesheet from "public/rss/styles.xsl"
+  stylesheet: '/rss/styles.xsl',
+  // ...
+});
+```
+
+:::tip
+スタイルシートを自分で作成しない場合は、[Pretty Feed v3のデフォルトスタイルシート](https://github.com/genmon/aboutfeeds/blob/main/tools/pretty-feed-v3.xsl)など、用意されているものを使えます。GitHubからスタイルシートをダウンロードし、プロジェクトの`public/`ディレクトリに保存します。
+:::
+
+## RSSフィードの自動検出を有効にする
+
+[RSSフィードの自動検出](https://www.rssboard.org/rss-autodiscovery)を使うと、ブラウザーなどのソフトウェアはサイトのメインURLからRSSフィードを自動的に見つけられます。
+
+自動検出を有効にするには、サイトの`head`要素に以下の属性を持つ`<link>`タグを追加します。
+
+```jsx
+<link
+    rel="alternate"
+    type="application/rss+xml"
+    title="Your Site's Title"
+    href={new URL("rss.xml", Astro.site)}
+/>
+```
+
+このタグを追加すると、読者はRSSフィードのURLを知らなくても、サイトのベースURLをRSSリーダーに入力するだけでブログの記事を購読できます。
+
+## 次のステップ
+
+ブラウザーで`your-domain.com/rss.xml`を開き、各記事のデータが表示されることを確認できたら、[ウェブサイト上でフィードを案内できます](https://medium.com/samsung-internet-dev/add-rss-feeds-to-your-website-to-keep-your-core-readers-engaged-3179dca9c91e#:~:text=com/~deno%2Drss-,Advertising%20your%20RSS%20feed,-Now%20you%20have)。標準のRSSアイコンをサイトに追加すると、読者が自分のRSSリーダーで記事を購読できることを伝えられます。
+
+## 参考資料
+
+- [RSSフィード](https://aboutfeeds.com/)
