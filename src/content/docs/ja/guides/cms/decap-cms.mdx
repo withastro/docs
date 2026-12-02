@@ -1,0 +1,148 @@
+---
+title: Decap CMSとAstro
+description: DecapをCMSとして使い、Astroプロジェクトにコンテンツを追加します。
+sidebar:
+  label: Decap CMS
+type: cms
+stub: true
+logo: decap-cms
+i18nReady: true
+---
+import { Steps } from '@astrojs/starlight/components';
+import { FileTree } from '@astrojs/starlight/components';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+
+[Decap CMS](https://www.decapcms.org/)（旧Netlify CMS）は、Gitベースのオープンソースのコンテンツ管理システムです。
+
+Decapでは、画像の最適化やコンテンツコレクションを含むAstroのすべての機能を活用できます。
+
+Decapはプロジェクトにルーティング（通常は`/admin`）を追加します。このパスでReactアプリが読み込まれ、権限のあるユーザーはデプロイ済みのWebサイトから直接コンテンツを管理できます。Decapは変更をAstroプロジェクトのソースリポジトリに直接コミットします。
+
+## Decap CMSのインストール
+
+AstroにDecapを追加する方法は2つあります。
+
+1. 以下のコマンドで[パッケージマネージャーを使ってDecapをインストール](https://decapcms.org/docs/install-decap-cms/#installing-with-npm)します。
+
+
+    <PackageManagerTabs>
+      <Fragment slot="npm">
+      ```shell
+      npm install decap-cms-app
+      ```
+      </Fragment>
+      <Fragment slot="pnpm">
+      ```shell
+      pnpm add decap-cms-app
+      ```
+      </Fragment>
+      <Fragment slot="yarn">
+      ```shell
+      yarn add decap-cms-app
+      ```
+      </Fragment>
+    </PackageManagerTabs>
+ 
+ 
+2. ページの`<body>`内にある`<script>`タグでパッケージを読み込みます。
+
+	```html title='/admin'
+    <body>
+      <!-- Include the script that builds the page and powers Decap CMS -->
+      <script src="https://unpkg.com/decap-cms@^3.1.2/dist/decap-cms.js"></script>
+    </body>
+	```
+ 
+
+## 設定
+
+<Steps>
+1. 管理画面用の静的フォルダーを`public/admin/`に作成します。
+
+2. `public/admin/`に`config.yml`を追加します。
+    <FileTree>
+      - public
+        - admin
+          - config.yml
+    </FileTree>
+
+3. コンテンツコレクションに対応するには、`config.yml`で各スキーマを設定します。以下は`blog`コレクションの設定例です。各エントリーのフロントマターに含まれるプロパティごとに`label`を定義します。
+
+    ```yml title="/public/admin/config.yml"
+    collections:
+      - name: "blog" # Used in routes, e.g., /admin/collections/blog
+        label: "Blog" # Used in the UI
+        folder: "src/content/blog" # The path to the folder where the documents are stored
+        create: true # Allow users to create new documents in this collection
+        fields: # The fields for each document, usually in frontmatter
+          - { label: "Layout", name: "layout", widget: "hidden", default: "blog" }
+          - { label: "Title", name: "title", widget: "string" }
+          - { label: "Publish Date", name: "date", widget: "datetime" }
+          - { label: "Featured Image", name: "thumbnail", widget: "image" }
+          - { label: "Rating (scale of 1-5)", name: "rating", widget: "number" }
+          - { label: "Body", name: "body", widget: "markdown" }
+    ```
+
+4. Reactアプリの`admin`ルーティングを`src/pages/admin.html`に追加します。
+    <FileTree>
+    - public
+      - admin
+         - config.yml
+    - src
+      - pages
+        - admin.html
+    </FileTree>
+
+    ```html title="/src/pages/admin.html" {7, 11}
+    <!doctype html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <meta name="robots" content="noindex" />
+        <link href="config.yml" type="text/yaml" rel="cms-config-url" />
+        <title>Content Manager</title>
+      </head>
+      <body>
+        <script src="https://unpkg.com/decap-cms@^3.1.2/dist/decap-cms.js"></script>
+      </body>
+    </html>
+    ```
+
+5. Decapのエディターから特定のフォルダーにメディアをアップロードできるように、対応するパスを追加します。
+    ```yml title="/public/admin/config.yml"
+    media_folder: "src/assets/images" # Location where files will be stored in the repo 
+    public_folder: "src/assets/images" # The src attribute for uploaded media
+    ```
+</Steps>
+
+詳しい手順と設定オプションは[Decap CMSの設定ドキュメント](https://decapcms.org/docs/configure-decap-cms/)を参照してください。
+
+## 使い方
+`yoursite.com/admin/`にアクセスするとDecap CMSのエディターを使えます。
+
+## 認証
+
+### Decap CMSでNetlify Identityを使う
+
+Decap CMSはもともとNetlifyが開発したもので、[Netlify Identity](https://docs.netlify.com/security/secure-access-to-sites/identity/)に標準で対応しています。
+
+Netlifyにデプロイする場合は、NetlifyのダッシュボードでプロジェクトのIdentityを設定し、`admin`ルーティングに[Netlify Identity Widget](https://github.com/netlify/netlify-identity-widget)を追加します。新規ユーザーをメールで招待する予定がある場合は、サイトのホームページにもIdentity Widgetを追加できます。
+
+### Decap CMSで外部OAuthクライアントを使う
+
+Netlify以外のホスティングサービスにデプロイする場合は、OAuthルーティングを自分で作成する必要があります。
+
+Astroでは[アダプター](/ja/guides/on-demand-rendering/)を有効にしたプロジェクトで、OAuthルーティングをオンデマンドレンダリングできます。
+
+コミュニティがメンテナンスしている互換性のあるOAuthクライアントの一覧は[DecapのOAuthドキュメント](https://decapcms.org/docs/external-oauth-clients/)を参照してください。
+
+## コミュニティリソース 
+
+- Netlify Identityのテンプレート「[astro-decap-ssg-netlify](https://github.com/OliverSpeir/astro-decap-ssg-netlify-identity)」
+
+- AstroでOAuthルーティングをオンデマンドレンダリングするテンプレート「[astro-decap-starter-ssr](https://github.com/OliverSpeir/astro-decap-starter-ssr)」
+
+- Aftab Alamによるブログ記事「[GitベースのCMSでAstroサイトのコンテンツを作成する](https://aalam.vercel.app/blog/astro-and-git-cms-netlify)」 
+
+- Kumail PirzadaによるYouTubeチュートリアル「[AstroとNetlify CMSで数分でカスタムブログを作成する](https://www.youtube.com/watch?v=3yip2wSRX_4)」
