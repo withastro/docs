@@ -1,0 +1,102 @@
+---
+title: "ストリーミングでページのパフォーマンスを向上させる"
+description: "ストリーミングを使ってページのパフォーマンスを向上させる方法を学びます。"
+type: recipe
+i18nReady: true
+---
+
+AstroのSSRではHTMLストリーミングを使い、準備ができたコンポーネントから順にブラウザへ送信してページの読み込みを高速化します。データ取得でレンダリングがブロックされないようにコンポーネントを設計すれば、読み込みを最適化してページのパフォーマンスをさらに高められます。
+
+次のリファクタリング例では、ページのレンダリングをブロックするfetch呼び出しを別のコンポーネントに移して、ページのパフォーマンスを向上させます。
+
+次のページでは、フロントマターで`await`を使ってデータの取得を待ちます。Astroはすべての`fetch`の呼び出しが完了するまでHTMLをブラウザに送信しません。
+
+```astro title="src/pages/index.astro"
+---
+const personResponse = await fetch('https://randomuser.me/api/');
+const personData = await personResponse.json();
+const randomPerson = personData.results[0];
+const factResponse = await fetch('https://catfact.ninja/fact');
+const factData = await factResponse.json();
+---
+<html>
+  <head>
+    <title>A name and a fact</title>
+  </head>
+  <body>
+    <h2>A name</h2>
+    <p>{randomPerson.name.first}</p>
+    <h2>A fact</h2>
+    <p>{factData.fact}</p>
+  </body>
+</html>
+```
+
+`await`を小さなコンポーネントに移すと、Astroのストリーミングを活用できます。次のコンポーネントでデータを取得すると、AstroはタイトルなどのHTMLを先にレンダリングし、データの取得後に段落をレンダリングできます。
+
+```astro title="src/components/RandomName.astro"
+---
+const personResponse = await fetch('https://randomuser.me/api/');
+const personData = await personResponse.json();
+const randomPerson = personData.results[0];
+---
+<p>{randomPerson.name.first}</p>
+```
+
+```astro title="src/components/RandomFact.astro"
+---
+const factResponse = await fetch('https://catfact.ninja/fact');
+const factData = await factResponse.json();
+---
+<p>{factData.fact}</p>
+```
+
+
+次のAstroページでは、これらのコンポーネントを使ってページの一部を先にレンダリングできます。`<head>`、`<body>`、`<h2>`タグはデータの取得を待ちません。サーバーはその後、`RandomName`と`RandomFact`のデータを並行して取得し、生成したHTMLをブラウザにストリーミングします。
+
+```astro title="src/pages/index.astro"
+---
+import RandomName from '../components/RandomName.astro';
+import RandomFact from '../components/RandomFact.astro';
+---
+<html>
+  <head>
+    <title>A name and a fact</title>
+  </head>
+  <body>
+    <h2>A name</h2>
+    <RandomName />
+    <h2>A fact</h2>
+    <RandomFact />
+  </body>
+</html>
+```
+
+#### Promiseを直接含める
+
+テンプレートにPromiseを直接含めることもできます。Promiseは並行して処理され、コンポーネント全体ではなくPromiseより後ろのマークアップだけが解決を待ちます。
+
+```astro title="src/pages/index.astro"
+---
+const personPromise = fetch('https://randomuser.me/api/')
+  .then(response => response.json())
+  .then(personData => personData.results[0].name.first);
+const factPromise = fetch('https://catfact.ninja/fact')
+  .then(response => response.json())
+  .then(factData => factData.fact);
+---
+<html>
+  <head>
+    <title>A name and a fact</title>
+  </head>
+  <body>
+    <h2>A name</h2>
+    <p>{personPromise}</p>
+    <h2>A fact</h2>
+    <p>{factPromise}</p>
+  </body>
+</html>
+```
+
+この例では、`personPromise`と`factPromise`の処理中に`A name`がレンダリングされます。
+`personPromise`が解決されると`A fact`が表示され、`factPromise`が解決されるとその結果がレンダリングされます。
