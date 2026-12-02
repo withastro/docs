@@ -1,0 +1,251 @@
+---
+title: CosmicとAstro
+description: CosmicをCMSとして使い、Astroプロジェクトにコンテンツを追加します。
+sidebar:
+  label: Cosmic
+type: cms
+logo: cosmic
+i18nReady: true
+---
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+import { Steps } from '@astrojs/starlight/components';
+
+[Cosmic](https://www.cosmicjs.com/)は[ヘッドレスCMS](https://www.cosmicjs.com/headless-cms)です。コンテンツ管理用のダッシュボードと、さまざまなフロントエンドツールと連携できるAPIを提供します。
+
+## 前提条件
+
+1. **Astroプロジェクト** - 新しいAstroプロジェクトから始める場合は[インストールガイド](/ja/install-and-setup/)を参照してください。このガイドではスタイルの設定に[Tailwind CSS](https://tailwindcss.com/)を使います。
+2. **Cosmicアカウントとバケット** - アカウントがなければ[無料のCosmicアカウントを作成](https://app.cosmicjs.com/signup)してください。アカウントの作成後は新しい空のプロジェクトを作成するよう案内されます。このガイドで使うコンテンツはすべて[Simple Astro Blogテンプレート](https://www.cosmicjs.com/marketplace/templates/simple-astro-blog)で自動的にインポートできます。このテンプレートはAstro Headless CMS Themeと同じものです。
+3. **CosmicのAPIキー** - Cosmicに接続するにはCosmicのダッシュボードで**Bucket slug**と**Bucket read key**の両方を確認する必要があります。
+
+## CosmicとAstroを連携させる
+
+### 必要な依存関係をインストールする
+
+Cosmicのバケットからデータを取得するために[Cosmic JavaScript SDK](https://www.npmjs.com/package/@cosmicjs/sdk)を追加します。
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```shell
+  npm install @cosmicjs/sdk
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```shell
+  pnpm add @cosmicjs/sdk
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```shell
+  yarn add @cosmicjs/sdk
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+### APIキーを設定する
+
+Astroプロジェクトのルートに`.env`ファイルがなければ作成します。Cosmicのダッシュボードで確認した**Bucket slug**と**Bucket read key**を公開環境変数として追加します。
+
+```ini title=".env"
+PUBLIC_COSMIC_BUCKET_SLUG=YOUR_BUCKET_SLUG
+PUBLIC_COSMIC_READ_KEY=YOUR_READ_KEY
+```
+
+## Cosmicからデータを取得する
+
+<Steps>
+1. プロジェクトの`src/lib`フォルダーに`cosmic.js`というファイルを新規作成します。
+
+2. SDKと環境変数を使ってCosmicからデータを取得するために、以下のコードを追加します。
+
+    以下の例ではCosmicの`posts`オブジェクトからメタデータを取得する関数`getAllPosts()`を作成します。
+
+    ```js
+    // src/lib/cosmic.js
+    import { createBucketClient } from '@cosmicjs/sdk'
+
+    const cosmic = createBucketClient({
+      bucketSlug: import.meta.env.PUBLIC_COSMIC_BUCKET_SLUG,
+      readKey: import.meta.env.PUBLIC_COSMIC_READ_KEY
+    })
+
+    export async function getAllPosts() {
+      const data = await cosmic.objects
+        .find({
+          type: 'posts'
+        })
+        .props('title,slug,metadata,created_at')
+      return data.objects
+    }
+    ```
+
+    詳しくは[Cosmicドキュメントのクエリの説明](https://www.cosmicjs.com/docs/api/queries)を参照してください。
+
+3. クエリ関数を`.astro`コンポーネントでインポートします。データを取得した後はAstroテンプレートでクエリの結果を使えます。
+
+    以下の例ではCosmicの`posts`からメタデータを取得し、その値をpropsとして`<Card />`コンポーネントに渡してブログ記事の一覧を作成します。
+
+    ```astro
+    ---
+    // src/pages/index.astro
+    import Card from '../components/Card.astro'
+    import { getAllPosts } from '../lib/cosmic'
+
+    const data = await getAllPosts()
+    ---
+
+    <section>
+      <ul class="grid gap-8 md:grid-cols-2">
+        {
+          data.map((post) => (
+            <Card
+              title={post.title}
+              href={post.slug}
+              body={post.metadata.excerpt}
+              tags={post.metadata.tags.map((tag: any) => tag)}
+            />
+          ))
+        }
+      </ul>
+    </section>
+    ```
+
+    [Cardコンポーネントのソースコードを確認する](https://github.com/cosmicjs/simple-astro-blog/blob/main/src/components/Card.astro)
+</Steps>
+
+## AstroとCosmicでブログを作成する
+
+AstroブログのコンテンツをCosmicで管理し、コンテンツの更新や追加に合わせてサイトを自動で再デプロイするWebhookを作成できます。
+
+### Cosmicのコンテンツオブジェクト
+
+以下の手順では、Cosmicに**posts**という**オブジェクトタイプ**があることを前提としています。ブログの各記事は`post`としてCosmicのダッシュボードで定義され、以下のメタフィールドを持ちます。
+
+1. **テキスト入力** - Author
+2. **画像** - Cover Image
+3. **リピーター** - Tags
+    - **テキスト入力** - Title
+4. **テキストエリア** - Excerpt
+5. **リッチテキスト** - Content
+
+### Astroでブログ記事の一覧を表示する
+
+先ほどと同じ[データ取得方法](#cosmicからデータを取得する)で、スクリプトファイルからクエリ関数`getAllPosts()`をインポートし、データの取得を待ちます。この関数で取得する各`post`のメタデータは動的に表示できます。
+
+以下の例では、その値を`<Card />`コンポーネントに渡し、整形したブログ記事の一覧を表示します。
+
+```astro
+---
+// src/pages/index.astro
+import Card from '../components/Card.astro'
+import { getAllPosts } from '../lib/cosmic'
+
+const data = await getAllPosts()
+---
+
+<section>
+  <ul class="grid gap-8 md:grid-cols-2">
+    {
+      data.map((post) => (
+        <Card
+          title={post.title}
+          href={post.slug}
+          body={post.metadata.excerpt}
+          tags={post.metadata.tags.map((tag: any) => tag)}
+        />
+      ))
+    }
+  </ul>
+</section>
+```
+
+### Astroでブログ記事ごとのページを生成する
+
+各ブログ記事の全文を表示する個別ページを生成するには、`src/pages/blog/[slug].astro`に[動的ルーティング用のページ](/ja/guides/routing/#動的ルーティング)を作成します。
+
+このページは`getStaticPaths()`関数をエクスポートし、各`post`オブジェクトから得られる`slug`に対応するページのルーティングを生成します。この関数はビルド時に呼び出され、すべてのブログ記事をまとめて生成し、レンダリングします。
+
+Cosmicのデータにアクセスする手順は次のとおりです。
+
+- `getStaticPaths()`内でCosmicにクエリを実行し、各記事のデータを取得して関数に渡します。
+- 各`post.slug`をルーティングのパラメーターとして使い、それぞれのブログ記事のURLを生成します。
+- 各`post`を`Astro.props`で参照できるように返します。これにより、ページコンポーネントのHTMLテンプレートで記事データをレンダリングできます。
+
+以下のHTMLマークアップでは、記事のタイトルやカバー画像、**リッチテキストコンテンツ**（ブログ記事の全文）などのデータをCosmicから取得して使います。HTML要素をCosmicから取得したとおりにページにレンダリングするには、リッチテキストを表示する要素に[set&colon;html](/ja/reference/directives-reference/#sethtml)を指定します。
+
+```astro
+---
+// src/pages/blog/[slug].astro
+import { getAllPosts } from '../../lib/cosmic'
+import { Image } from 'astro:assets'
+
+export async function getStaticPaths() {
+  const data = (await getAllPosts()) || []
+
+  return data.map((post) => {
+    return {
+      params: { slug: post.slug },
+      props: { post }
+    }
+  })
+}
+
+const { post } = Astro.props
+---
+
+<article class="mx-auto max-w-screen-md pt-20">
+  <section class="border-b pb-8">
+    <h1 class="text-4xl font-bold">{post.title}</h1>
+    <div class="my-4"></div>
+    <span class="text-sm font-semibold">{post.metadata.author?.title}</span>
+  </section>
+  {
+    post.metadata.cover_image && (
+      <Image
+        src={post.metadata.cover_image.imgix_url}
+        format="webp"
+        width={1200}
+        height={675}
+        quality={50}
+        alt={`Cover image for the blog ${post.title}`}
+        class={'my-12 rounded-md shadow-lg'}
+      />
+    )
+  }
+  <div set:html={post.metadata.content} />
+</article>
+```
+
+### サイトを公開する
+
+サイトをデプロイするには[デプロイガイド](/ja/guides/deploy/)を開き、利用するホスティングプロバイダーの手順に従ってください。
+
+#### Cosmicのコンテンツ更新時に再ビルドする
+
+Cosmicで直接Webhookを設定すると、コンテンツオブジェクトを更新または追加するたびに、Vercelなどのホスティングプラットフォームでサイトを再デプロイできます。
+
+「Settings」→「webhooks」でVercelのエンドポイントURLを追加し、Webhookを起動するオブジェクトタイプを選択します。「Add webhook」をクリックして保存します。
+
+##### Netlify
+
+NetlifyでWebhookを設定する手順は次のとおりです。
+
+<Steps>
+1. サイトのダッシュボードを開き、**Build & deploy**をクリックします。
+
+2. **Continuous Deployment**タブの**Build hooks**セクションで**Add build hook**をクリックします。
+
+3. Webhookの名前を入力し、ビルドの対象となるブランチを選択します。**Save**をクリックし、生成されたURLをコピーします。
+</Steps>
+
+##### Vercel
+
+VercelでWebhookを設定する手順は次のとおりです。
+
+<Steps>
+1. プロジェクトのダッシュボードを開き、**Settings**をクリックします。
+
+2. **Git**タブで**Deploy Hooks**セクションを探します。
+
+3. Webhookの名前とビルドの対象となるブランチを指定します。**Add**をクリックし、生成されたURLをコピーします。
+</Steps>
