@@ -1,0 +1,197 @@
+---
+title: 読了時間を追加する
+description: MarkdownやMDXファイルに読了時間を追加するMarkdownプロセッサプラグインを作成します。
+i18nReady: true
+type: recipe
+---
+import { Steps } from '@astrojs/starlight/components';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+import MarkdownProcessorTabs from '~/components/tabs/MarkdownProcessorTabs.astro';
+
+MarkdownやMDXファイルのフロントマターに読了時間のプロパティを追加する[mdastプラグイン](/ja/guides/markdown-content/#markdownプロセッサプラグイン)を作成します。このプロパティを使って各ページに読了時間を表示します。
+
+## レシピ
+
+<Steps>
+1. 使用する[Markdownプロセッサ](/ja/guides/markdown-content/#markdownプロセッサ)に応じて、以下のパッケージをインストールします。
+
+    <MarkdownProcessorTabs>
+      <Fragment slot="satteri">
+        - [`reading-time`](https://www.npmjs.com/package/reading-time)で読了時間を分単位で計算します。
+        - [`@astrojs/markdown-satteri`](https://www.npmjs.com/package/@astrojs/markdown-satteri)で[`satteri()`プロセッサ](/ja/guides/markdown-content/#markdownプロセッサのセットアップ)を設定します。
+        - [`satteri`](https://www.npmjs.com/package/satteri)で[Sätteriの`mdast`プラグイン](https://satteri.bruits.org/docs/plugins/#mdast-plugins)を作成します。
+
+        <PackageManagerTabs>
+          <Fragment slot="npm">
+          ```shell
+          npm install reading-time @astrojs/markdown-satteri satteri
+          ```
+          </Fragment>
+          <Fragment slot="pnpm">
+          ```shell
+          pnpm add reading-time @astrojs/markdown-satteri satteri
+          ```
+          </Fragment>
+          <Fragment slot="yarn">
+          ```shell
+          yarn add reading-time @astrojs/markdown-satteri satteri
+          ```
+          </Fragment>
+        </PackageManagerTabs>
+      </Fragment>
+      <Fragment slot="unified">
+        - [`reading-time`](https://www.npmjs.com/package/reading-time)で読了時間を分単位で計算します。
+        - [`mdast-util-to-string`](https://www.npmjs.com/package/mdast-util-to-string)でMarkdownからテキストをすべて抽出します。
+        - [`@astrojs/markdown-remark`](https://www.npmjs.com/package/@astrojs/markdown-remark)で[`unified()`プロセッサ](/ja/guides/markdown-content/#markdownプロセッサのセットアップ)を使います。
+
+        <PackageManagerTabs>
+          <Fragment slot="npm">
+          ```shell
+          npm install reading-time mdast-util-to-string @astrojs/markdown-remark
+          ```
+          </Fragment>
+          <Fragment slot="pnpm">
+          ```shell
+          pnpm add reading-time mdast-util-to-string @astrojs/markdown-remark
+          ```
+          </Fragment>
+          <Fragment slot="yarn">
+          ```shell
+          yarn add reading-time mdast-util-to-string @astrojs/markdown-remark
+          ```
+          </Fragment>
+        </PackageManagerTabs>
+      </Fragment>
+    </MarkdownProcessorTabs>
+
+2. mdastプラグインを作成します。
+
+    このプラグインはMarkdownファイルからテキストを取得します。そのテキストを`reading-time`パッケージに渡し、読了時間を分単位で計算します。
+
+    <MarkdownProcessorTabs>
+      <Fragment slot="satteri">
+        ```js title="src/mdast/mdast-reading-time.ts"
+        import getReadingTime from "reading-time";
+        import { defineMdastPlugin } from "satteri";
+
+        export const mdastReadingTimePlugin = defineMdastPlugin({
+          name: "mdast-reading-time",
+          after(root, context) {
+            const textOnPage = context.textContent(root);
+            const readingTime = getReadingTime(textOnPage);
+
+            if (context.data.astro !== undefined) {
+              // readingTime.text will give us minutes read as a friendly string,
+              // i.e. "3 min read"
+              context.data.astro.frontmatter.minutesRead = readingTime.text;
+            }
+          },
+        });
+        ```
+      </Fragment>
+      <Fragment slot="unified">
+        ```js title="remark-reading-time.mjs"
+        import getReadingTime from "reading-time";
+        import { toString } from "mdast-util-to-string";
+
+        export function remarkReadingTime() {
+          return function (tree, { data }) {
+            const textOnPage = toString(tree);
+            const readingTime = getReadingTime(textOnPage);
+            // readingTime.text will give us minutes read as a friendly string,
+            // i.e. "3 min read"
+            data.astro.frontmatter.minutesRead = readingTime.text;
+          };
+        }
+        ```
+      </Fragment>
+    </MarkdownProcessorTabs>
+
+3. 設定ファイルにプラグインを追加します。
+
+    <MarkdownProcessorTabs>
+      <Fragment slot="satteri">
+        ```js title="astro.config.mjs" {1,3,7-9}
+        import { satteri } from "@astrojs/markdown-satteri";
+        import { defineConfig } from "astro/config";
+        import { mdastReadingTimePlugin } from "./src/mdast/mdast-reading-time";
+
+        export default defineConfig({
+          markdown: {
+            processor: satteri({
+              mdastPlugins: [mdastReadingTimePlugin],
+            }),
+          },
+        });
+        ```
+      </Fragment>
+      <Fragment slot="unified">
+        ```js title="astro.config.mjs" {1,3,7-9}
+        import { unified } from "@astrojs/markdown-remark";
+        import { defineConfig } from "astro/config";
+        import { remarkReadingTime } from "./remark-reading-time.mjs";
+
+        export default defineConfig({
+          markdown: {
+            processor: unified({
+              remarkPlugins: [remarkReadingTime],
+            }),
+          },
+        });
+        ```
+      </Fragment>
+    </MarkdownProcessorTabs>
+
+    この設定により、すべてのMarkdownドキュメントのフロントマターに計算結果が`minutesRead`プロパティとして追加されます。
+
+4. 読了時間を表示します。
+
+    ブログ記事を[コンテンツコレクション](/ja/guides/content-collections/)に保存している場合は、[`render()`関数が返す`remarkPluginFrontmatter`](/ja/reference/modules/astro-content/#render)を取得します。テンプレート内の表示したい位置に`minutesRead`をレンダリングします。
+
+    ```astro title="src/pages/posts/[slug].astro" "const { Content, remarkPluginFrontmatter } = await render(entry);" "<p>{remarkPluginFrontmatter.minutesRead}</p>"
+    ---
+    import { getCollection, render } from "astro:content";
+
+    export async function getStaticPaths() {
+      const blog = await getCollection("blog");
+      return blog.map((entry) => ({
+        params: { slug: entry.id },
+        props: { entry },
+      }));
+    }
+
+    const { entry } = Astro.props;
+    const { Content, remarkPluginFrontmatter } = await render(entry);
+    ---
+
+    <html>
+      <head>
+        <meta charset="utf-8" />
+        <title>{entry.data.title}</title>
+      </head>
+      <body>
+        <title>{entry.data.title}</title>
+        <p>{remarkPluginFrontmatter.minutesRead}</p>
+        <Content />
+      </body>
+    </html>
+    ```
+
+    [Markdownレイアウト](/ja/basics/layouts/#markdownのレイアウト)を使う場合は、`Astro.props`の`frontmatter`にある`minutesRead`プロパティをレイアウトテンプレートで参照します。
+
+    ```astro title="src/layouts/BlogLayout.astro" "const { minutesRead } = Astro.props.frontmatter;" "<p>{minutesRead}</p>"
+    ---
+    const { minutesRead } = Astro.props.frontmatter;
+    ---
+
+    <html>
+      <head>
+        <meta charset="utf-8" />
+      </head>
+      <body>
+        <p>{minutesRead}</p>
+        <slot />
+      </body>
+    </html>
+    ```
+</Steps>
