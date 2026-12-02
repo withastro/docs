@@ -1,0 +1,192 @@
+---
+title: DockerでAstroサイトをビルドする
+description: Dockerを使ってAstroサイトをビルドする方法を紹介します。
+type: recipe
+i18nReady: true
+---
+import { Steps } from '@astrojs/starlight/components';
+
+[Docker](https://docker.com)はコンテナを使ってアプリケーションをビルド・デプロイ・実行するツールです。
+
+DockerイメージやコンテナはAWS、Azure、[Google Cloud](/ja/guides/deploy/google-cloud/#cloud-run-ssr-and-static)など、さまざまなプラットフォームにデプロイできます。このレシピでは特定のプラットフォームへのデプロイ手順は扱わず、プロジェクトでDockerを使うための設定方法を紹介します。
+
+## 前提条件
+
+- ローカルマシンにDockerがインストールされていること。[お使いのOSに対応するインストール手順](https://docs.docker.com/get-docker/)を参照してください。
+- プロジェクトにDockerfileがあること。[Dockerfileの詳細](https://docs.docker.com/engine/reference/builder/)を参照してください。次のセクションのDockerfileをひな形にできます。
+
+## Dockerfileの作成
+
+プロジェクトのルートディレクトリに`Dockerfile`というファイルを作成します。このファイルにサイトをビルドする手順を記述します。手順は用途によって異なります。このガイドではすべての選択肢を網羅せず、SSRと静的モード向けの基本例を紹介します。
+
+npm以外のパッケージマネージャーを使う場合は、それに合わせてコマンドを変更してください。
+
+### SSR
+
+このDockerfileはサイトをビルドし、Node.jsを使ってポート`4321`で配信します。そのためAstroプロジェクトに[Nodeアダプター](/ja/guides/integrations-guide/node/)をインストールする必要があります。
+
+```docker title="Dockerfile"
+FROM node:lts AS runtime
+WORKDIR /app
+
+COPY . .
+
+RUN npm install
+RUN npm run build
+
+ENV HOST=0.0.0.0
+ENV PORT=4321
+EXPOSE 4321
+CMD ["node", "./dist/server/entry.mjs"]
+```
+
+:::tip[補足]
+ここで紹介するDockerfileは一例です。用途に合わせて変更できます。たとえばイメージを`node:lts-alpine`に変更できます。
+
+```docker title="Dockerfile" del={1} add={2}
+FROM node:lts as runtime
+FROM node:lts-alpine as runtime
+```
+:::
+
+### .dockerignoreの追加
+
+プロジェクトには`.dockerignore`ファイルの追加をおすすめします。`.gitignore`と同様に、Dockerの`COPY`や`ADD`コマンドで無視するファイルやフォルダーを指定します。これによりビルドが速くなり、最終イメージのサイズも小さくなります。
+
+```docker title=".dockerignore"
+.DS_Store
+node_modules
+dist
+```
+
+このファイルは`Dockerfile`と同じディレクトリに配置します。詳しくは[`.dockerignore`のドキュメント](https://docs.docker.com/engine/reference/builder/#dockerignore-file)を参照してください。
+
+### 静的モード
+
+#### Apache（httpd）
+
+以下のDockerfileはサイトをビルドし、デフォルト設定のApache httpdを使ってポート`80`で配信します。
+
+```docker title="Dockerfile"
+FROM node:lts AS build
+WORKDIR /app
+COPY . .
+RUN npm i
+RUN npm run build
+
+FROM httpd:2.4 AS runtime
+COPY --from=build /app/dist /usr/local/apache2/htdocs/
+EXPOSE 80
+```
+
+:::caution[推奨事項]
+特別な設定が不要なシンプルなサイトには、この方法を使ってください。より複雑なサイトでは、ApacheまたはNGINXでカスタム設定を使うことをおすすめします。
+:::
+
+#### NGINX
+
+```docker title="Dockerfile"
+FROM node:lts AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm install
+COPY . .
+RUN npm run build
+
+FROM nginx:alpine AS runtime
+COPY ./nginx/nginx.conf /etc/nginx/nginx.conf
+COPY --from=build /app/dist /usr/share/nginx/html
+EXPOSE 8080
+```
+
+上記のDockerfileでビルドするには、NGINXの設定ファイルも必要です。プロジェクトのルートディレクトリに`nginx`フォルダーを作成し、その中に`nginx.conf`ファイルを作成します。
+
+```nginx title="nginx.conf"
+worker_processes  1;
+
+events {
+  worker_connections  1024;
+}
+
+http {
+  server {
+    listen 8080;
+    server_name   _;
+
+    root   /usr/share/nginx/html;
+    index  index.html index.htm;
+    include /etc/nginx/mime.types;
+
+    gzip on;
+    gzip_min_length 1000;
+    gzip_proxied expired no-cache no-store private auth;
+    gzip_types text/plain text/css application/json application/javascript application/x-javascript text/xml application/xml application/xml+rss text/javascript;
+
+    error_page 404 /404.html;
+    location = /404.html {
+            root /usr/share/nginx/html;
+            internal;
+    }
+
+    location / {
+            try_files $uri $uri/index.html =404;
+    }
+  }
+}
+```
+
+### マルチステージビルド（SSRを使用）
+
+以下はDockerの[マルチステージビルド](https://docs.docker.com/build/building/multi-stage/)でビルドを効率化する、より高度なDockerfileの例です。ソースコードだけが変更された場合はnpmの依存関係を再インストールしません。依存関係の規模によっては、ビルド時間を数分短縮できます。
+
+```docker title="Dockerfile"
+FROM node:lts AS base
+WORKDIR /app
+
+# By copying only the package.json and package-lock.json here, we ensure that the following `-deps` steps are independent of the source code.
+# Therefore, the `-deps` steps will be skipped if only the source code changes.
+COPY package.json package-lock.json ./
+
+FROM base AS prod-deps
+RUN npm install --omit=dev
+
+FROM base AS build-deps
+RUN npm install
+
+FROM build-deps AS build
+COPY . .
+RUN npm run build
+
+FROM base AS runtime
+COPY --from=prod-deps /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+
+ENV HOST=0.0.0.0
+ENV PORT=4321
+EXPOSE 4321
+CMD ["node", "./dist/server/entry.mjs"]
+```
+
+## レシピ
+
+<Steps>
+1. プロジェクトのルートディレクトリで以下のコマンドを実行し、コンテナ用のイメージをビルドします。`<your-astro-image-name>`には任意の名前を指定してください。
+
+    ```bash
+    docker build -t <your-astro-image-name> .
+    ```
+
+    生成されたイメージはローカルで実行したり、任意のプラットフォームにデプロイしたりできます。
+
+2. イメージをローカルでコンテナとして実行するには、以下のコマンドを使います。
+
+    `<local-port>`はローカルマシンの未使用のポート番号に、`<container-port>`はDockerコンテナが公開するポート番号（上記の例では`4321`、`80`、`8080`のいずれか）に置き換えます。
+
+    ```bash
+    docker run -p <local-port>:<container-port> <your-astro-image-name>
+    ```
+
+    `http://localhost:<local-port>`でサイトにアクセスできるはずです。
+
+3. サイトのビルドとコンテナへのパッケージ化が完了したので、クラウドプロバイダーにデプロイできます。一例として、[Google Cloudへのデプロイガイド](/ja/guides/deploy/google-cloud/#cloud-run-ssr-and-static)を参照してください。
+</Steps>
