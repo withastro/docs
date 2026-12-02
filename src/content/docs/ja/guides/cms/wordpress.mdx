@@ -1,0 +1,205 @@
+---
+title: ヘッドレスWordPressとAstro
+description: WordPressをCMSとして使い、Astroプロジェクトにコンテンツを追加します。
+sidebar:
+  label: WordPress
+type: cms
+stub: false
+logo: wordpress
+i18nReady: true
+---
+import { FileTree } from '@astrojs/starlight/components';
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+[WordPress](https://wordpress.org/)は独自のフロントエンドを備えたコンテンツ管理システムです。Astroプロジェクトにコンテンツを提供するヘッドレスCMSとしても使えます。
+
+## Astroとの統合
+
+WordPressに組み込まれている[WordPress REST API](https://developer.wordpress.org/rest-api/)を使うと、WordPressのデータをAstroで利用できます。GraphQLを使いたい場合は、WordPressサイトに[WPGraphQL](https://wordpress.org/plugins/wp-graphql/)または[Gato GraphQL](https://wordpress.org/plugins/gatographql/)をインストールできます。
+
+### 前提条件
+
+始めるには次のものが必要です。
+
+1. **Astroプロジェクト** - まだプロジェクトがない場合は、[インストールガイド](/ja/install-and-setup/)に従えばすぐに始められます。
+2. **WordPressサイト** - REST APIはどのWordPressサイトでもデフォルトで有効で、`[YOUR_SITE]/wp-json/wp/v2/`から利用できます。[ローカル環境にWordPressをセットアップする](https://wordpress.org/support/article/installing-wordpress-on-your-own-computer/)こともできます。
+
+### 認証情報の設定
+
+デフォルトでは、外部からのリクエストで認証なしにWordPress REST APIからデータを取得できます。この方法ではデータやサイトの設定は変更できませんが、Astroプロジェクトでデータを使うのに認証情報は不要です。
+
+必要に応じて[認証を必須にする](https://developer.wordpress.org/rest-api/frequently-asked-questions/#require-authentication-for-all-requests)こともできます。
+
+### データの取得
+
+サイト固有のREST APIのURLに、コンテンツに対応するルーティングのパスを加えてデータを取得します（ブログの場合は通常`posts`です）。取得したデータのプロパティは、Astroの`set:html={}`ディレクティブでレンダリングできます。
+
+たとえば、投稿のタイトルと本文を一覧表示するには次のようにします。
+
+```astro title="src/pages/index.astro"
+---
+const res = await fetch("https://[YOUR-SITE]/wp-json/wp/v2/posts");
+const posts = await res.json();
+---
+<h1>Astro + WordPress 🚀</h1>
+{
+  posts.map((post: any) => (
+      <h2 set:html={post.title.rendered} />
+      <p set:html={post.content.rendered} />
+  ))
+}
+```
+
+WordPress REST APIには`_fields`や`_embed`などの[グローバルパラメーター](https://developer.wordpress.org/rest-api/using-the-rest-api/global-parameters/)があります。
+
+このAPIでは多くのデータを取得できますが、必要なフィールドだけに絞ることもできます。たとえば`[YOUR-SITE]/wp/v2/posts?_fields=author,id,excerpt,title,link`のように、APIのURLに[`_fields`](https://developer.wordpress.org/rest-api/using-the-rest-api/global-parameters/#_fields)パラメーターを追加します。
+
+APIは親投稿やコメントへのリンクなど、投稿に関連するコンテンツも返せます。`[YOUR-SITE]/wp/v2/posts?_embed`のようにAPIのURLに[`_embed`](https://developer.wordpress.org/rest-api/using-the-rest-api/global-parameters/#_embed)パラメーターを追加すると、これらの埋め込みリソースをレスポンスに含めるようサーバーに指示できます。
+
+## WordPressとAstroでブログを作成する
+
+この例では、[https://norian.studio/dinosaurs/](https://norian.studio/dinosaurs/)の公開WordPress APIからデータを取得します。ブログで個々の投稿が`posts`のルーティングにまとめられているのと同様に、このWordPressサイトでは恐竜ごとの情報が`dinos`のルーティングにまとめられています。
+
+この例では、恐竜の一覧を載せたインデックスページから、動的に生成した恐竜ごとのページにリンクする構成をAstroで再現します。
+
+:::note
+WordPress APIで`post`や`page`に加えて[カスタム投稿タイプ（CPT）](https://learn.wordpress.org/lesson-plan/custom-post-types/)を使うには、[WordPressのダッシュボードで設定する](https://stackoverflow.com/questions/48536646/how-can-i-get-data-from-custom-post-type-using-wp-rest-api)か、WordPressで[カスタムコンテンツタイプのREST APIサポートを追加する](https://developer.wordpress.org/rest-api/extending-the-rest-api/adding-rest-api-support-for-custom-content-types/)必要があります。
+
+この例では、コンテンツタイプの設定とREST APIへの公開が済んでいるWordPressサイトからデータを取得します。
+:::
+
+### WordPressの投稿一覧を表示する
+
+`src/pages/index.astro`ページでは、恐竜を一覧表示し、それぞれに説明と個別ページへのリンクを添えます。
+
+<FileTree title="プロジェクト構成">
+- src/
+  - pages/
+    - **index.astro**
+    - dinos/
+      - [slug].astro
+- astro.config.mjs
+- package.json
+</FileTree>
+
+APIでデータを取得すると、次のプロパティを含むオブジェクトが返ります。
+
+- `title.rendered` - 投稿タイトルをHTMLにレンダリングした内容です。
+- `content.rendered` - 投稿の本文をHTMLにレンダリングした内容です。
+- `slug` - 投稿のスラッグです。動的に生成する恐竜ごとのページへのリンクに使います。
+
+```astro title="/src/pages/index.astro"
+---
+import Layout from "../layouts/Layout.astro";
+
+let res = await fetch("https://norian.studio/wp-json/wp/v2/dinos");
+let posts = await res.json();
+---
+
+<Layout title="Dinos!">
+  <section>
+    <h1>List of Dinosaurs</h1>
+    {
+      posts.map((post: any) => (
+        <article>
+          <h2>
+            <a href={`/dinos/${post.slug}/`} set:html={post.title.rendered} />
+          </h2>
+          <Fragment set:html={post.content.rendered} />
+        </article>
+      ))
+    }
+  </section>
+</Layout>
+```
+
+### WordPress APIを使ってページを生成する
+
+`src/pages/dinos/[slug].astro`では、恐竜ごとに[ページを動的に生成します](/ja/guides/routing/#動的ルーティング)。
+
+```astro title="/src/pages/dinos/[slug].astro"
+---
+import Layout from "../../layouts/Layout.astro";
+
+const { slug } = Astro.params;
+
+let res = await fetch(`https://norian.studio/wp-json/wp/v2/dinos?slug=${slug}`);
+let [post] = await res.json();
+
+// The getStaticPaths() is required for static Astro sites.
+// If using SSR, you will not need this function.
+export async function getStaticPaths() {
+  let data = await fetch("https://norian.studio/wp-json/wp/v2/dinos");
+  let posts = await data.json();
+
+  return posts.map((post: any) => ({
+    params: { slug: post.slug },
+    props: { post: post },
+  }));
+}
+---
+
+<Layout title={post.title.rendered}>
+  <article>
+    <h1 set:html={post.title.rendered} />
+    <Fragment set:html={post.content.rendered} />
+  </article>
+</Layout>
+```
+
+### 埋め込みリソースを取得する
+
+`_embed`クエリパラメーターは、関連リソースを埋め込んで返すようサーバーに指示します。
+
+```astro title="src/pages/dinos/[slug].astro" /&_embed/
+---
+const { slug } = Astro.params;
+
+let res = await fetch(`https://norian.studio/wp-json/wp/v2/dinos?slug=${slug}&_embed`);
+let [post] = await res.json();
+---
+```
+
+レスポンスに含まれる`_embedded['wp:featuredmedia']['0'].media_details.sizes.medium.source_url`プロパティを使うと、恐竜ごとのページにアイキャッチ画像を表示できます。`medium`は表示したい画像サイズに置き換えてください。
+
+```astro title="/src/pages/dinos/[slug].astro" {3}
+<Layout title={post.title.rendered}>
+  <article>
+    <img src={post._embedded['wp:featuredmedia']['0'].media_details.sizes.medium.source_url} />
+    <h1 set:html={post.title.rendered} />
+    <Fragment set:html={post.content.rendered} />
+  </article>
+</Layout>
+```
+
+### サイトを公開する
+
+サイトをデプロイするには、[デプロイガイド](/ja/guides/deploy/)で使いたいホスティングプロバイダーの手順を参照してください。
+
+## コミュニティリソース
+
+<CardGrid>
+
+  <LinkCard href="https://dev.to/bngmnn/leveraging-wordpress-as-a-headless-cms-for-your-astro-website-a-comprehensive-guide-a4d" title="Introduction to Astro + WordPress"/>
+  <LinkCard title="Astro + WPGraphQL for more secure WordPress sites" href="https://www.youtube.com/watch?v=fWxn-r83ygQ" />
+  <LinkCard title="Shattering Headless WordPress Build Times with Astro's Content Layer API" href="https://andrewkepson.com/blog/headless-wordpress/build-time-astro-content-layer-api/"/>
+  <LinkCard title="How to Set Up a Headless WordPress Site with Astro" href="https://dev.to/mathiasahlgren/how-to-set-up-a-headless-wordpress-site-with-astro-3a2h" />
+  <LinkCard title="Build a static site with WordPress and Astro" href="https://kinsta.com/blog/wordpress-astro/" />
+  <LinkCard title="Going Headless WordPress with Astro" href="https://www.youtube.com/watch?v=MP2TR6Z_YTc" />
+  <LinkCard title="Leveraging WordPress as a Headless CMS for Your Astro Website: API Configuration & Data Fetching" href="https://medium.com/@bangemann.dev/configure-wordpress-rest-api-setup-data-fetching-4af5161095f6" />
+  <LinkCard title="WordPress Headless with Astro - Installing Astro and Fetching posts with WP-GraphQL" href="https://www.youtube.com/watch?v=2PSqABrME28" />
+  <LinkCard title="Make a Headless WordPress Site with Astro" href="https://www.youtube.com/watch?v=54U7dVmhyxE" />
+  <LinkCard title="WPEngine Astro Headless WordPress Starter Demo" href="https://www.youtube.com/watch?v=BcoxZZIfESI" />
+  <LinkCard title="Headless WordPress with Astro – Build a Simple Blog from Scratch with Tailwind CSS" href="https://fullstackdigital.io/blog/headless-wordpress-with-astro-build-a-simple-blog/" />
+  <LinkCard title="Building an E-commerce Website with Headless WordPress and Astro" href="https://shaxadd.medium.com/building-an-e-commerce-website-with-headless-wordpress-and-astro-2712d8c8b735" />
+  <LinkCard title="Building an Astro Website with WordPress as a Headless CMS" href="https://blog.openreplay.com/building-an-astro-website-with-wordpress-as-a-headless-cms/" />
+  <LinkCard title="Your client clicks Publish. Then what? Automatic rebuilds for headless WordPress and Astro" href="https://cms.blue/rebuilds/" />
+  <LinkCard title="Building with Astro x WordPress" href="https://www.youtube.com/watch?v=Jstqgklvfnc" />
+  <LinkCard title="Astro and WordPress as an API" href="https://darko.io/posts/wp-as-an-api/" />
+
+
+</CardGrid>
+
+:::note[共有したいリソースはありますか？]
+AstroでヘッドレスWordPressを使う際に役立つ動画やブログ記事を見つけた（または作成した）場合は、[このリストに追加してください](https://github.com/withastro/docs/edit/main/src/content/docs/en/guides/cms/wordpress.mdx)！
+:::
