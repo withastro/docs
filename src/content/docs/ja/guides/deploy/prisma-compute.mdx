@@ -1,0 +1,183 @@
+---
+title: AstroサイトをPrisma Computeにデプロイする
+description: Prisma Computeを使ってAstroサイトをウェブにデプロイする方法。
+sidebar:
+  label: Prisma Compute
+type: deploy
+logo: prisma
+supports: ['ssr', 'static']
+i18nReady: true
+---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+[Prisma Compute](https://www.prisma.io/compute)はTypeScriptアプリケーション向けのホスティングプラットフォームです。Astroサイトをサーバーとして実行し、Node.jsアダプターを使って事前レンダリング済みのページやオンデマンドレンダリングのルーティングへのリクエストに応答します。
+
+このガイドでは、ターミナルからPrisma CLIを使ってPrisma Computeにデプロイする手順を説明します。
+
+## 前提条件
+
+AstroサイトをPrisma Computeにデプロイするには、次のものが必要です。
+
+- Astroプロジェクト
+- [Prisma Data Platformのアカウント](https://console.prisma.io)
+- パッケージマネージャーとしてnpmまたはpnpm
+
+## プロジェクトの設定
+
+### アダプター
+
+Prisma Computeはファイルを格納したフォルダーをホストするのではなく、サーバープロセスを実行します。すべてのページを事前レンダリングする場合でも、以下の`astro add`コマンドで[Node.jsアダプター](/ja/guides/integrations-guide/node/)を追加します。このコマンドはアダプターをインストールし、同時に`astro.config.mjs`で`standalone`モードを設定します。
+
+<Tabs syncKey="package-managers">
+  <TabItem label="npm">
+  ```shell
+  npx astro add node
+  ```
+  </TabItem>
+  <TabItem label="pnpm">
+  ```shell
+  pnpm astro add node
+  ```
+  </TabItem>
+</Tabs>
+
+ページはデフォルトで引き続き事前レンダリングされ、アダプターが作成したサーバーが静的ファイルとして配信します。ページやエンドポイントをオンデマンドでレンダリングするには、[事前レンダリングを無効にします](/ja/guides/on-demand-rendering/#オンデマンドレンダリングを有効にする)。
+
+### Prisma Composer
+
+Prisma Computeへのデプロイ構成は[Prisma Composer](https://www.prisma.io/docs/composer)が読み込むTypeScriptファイルに記述します。
+
+<Steps>
+1. Prisma ComposerのパッケージとPrisma CLIをインストールします。
+
+    <Tabs syncKey="package-managers">
+      <TabItem label="npm">
+      ```shell
+      npm install @prisma/composer @prisma/composer-prisma-cloud
+      npm install -D prisma
+      ```
+      </TabItem>
+      <TabItem label="pnpm">
+      ```shell
+      pnpm add @prisma/composer @prisma/composer-prisma-cloud
+      pnpm add -D prisma
+      ```
+      </TabItem>
+    </Tabs>
+
+2. プロジェクトのルートに`service.ts`ファイルを作成し、Astroがビルドしたサーバーのエントリーファイルを指定します。このファイルがインポートするパッケージをデプロイに含めるため、`dependencies: 'external'`を設定します。
+
+    ```ts title="service.ts"
+    import node from '@prisma/composer/node';
+    import { compute } from '@prisma/composer-prisma-cloud';
+
+    export default compute({
+      name: 'web',
+      deps: {},
+      build: node({
+        module: import.meta.url,
+        dir: './dist',
+        entry: 'server/entry.mjs',
+        dependencies: 'external',
+      }),
+    });
+    ```
+
+3. Prisma Computeプロジェクトにサービスを追加するため、プロジェクトのルートに`module.ts`ファイルを作成します。`module()`の第1引数にプロジェクト名（たとえば`my-astro-site`）を渡します。
+
+    ```ts title="module.ts"
+    import { module } from '@prisma/composer';
+    import web from './service.ts';
+
+    export default module('my-astro-site', ({ provision }) => {
+      provision(web);
+    });
+    ```
+
+4. プロジェクトのルートに`prisma.config.ts`ファイルを作成します。`region`オプションは初回デプロイ時にプロジェクトを作成するリージョンを指定します。指定できる値については、[Prisma Computeが対応するリージョン](https://www.prisma.io/docs/compute/limitations#runtime)を参照してください。
+
+    ```ts title="prisma.config.ts"
+    import { defineConfig as composer } from '@prisma/composer/config';
+    import { nodeBuild } from '@prisma/composer/node/control';
+    import { prismaCloud, prismaState } from '@prisma/composer-prisma-cloud/control';
+    import { definePrismaConfig } from 'prisma/config';
+
+    export default definePrismaConfig({
+      composer: composer({
+        entry: './module.ts',
+        extensions: [prismaCloud({ region: 'us-east-1' }), nodeBuild()],
+        state: prismaState(),
+      }),
+    });
+    ```
+
+5. Prisma Composerがローカルの状態を保存するために作成するフォルダーを`.gitignore`ファイルに追加します。
+
+    ```txt title=".gitignore"
+    /.alchemy
+    /.prisma-composer
+    ```
+</Steps>
+
+## デプロイ方法
+
+<Steps>
+1. Prisma Data Platformのアカウントにサインインします。以下のコマンドを実行するとブラウザーが開きます。
+
+    <Tabs syncKey="package-managers">
+      <TabItem label="npm">
+      ```shell
+      npx prisma auth login
+      ```
+      </TabItem>
+      <TabItem label="pnpm">
+      ```shell
+      pnpm prisma auth login
+      ```
+      </TabItem>
+    </Tabs>
+
+2. サイトをビルドします。
+
+    <Tabs syncKey="package-managers">
+      <TabItem label="npm">
+      ```shell
+      npm run build
+      ```
+      </TabItem>
+      <TabItem label="pnpm">
+      ```shell
+      pnpm run build
+      ```
+      </TabItem>
+    </Tabs>
+
+3. サイトをデプロイします。
+
+    <Tabs syncKey="package-managers">
+      <TabItem label="npm">
+      ```shell
+      npx prisma deploy
+      ```
+      </TabItem>
+      <TabItem label="pnpm">
+      ```shell
+      pnpm prisma deploy
+      ```
+      </TabItem>
+    </Tabs>
+
+    初回のデプロイでプロジェクトが作成されます。コマンドの実行が完了すると、サイトのURLが表示されます。
+
+    ```txt
+    my-astro-site
+    └─ web   compute-service cps_abc123
+             https://abc123.ewr.prisma.build
+    ```
+
+4. 変更を公開するには、サイトをビルドしてから`deploy`コマンドを再実行します。
+</Steps>
+
+## 公式リソース
+
+- [AstroサイトをPrisma ComputeにデプロイするためのPrisma公式ガイド](https://www.prisma.io/docs/guides/frameworks/astro)
