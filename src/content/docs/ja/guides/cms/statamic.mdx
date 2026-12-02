@@ -1,0 +1,118 @@
+---
+title: ヘッドレスStatamicとAstro
+description: StatamicをCMSとして使い、Astroプロジェクトにコンテンツを追加します。
+sidebar:
+  label: Statamic
+type: cms
+stub: false
+logo: statamic
+i18nReady: true
+---
+
+[Statamic](https://statamic.com/)はモダンなフラットファイル型CMSです。開発者は動的なウェブサイトやアプリケーションを簡単に作成でき、編集者は直感的で使いやすいインターフェースでコンテンツを管理できます。
+
+## Astroとの統合
+
+Statamicには[REST API](https://statamic.dev/rest-api)と[GraphQL API](https://statamic.dev/graphql)が組み込まれており、AstroからStatamicのデータにアクセスできます。
+
+### 前提条件
+
+以下を用意してください。
+
+1. REST APIとGraphQL APIはStatamicのPro版でのみ利用できます。[ローカル環境](https://statamic.dev/tips/how-to-enable-statamic-pro#trial-mode)ではPro版を無料で試せます。
+2. **Astroプロジェクト** - まだプロジェクトがない場合は、[インストールガイド](/ja/install-and-setup/)に沿ってすぐにセットアップできます。
+3. **Statamicサイト** - まだサイトがない場合は、[クイックスタートガイド](https://statamic.dev/quick-start-guide)を参考に作成できます。
+`.env`ファイルに`STATAMIC_API_ENABLED=true`または`STATAMIC_GRAPHQL_ENABLED=true`を追加して、[REST API](https://statamic.dev/rest-api#enable-the-api)または[GraphQL API](https://statamic.dev/graphql#enable-graphql)を有効にしてください。APIの設定ファイルで必要なリソースも有効にしてください。
+
+:::caution
+すべての例は、サイトに`posts`コレクションがあり、そのコレクションの`post`ブループリントにタイトルフィールド（フィールドタイプは`text`）と本文フィールド（フィールドタイプは`markdown`）があることを前提としています。
+:::
+
+### データの取得
+:::caution
+StatamicとAstroをローカル環境で使う場合は、APIへのリクエストに`localhost`ではなく`127.0.0.1`を使用してください。
+
+ブラウザとは異なり、Astroサーバーからのリクエストでは`localhost`が正しく名前解決されず、どちらのAPIへのリクエストも失敗します。
+:::
+
+#### REST API
+
+サイトのREST APIのURLからStatamicのデータを取得します。デフォルトのURLは`https://[YOUR-SITE]/api/`です。取得したデータのプロパティはAstroの`set:html={}`ディレクティブでレンダリングできます。
+
+たとえば、選択した[コレクション](https://statamic.dev/collections)のタイトルと本文を一覧表示するには、次のようにします。
+
+```astro title="src/pages/index.astro"
+---
+const res = await fetch("https://[YOUR-SITE]/api/collections/posts/entries?sort=-date")
+const posts = await res.json()
+---
+<h1>Astro + Statamic 🚀</h1>
+{
+  posts.map((post: any) => (
+      <h2 set:html={post.title} />
+      <p set:html={post.content} />
+  ))
+}
+```
+
+#### GraphQL
+
+サイトのGraphQL APIのURLからStatamicのデータを取得します。デフォルトのURLは`https://[YOUR-SITE]/graphql/`です。取得したデータのプロパティはAstroの`set:html={}`ディレクティブでレンダリングできます。
+
+たとえば、選択した[コレクション](https://statamic.dev/collections)のタイトルと本文を一覧表示するには、次のようにします。
+
+```astro title="src/pages/index.astro"
+---
+const graphqlQuery = {
+  query: `
+    query Entries($page: Int, $locale: String) {
+      entries(
+        collection: "posts"
+        sort: "date asc"
+        limit: 20
+        page: $page
+        filter: { locale: $locale }
+      ) {
+        current_page
+        has_more_pages
+        data {
+          title
+          ... on Entry_Posts_Post {
+              content
+            }
+        }
+      }
+    }
+  `,
+  variables: {
+    page: "my-current-page",
+    locale: "my-locale",
+  },
+};
+
+const res = await fetch("https://[YOUR-SITE]/graphql", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(graphqlQuery),
+})
+
+const { data } = await res.json();
+const entries = data?.entries;
+---
+<h1>Astro + Statamic 🚀</h1>
+{
+  entries.data.map((post: any) => (
+      <h2 set:html={post.title} />
+      <p set:html={post.content} />
+  ))
+}
+```
+
+### サイトの公開
+
+Astroサイトをデプロイするには、[デプロイガイド](/ja/guides/deploy/)を開き、利用するホスティングプロバイダーの手順に従ってください。
+
+## コミュニティリソース
+
+- [StatamicをヘッドレスCMSとして使った静的サイトの作り方](https://buddy.works/guides/statamic-rest-api)
+- [ヘッドレスStatamicでAstroのライブプレビューを実装する](https://maciekpalmowski.dev/blog/implementing-live-previews-in-headless-statamic-when-using-astro/)
