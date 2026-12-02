@@ -1,0 +1,91 @@
+---
+title: Astroコンポーネント間で状態を共有する
+description: Nano Storesを使ってAstroコンポーネント間で状態を共有する方法を学びます。
+i18nReady: true
+type: recipe
+---
+import { Steps } from '@astrojs/starlight/components';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+
+:::tip
+フレームワークコンポーネントを使う場合は、[アイランド間で状態を共有する方法](/ja/recipes/sharing-state-islands/)をご覧ください。
+:::
+
+Astroでウェブサイトを作成する際、コンポーネント間で状態の共有が必要になることがあります。Astroは、クライアント側で状態を保持・共有するために[Nano Stores](https://github.com/nanostores/nanostores)の使用を推奨しています。
+
+## レシピ
+
+<Steps>
+1. Nano Storesをインストールします。
+
+    <PackageManagerTabs>
+      <Fragment slot="npm">
+      ```shell
+      npm install nanostores
+      ```
+      </Fragment>
+      <Fragment slot="pnpm">
+      ```shell
+      pnpm add nanostores
+      ```
+      </Fragment>
+      <Fragment slot="yarn">
+      ```shell
+      yarn add nanostores
+      ```
+      </Fragment>
+    </PackageManagerTabs>
+
+2. ストアを作成します。この例では、ダイアログが開いているかどうかをストアで管理します。
+
+    ```ts title="src/store.js"
+    import { atom } from 'nanostores';
+
+    export const isOpen = atom(false);
+    ```
+
+3. 状態を共有するコンポーネントの`<script>`タグ内でストアをインポートし、使用します。
+
+    以下の`Button`と`Dialog`コンポーネントはどちらも、共有状態`isOpen`を使って特定の`<div>`の表示・非表示を制御します。
+
+    ```astro title="src/components/Button.astro"
+    <button id="openDialog">Open</button>
+
+    <script>
+      import { isOpen } from "../store.js";
+
+      // Set the store to true when the button is clicked
+      function openDialog() {
+        isOpen.set(true);
+      }
+
+      // Add an event listener to the button
+      document.getElementById("openDialog")?.addEventListener("click", openDialog);
+    </script>
+    ```
+
+    ```astro title="src/components/Dialog.astro"
+    <div id="dialog" style="display: none">Hello world!</div>
+
+    <script>
+      import { isOpen } from "../store.js";
+
+      const dialog = document.getElementById("dialog");
+      // Listen to changes in the store, and show/hide the dialog accordingly
+      isOpen.subscribe((open) => {
+        if (dialog) {
+          if (open) {
+            dialog.style.display = "block";
+          } else {
+            dialog.style.display = "none";
+          }
+        }
+      });
+    </script>
+    ```
+</Steps>
+
+## リソース
+
+- [npmのNano Storesパッケージ](https://www.npmjs.com/package/nanostores)
+- [Nano StoresのVanilla JS向けドキュメント](https://github.com/nanostores/nanostores#vanilla-js)
