@@ -1,0 +1,235 @@
+---
+title: Prepr CMSとAstro
+description: PreprをCMSとして使用してAstroプロジェクトにコンテンツを追加します。
+sidebar:
+  label: Prepr CMS
+type: cms
+logo: preprcms
+stub: true
+i18nReady: true
+---
+import { Steps } from '@astrojs/starlight/components';
+import { FileTree } from '@astrojs/starlight/components';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+
+[Prepr CMS](https://www.prepr.io/)はパーソナライズ機能を備えたヘッドレスCMSです。
+
+## Astroとの連携
+
+Prepr CMSはAstroからデータにアクセスするための[GraphQL API](https://docs.prepr.io/reference/graphql/v1/overview)を提供しています。
+
+### 前提条件
+
+始めるには、以下が必要です。
+
+- [オンデマンドレンダリング](/ja/guides/on-demand-rendering/)を設定した新規または既存のAstroプロジェクト
+- [無料のPreprアカウント](https://signup.prepr.io/)
+- [ブログ記事が登録済みのPrepr環境](https://docs.prepr.io/project-setup/setting-up-environments#create-an-environment)。各記事に`title`と`content`が必要です。それ以外のフィールドは任意です。
+
+### 認証情報の設定
+
+AstroプロジェクトにPreprのエンドポイントを追加するには、プロジェクトのルートディレクトリに`.env`ファイルがなければ作成し、以下の変数を追加します。
+
+```ini title=".env"
+PREPR_ENDPOINT=YOUR_PREPR_API_URL
+```
+
+`YOUR_PREPR_API_URL`に設定する値は、Preprのアカウント設定で確認できます。
+
+<Steps>
+1. **Settings > Access tokens**を開き、プレビュー用と本番用の両方のアクセストークンを確認します。
+
+2. Astroサイトで公開済みのコンテンツアイテムのみを取得するには、**GraphQL Production**アクセストークンの**API URL**の値を使用します。
+</Steps>
+
+### Preprエンドポイントの設定
+
+`src/lib/`フォルダーを新規作成し、その中に`prepr.js`ファイルを作成します。このファイルでPreprのエンドポイントを設定します。Prepr CMSからデータを取得するために、以下のコードを追加します。
+
+```js title="src/lib/prepr.js"
+
+export async function Prepr(query, variables) {
+    const response = await fetch(import.meta.env.PREPR_ENDPOINT, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ query, variables }),
+    })
+    return response
+}
+```
+
+ここまでの手順を終えると、ルートディレクトリには以下のファイルが含まれます。
+
+<FileTree title="Project Structure">
+- src/
+  - lib/
+    - **prepr.js**
+- **.env**
+- astro.config.mjs
+- package.json
+
+</FileTree>
+
+### データの取得
+
+PreprのGraphQL APIに送るクエリを書いて、データを取得します。
+
+#### ブログ記事を取得するGraphQLクエリの作成
+
+<Steps>
+1. `src/queries/`フォルダーを新規作成し、その中に`get-articles.js`ファイルを作成します。
+
+2. すべての記事を取得するために、このファイルに以下のクエリを追加します。
+    ```js title="src/queries/get-articles.js"
+
+    const GetArticles = `
+    query {
+        Articles {
+          items {
+            _id
+            _slug
+            title
+        }
+      }
+    }
+    `
+    export default GetArticles
+    ```
+
+3. ブログ記事へのリンク一覧をページに表示するには、クエリをインポートし、設定したPreprのエンドポイントを使って実行します。取得したすべての記事のタイトルとスラグを使って、一覧をページにレンダリングできます。（次の手順では[ブログ記事ごとのページを作成](#ブログ記事ごとのページの作成)します。）
+    ```astro title="src/pages/index.astro" ins={3-4, 6-8, 13-21}
+    ---
+    import Layout from "../layouts/Layout.astro";
+    import { Prepr } from "../lib/prepr.js";
+    import GetArticles from "../queries/get-articles.js";
+
+    const response = await Prepr(GetArticles);
+    const { data } = await response.json();
+    const articles = data.Articles;
+    ---
+
+    <Layout title="My blog site">
+      <h1>My blog site</h1>
+      <ul>
+        {
+          articles.items.map((post: any) => (
+            <li>
+              <a href={post._slug}>{post.title}</a>
+            </li>
+          ))
+        }
+      </ul>
+    </Layout>
+    ```
+</Steps>
+
+ルートディレクトリには以下のファイルが追加されます。
+
+<FileTree title="Project Structure">
+- src/
+  - lib/
+    - prepr.js
+  - pages/
+    - index.astro
+  - **queries**/
+      - **get-articles.js**
+- .env
+- astro.config.mjs
+- package.json
+</FileTree>
+
+#### ブログ記事ごとのページの作成
+
+ブログ記事ごとにページを作成するには、[オンデマンド動的ルート](/ja/guides/routing/#オンデマンド動的ルート)の`.astro`ページで新しいGraphQLクエリを実行します。このクエリでスラグを指定して記事を取得し、記事ごとにページを生成します。
+
+<Steps>
+1. `queries`フォルダーに`get-article-by-slug.js`ファイルを作成します。スラグで記事を指定し、`title`や`content`などのデータを取得するために、以下のコードを追加します。
+    ```js title="src/queries/get-article-by-slug.js"
+    const GetArticleBySlug = `
+    query ($slug: String) {
+       Article (slug: $slug) {
+         _id
+         title
+         content {
+           __typename
+           ... on Text {
+             body
+             text
+           }
+           ... on Assets {
+             items {
+               url
+             }
+           }
+         }
+       }
+    }`
+
+    export default GetArticleBySlug
+    ```
+
+    :::tip
+    Preprでは[Apollo Explorer](https://studio.apollographql.com/sandbox/explorer)を使って、[GraphQLクエリを作成してテスト](https://docs.prepr.io/reference/graphql/v1/test-queries)できます。PreprのArticleコンテンツアイテムのページからAPI Explorerを開きます。
+    記事のコンテンツは動的コンテンツフィールドに保存されます。[このフィールド内のデータを取得する方法](https://docs.prepr.io/reference/graphql/v1/schema-field-types-dynamic-content-field)について詳しくは、GraphQLのドキュメントを参照してください。
+    :::
+
+2. `src/pages`フォルダーに`[…slug].astro`ファイルを作成します。前の手順で作成したクエリをインポートして実行し、取得した記事を表示するために、以下のコードを追加します。
+    ```astro title="src/pages/[...slug].astro"
+    ---
+    import Layout from "../layouts/Layout.astro";
+    import { Prepr } from "../lib/prepr.js";
+    import GetArticleBySlug from "../queries/get-article-by-slug.js";
+
+    const { slug } = Astro.params;
+    const response = await Prepr(GetArticleBySlug, { slug });
+    const { data } = await response.json();
+    const article = data.Article;
+    ---
+
+    <Layout title={article.title}>
+      <main>
+        <h1>{article.title}</h1>
+        {
+          article.content.map((content: any) => (
+            <div>
+              {content.__typename === "Assets" && (
+                <img src={content.items[0].url} width="300" height="250" />
+              )}
+              {content.__typename === "Text" && <div set:html={content.body} />}
+            </div>
+          ))
+        }
+      </main>
+    </Layout>
+    ```
+</Steps>
+
+ここまでの手順を終えると、ルートディレクトリには以下のファイルが含まれます。
+
+<FileTree title="Project Structure">
+- src/
+  - lib/
+    - prepr.js
+  - pages/
+    - index.astro
+    - **[…slug].astro**
+  - queries/
+      - get-articles.js
+      - **get-article-by-slug.js**
+- .env
+- astro.config.mjs
+- package.json
+</FileTree>
+
+ブログ記事の一覧で記事のリンクをクリックすると、その記事の内容を表示するページに移動します。
+
+### サイトの公開
+
+Preprを使ったブログをデプロイするには、[デプロイガイド](/ja/guides/deploy/)で利用するホスティングプロバイダーの手順に従ってください。
+
+## 公式リソース
+
+- [Prepr CMSとAstroのクイックスタート](https://github.com/preprio/astro-quick-start)の手順に従って、AstroとPrepr CMSでシンプルなブログを作成できます。
+- AstroとPrepr CMSのリソースの概要は、[Prepr CMSをAstroに接続するガイド](https://docs.prepr.io/connecting-front-end-apps/astro)を参照してください。
