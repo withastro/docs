@@ -1,0 +1,105 @@
+---
+title: AstroサイトをSeenodeにデプロイする
+description: Seenodeを使ってAstroサイトをWebに公開する方法。
+sidebar:
+  label: Seenode
+type: deploy
+logo: seenode
+supports: ['ssr']
+i18nReady: true
+---
+import { Steps } from '@astrojs/starlight/components';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+import ReadMore from '~/components/ReadMore.astro';
+
+[Seenode](https://seenode.com)はWebアプリケーションをビルドしてデプロイするためのプラットフォームです。データベース、組み込みのオブザーバビリティ、自動スケーリングを備えています。Astroサイトはサーバーサイドレンダリング（SSR）を使ってSeenodeにデプロイできます。
+
+このガイドではWebインターフェースからSeenodeにデプロイする手順を説明します。
+
+## プロジェクトの設定
+
+### SSR用アダプター
+
+Astroプロジェクトでオンデマンドレンダリングを有効にしてSeenodeにデプロイするには、次の`astro add`コマンドで[Node.jsアダプター](/ja/guides/integrations-guide/node/)を追加します。このコマンドでアダプターのインストールと`astro.config.mjs`への必要な変更を一度に行えます。
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```shell
+  npx astro add node
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```shell
+  pnpm astro add node
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```shell
+  yarn astro add node
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+アダプターをインストールした後、Seenodeの要件に合わせてサーバーを設定するために`astro.config.mjs`を更新します。
+
+```js title="astro.config.mjs" ins={6-11}
+import { defineConfig } from 'astro/config';
+import node from '@astrojs/node';
+
+export default defineConfig({
+  output: 'server',
+  adapter: node({
+    mode: 'standalone'
+  }),
+  server: {
+    port: process.env.NODE_ENV === 'production' ? (Number(process.env.PORT) || 80) : 4321,
+    host: true
+  }
+});
+```
+
+ビルド済みのサーバーを起動する`start`スクリプトを`package.json`に追加します。
+
+```json title="package.json" ins={6}
+{
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "start": "NODE_ENV=production node ./dist/server/entry.mjs"
+  }
+}
+```
+
+<ReadMore>その他の設定オプションやトラブルシューティングについては、[SeenodeのAstroデプロイガイド](https://seenode.com/docs/frameworks/javascript/astro/)を参照してください。</ReadMore>
+
+## デプロイ方法
+
+Gitリポジトリを接続すると、WebインターフェースからSeenodeにデプロイできます。
+
+### Webインターフェースからのデプロイ
+
+<Steps>
+1. [Seenodeアカウント](https://cloud.seenode.com)を作成し、サインインします。
+
+2. コードをGitリポジトリ（GitHubまたはGitLab）にプッシュします。
+
+3. [Seenodeのダッシュボード](https://cloud.seenode.com/dashboard/applications/web/create)で新しい**Web Service**を作成し、リポジトリを接続します。
+
+4. SeenodeがAstroプロジェクトを自動で検出します。デプロイ設定に次の値を指定します。
+
+   - **Build Command**には`npm ci && npm run build`を指定します（`pnpm`や`yarn`の同等のコマンドも使用できます）。
+   - **Start Command**には`npm start`を指定します。
+   - **Port**には`80`を指定します（Webサービスでは必須）。
+
+5. 使用したいインスタンスサイズを選択し、**Create Web Service**をクリックします。
+
+6. アプリケーションがビルドされ、デプロイされます。完了すると公開されたAstroサイトにアクセスするためのURLを取得できます。その後、ドメインを関連付けられます。
+</Steps>
+
+## 公式リソース
+
+- [Seenode Cloud](https://cloud.seenode.com)（Seenodeのダッシュボード）
+- [Seenodeのドキュメント](https://seenode.com/docs)（プラットフォーム全体のドキュメント）
+- [SeenodeのAstroガイド](https://seenode.com/docs/frameworks/javascript/astro/)（詳しいデプロイ手順とトラブルシューティング）
+- [SeenodeのAstroテンプレート](https://github.com/seenode/example-astro)（設定済みのスターターテンプレート）
