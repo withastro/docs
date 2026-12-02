@@ -1,0 +1,141 @@
+---
+title: ButterCMSとAstro
+description: ButterCMSを使ってAstroプロジェクトにコンテンツを追加する
+sidebar:
+  label: ButterCMS
+type: cms
+logo: buttercms
+stub: false
+i18nReady: true
+---
+import { Steps } from '@astrojs/starlight/components';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro'
+
+[ButterCMS](https://buttercms.com/)は、プロジェクトで使用する構造化コンテンツを公開できるヘッドレスCMS兼ブログエンジンです。
+
+## Astroとの統合
+:::note
+ブログサイト全体の実装例は[Astro + ButterCMS Starter Project](https://buttercms.com/starters/astro-starter-project/)を参照してください。
+:::
+このセクションでは[ButterCMS SDK](https://www.npmjs.com/package/buttercms)を使って、Astroプロジェクトにデータを取り込みます。
+始めるには次のものが必要です。
+### 前提条件
+
+1. **Astroプロジェクト**。まだ作成していない場合は、[インストールガイド](/ja/install-and-setup/)を参照するとすぐに始められます。
+
+2. **ButterCMSアカウント**。アカウントがない場合は[登録](https://buttercms.com/join/)して無料で試せます。
+
+3. **ButterCMSのAPIトークン**。APIトークンは[設定](https://buttercms.com/settings/)ページで確認できます。
+
+### セットアップ
+
+<Steps>
+1. プロジェクトのルートに`.env`ファイルを作成し、APIトークンを環境変数として追加します。
+
+    ```ini title=".env"
+    BUTTER_TOKEN=YOUR_API_TOKEN_HERE
+    ```
+
+    :::tip
+    Astroでの[環境変数](/ja/guides/environment-variables/)と`.env`ファイルの使い方も参照してください。
+    :::
+
+2. ButterCMS SDKを依存関係としてインストールします。
+    <PackageManagerTabs>
+      <Fragment slot="npm">
+      ```shell
+      npm install buttercms
+      ```
+      </Fragment>
+      <Fragment slot="pnpm">
+      ```shell
+      pnpm add buttercms
+      ```
+      </Fragment>
+      <Fragment slot="yarn">
+      ```shell
+      yarn add buttercms
+      ```
+      </Fragment>
+    </PackageManagerTabs>
+
+3. プロジェクトに`src/lib/`ディレクトリを作成し、その中に`buttercms.js`ファイルを作成します。
+
+    ```js title="src/lib/buttercms.js"
+    import Butter from "buttercms";
+
+    export const butterClient = Butter(import.meta.env.BUTTER_TOKEN);
+    ```
+</Steps>
+
+**このコードはAPIトークンでSDKを認証し、プロジェクト全体で使えるようにクライアントをエクスポートします。**
+
+### データの取得
+コンテンツを取得するには、このクライアントをインポートし、用途に応じた`retrieve`関数を使います。
+
+この例では、短いテキストの`name`、数値の`price`、WYSIWYG形式の`description`という3つのフィールドを持つ[コレクションを取得します](https://buttercms.com/docs/api/#retrieve-a-collection)。
+
+```astro title="src/pages/ShopItem.astro"
+---
+import { butterClient } from "../lib/buttercms";
+const response = await butterClient.content.retrieve(["shopitem"]);
+
+interface ShopItem {
+  name: string;
+  price: number;
+  description: string;
+}
+
+const items = response?.data?.data.shopitem as ShopItem[];
+---
+
+<body>
+  {
+    items.map((item) => (
+      <div>
+        <h2>
+          {item.name} - ${item.price}
+        </h2>
+        <p set:html={item.description} />
+      </div>
+    ))
+  }
+</body>
+```
+
+インターフェースでは各フィールドに対応する型を指定しています。WYSIWYG形式の`description`フィールドはHTML文字列として読み込まれ、[`set:html`](/ja/reference/directives-reference/#sethtml)でレンダリングできます。
+
+同様に、[ページを取得し](https://buttercms.com/docs/api/#get-a-single-page)、そのフィールドを表示できます。
+
+```astro title="src/pages/ShopItem.astro"
+---
+import { butterClient } from "../lib/buttercms";
+const response = await butterClient.page.retrieve("*", "simple-page");
+const pageData = response?.data?.data;
+
+interface Fields {
+  seo_title: string;
+  headline: string;
+  hero_image: string;
+}
+
+const fields = pageData?.fields as Fields;
+---
+
+<html>
+  <title>{fields.seo_title}</title>
+  <body>
+    <h1>{fields.headline}</h1>
+    <img src={fields.hero_image} />
+  </body>
+</html>
+```
+
+## 公式リソース
+
+- [Astro + ButterCMS Starter Project](https://buttercms.com/starters/astro-starter-project/)
+- [ButterCMS APIドキュメント（完全版）](https://buttercms.com/docs/api/)
+- ButterCMSの[JavaScriptガイド](https://buttercms.com/docs/api-client/javascript/)
+
+## コミュニティリソース
+- リソースの追加をお待ちしています！
