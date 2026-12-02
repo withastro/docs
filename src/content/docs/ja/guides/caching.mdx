@@ -1,0 +1,255 @@
+---
+title: ルーティングのキャッシュ
+description: Astroでのキャッシュの基礎
+i18nReady: true
+---
+import Since from '~/components/Since.astro'
+import ReadMore from '~/components/ReadMore.astro'
+
+<p><Since v="7.0.0" /></p>
+
+Astroはプラットフォームに依存しないキャッシュAPIを提供します。このAPIでは[オンデマンドレンダリング](/ja/guides/on-demand-rendering/)されたページやエンドポイントのレスポンスをキャッシュできます。各ルーティングで指定したキャッシュディレクティブは、設定したキャッシュプロバイダーに応じて適切なヘッダーやランタイムの動作に反映されます。
+
+ルーティングのキャッシュは標準の[HTTPキャッシュの仕様](https://developer.mozilla.org/en-US/docs/Web/HTTP/Caching)に基づき、[`max-age`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control#max-age)や[`stale-while-revalidate`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cache-Control#stale-while-revalidate)に対応します。タグやパスによる無効化や、設定ファイルでのルーティングルールの指定も可能です。キャッシュプロバイダーは差し替え可能で、アダプターによる自動設定にも対応しています。
+
+## キャッシュを設定する
+
+ルーティングのキャッシュには、実行時のキャッシュ方法を決めるキャッシュプロバイダーが必要です。[組み込みのインメモリキャッシュプロバイダー](/ja/reference/cache-provider-reference/#built-in-memory-cache-provider)が利用できるほか、高度な用途や特定のランタイム向けに独自のプロバイダーを実装できます。
+
+この機能を有効にするには、Astroの設定で[キャッシュプロバイダー](/ja/reference/cache-provider-reference/)を指定します。
+
+```js title="astro.config.mjs" {6-8} "memoryCache"
+import { defineConfig, memoryCache } from 'astro/config';
+import node from '@astrojs/node';
+
+export default defineConfig({
+  adapter: node({ mode: 'standalone' }),
+  cache: {
+    provider: memoryCache(),
+  },
+});
+```
+
+設定後はリクエストごとにキャッシュを制御できます。`.astro`ページでは[`Astro.cache`](/ja/reference/api-reference/#cache)を、APIルーティングやミドルウェアでは`context.cache`を使います。複数のルーティングに共通するキャッシュのデフォルト値は、設定ファイルの[`routeRules`](#ルーティングルール)で宣言的に定義することもできます。
+
+Netlify、Vercel、Cloudflareにデプロイする場合は、インメモリキャッシュプロバイダーの代わりに、各アダプターの実験的な[CDNキャッシュプロバイダー](#アダプターのキャッシュプロバイダー)を使えます。
+
+## アダプターのキャッシュプロバイダー
+
+Netlify、Vercel、Cloudflare向けのAstro公式アダプターは、それぞれ実験的なCDNキャッシュプロバイダーを提供します。各プロバイダーはキャッシュディレクティブをプラットフォーム固有のキャッシュヘッダーや無効化APIに対応付けます。レスポンスをメモリに保存する代わりに、キャッシュディレクティブをホスティング先のエッジネットワークに渡します。キャッシュヒット時はサーバー関数を呼び出さず、CDNから直接レスポンスを返します。
+
+実験段階では、次の例のようにプロバイダーを手動で有効にする必要があります。将来のリリースでは、各アダプターが自動的に有効にします。
+
+各プロバイダーはキャッシュされたレスポンスにリクエストパスをタグとして自動的に付与します。そのため、タグによる削除だけに対応するプラットフォームでも[`cache.invalidate({ path })`](/ja/reference/api-reference/#cacheinvalidate)が使えます。
+
+### Netlify
+
+<p>
+
+<Since pkg="@astrojs/netlify" v="8.0.0" />
+</p>
+
+`@astrojs/netlify/cache`から`cacheNetlify()`をインポートし、キャッシュプロバイダーとして設定します。
+
+```js title="astro.config.mjs" ins={3, 7-9}
+import { defineConfig } from 'astro/config';
+import netlify from '@astrojs/netlify';
+import { cacheNetlify } from '@astrojs/netlify/cache';
+
+export default defineConfig({
+  adapter: netlify(),
+  cache: {
+    provider: cacheNetlify(),
+  },
+});
+```
+
+このプロバイダーは`Netlify-CDN-Cache-Control`と`Netlify-Cache-Tag`ヘッダーを設定します。Netlifyの[永続キャッシュ](https://docs.netlify.com/platform/caching/#durable-directive)を使うため、キャッシュされたレスポンスはすべてのエッジノードで共有され、関数の呼び出し回数が減ります。タグとパスのどちらでも無効化できます。
+
+### Vercel
+
+<p>
+
+<Since pkg="@astrojs/vercel" v="11.0.0" />
+</p>
+
+`@astrojs/vercel/cache`から`cacheVercel()`をインポートし、キャッシュプロバイダーとして設定します。
+
+```js title="astro.config.mjs" ins={3, 7-9}
+import { defineConfig } from 'astro/config';
+import vercel from '@astrojs/vercel';
+import { cacheVercel } from '@astrojs/vercel/cache';
+
+export default defineConfig({
+  adapter: vercel(),
+  cache: {
+    provider: cacheVercel(),
+  },
+});
+```
+
+このプロバイダーは`Vercel-CDN-Cache-Control`と`Vercel-Cache-Tag`ヘッダーを設定します。タグとパスのどちらでも無効化できます。タグによる無効化はソフト無効化です。キャッシュされたレスポンスを期限切れとしてマークし、`stale-while-revalidate`を使ってバックグラウンドで再検証します。
+
+### Cloudflare
+
+<p>
+
+<Since pkg="@astrojs/cloudflare" v="14.0.0" />
+</p>
+
+`@astrojs/cloudflare/cache`から`cacheCloudflare()`をインポートし、キャッシュプロバイダーとして設定します。
+
+```js title="astro.config.mjs" ins={3, 7-9}
+import { defineConfig } from 'astro/config';
+import cloudflare from '@astrojs/cloudflare';
+import { cacheCloudflare } from '@astrojs/cloudflare/cache';
+
+export default defineConfig({
+  adapter: cloudflare(),
+  cache: {
+    provider: cacheCloudflare(),
+  },
+});
+```
+
+このプロバイダーは`Cloudflare-CDN-Cache-Control`と`Cache-Tag`ヘッダーを設定します。タグとパスのどちらでも無効化できます。
+
+Cloudflareのキャッシュプロバイダーを使用すると、アダプターはCloudflareの[Workers Cache](https://developers.cloudflare.com/workers/cache/)をデフォルト設定で有効にします。サイトの新しいバージョンをデプロイしてもキャッシュを保持したい場合など、必要に応じて[設定を変更](https://developers.cloudflare.com/workers/cache/configuration/)できます。
+
+## キャッシュを操作する
+
+[`cache`オブジェクト](/ja/reference/api-reference/#cache)には、キャッシュオプションを設定し、エントリーを無効化し、現在のキャッシュの状態を確認するためのメソッドがあります。このオブジェクトは`.astro`ページでは`Astro.cache`、APIルーティングやミドルウェアでは`context.cache`として使えます。
+
+<ReadMore>詳細は[キャッシュAPIリファレンス](/ja/reference/api-reference/#cache)を参照してください。</ReadMore>
+
+### キャッシュが有効か確認する
+
+キャッシュが設定されていない場合、`cache.set()`、`cache.tags`、`cache.options`は警告をログに記録し、`cache.invalidate()`はエラーをスローします。これを避けるには、[`cache.enabled`](/ja/reference/api-reference/#cacheenabled)を確認し、有効な場合だけキャッシュ処理を実行します。プロバイダーが設定されていない場合や開発モードでは、この値は常に`false`です。
+
+```astro title="src/pages/products/[id].astro" "Astro.cache.enabled"
+---
+if (Astro.cache.enabled) {
+  const tags = await getProductTags(Astro.params.id);
+  Astro.cache.set({ maxAge: 3600, tags });
+}
+---
+```
+
+### キャッシュオプションを設定する
+
+[`cache.set()`](/ja/reference/api-reference/#cacheset)にオプションオブジェクトを渡すと、現在のレスポンスのキャッシュが有効になります。
+
+次の例では、ページを2分間キャッシュし、期限切れのコンテンツを再検証しながら1分間返します。また、対象を指定して無効化できるようにレスポンスにタグを付けます。
+
+```astro title="src/pages/index.astro" {4-8}
+---
+export const prerender = false; // Not needed in 'server' mode
+
+Astro.cache.set({
+  maxAge: 120,
+  swr: 60,
+  tags: ['home'],
+});
+---
+
+<html><body>Cached page</body></html>
+```
+
+APIルーティングやミドルウェアでは`context.cache`を使います。
+
+```ts title="src/pages/api/data.ts" {2-5}
+export function GET(context) {
+  context.cache.set({
+    maxAge: 300,
+    tags: ['api', 'data'],
+  });
+  return Response.json({ ok: true });
+}
+```
+
+### キャッシュを無効にする
+
+[`cache.set()`](/ja/reference/api-reference/#cacheset)に`false`を渡すと、そのリクエストのキャッシュを明示的に無効にできます。リクエストに一致する[ルーティングルール](#ルーティングルール)によってレスポンスがキャッシュされる場合に便利です。
+
+```astro title="src/pages/dashboard.astro"
+---
+if (isPersonalized) {
+  Astro.cache.set(false);
+}
+---
+```
+
+### キャッシュの状態を取得する
+
+[`cache.options`](/ja/reference/api-reference/#cacheoptions)で、それまでに設定されたキャッシュオプションのマージ結果を取得できます。デバッグ時や、現在の状態に応じてキャッシュの設定を変更したい場合に便利です。
+
+```ts title="src/pages/api/debug.ts"
+const { maxAge, swr, tags } = context.cache.options;
+```
+
+### キャッシュエントリーを無効化する
+
+[`cache.invalidate()`](/ja/reference/api-reference/#cacheinvalidate)を使うと、タグまたはパスを指定してキャッシュエントリーを削除できます。コンテンツの更新やユーザーの操作などによってキャッシュの内容が古くなったときに、コードからキャッシュを削除するのに便利です。
+
+次の例では、タグとパスの両方でキャッシュを無効化するAPIルーティングを作成します。
+
+```ts title="src/pages/api/revalidate.ts"
+export async function POST(context) {
+  // Invalidate all entries tagged 'data'
+  await context.cache.invalidate({ tags: ['data'] });
+
+  // Invalidate a specific path
+  await context.cache.invalidate({ path: '/api/data' });
+
+  return Response.json({ purged: true });
+}
+```
+
+タグによる無効化では、指定したタグのいずれかを含むキャッシュエントリーをすべて削除します。パスによる無効化では完全一致のみが対象で、[globパターン](/ja/guides/imports/#glob-patterns)やワイルドカードのパターンは使えません。
+
+## キャッシュ設定のマージ
+
+1回のリクエスト内で[`cache.set()`](/ja/reference/api-reference/#cacheset)を複数回呼び出すと、設定は次のルールに従ってマージされます。
+
+- **スカラー値**（`maxAge`、`swr`、`etag`） - 最後に指定した値が使われます。
+- **`lastModified`** - 最も新しい日付が使われます。
+- **`tags`** - すべての呼び出しで指定されたタグが蓄積されます。
+
+ミドルウェア、レイアウト、コンテンツローダー、ページのコードはそれぞれ独立してキャッシュディレクティブを追加できます。
+
+## 開発モードでの動作
+
+開発モードでもキャッシュAPIを使えるため、ルーティングのコードで条件分岐は不要です。ただし、実際にはキャッシュされません。[`cache.enabled`](/ja/reference/api-reference/#cacheenabled)は`false`になり、[`cache.set()`](/ja/reference/api-reference/#cacheset)と[`cache.invalidate()`](/ja/reference/api-reference/#cacheinvalidate)を呼び出しても何も起こりません。ローカルでキャッシュの動作をテストするには、サイトをビルドしてからプレビューします。
+
+## ルーティングルール
+
+ルーティングルールを使うと、複数のルーティングに共通するキャッシュの動作を設定ファイルで宣言的に定義できます。多数のルーティングに一括でキャッシュを適用する場合に便利です。
+
+次の例では、すべてのAPIルーティングを`stale-while-revalidate`でキャッシュします。商品ページのキャッシュは1時間有効とし、ブログ記事は5分間キャッシュします。
+
+```js title="astro.config.mjs" {9-13}
+import { defineConfig, memoryCache } from 'astro/config';
+import node from '@astrojs/node';
+
+export default defineConfig({
+  adapter: node({ mode: 'standalone' }),
+  cache: {
+    provider: memoryCache(),
+  },
+  routeRules: {
+    '/api/[...path]': { swr: 600 },
+    '/products/[...slug]': { maxAge: 3600, tags: ['products'] },
+    '/blog/[...slug]': { maxAge: 300, swr: 60 },
+  },
+});
+```
+
+対応しているルーティングパターンは次のとおりです。
+
+- **静的パス**（`/about`、`/api/health`）
+- **動的パラメーター**（`/products/[id]`、`/blog/[slug]`）
+- **レストパラメーター**（`/docs/[...path]`）
+
+パターンの構文、一致条件、優先順位はAstroの[ファイルベースのルーティング](/ja/guides/routing/#ルーティングの優先順位)と同じで、より具体的なパターンが優先されます。`*`などのglobのワイルドカードには対応していません。複数のルーティングに一致させるには`[...rest]`パラメーターを使います（たとえば、`/api/[...path]`は`/api`配下のすべてに一致します）。
+
+ルーティングごとの[`cache.set()`](/ja/reference/api-reference/#cacheset)の呼び出しは、設定ファイルのルーティングルールとマージされます。各ルーティングのコードでは、設定ファイルのデフォルト値を上書きしたり、設定を追加したりできます。たとえば、ルーティングルールで全商品ページに共通の`maxAge`を設定し、個々のページでは必要に応じて`cache.set()`を呼び出してキャッシュの設定を変更したり、無効にしたりできます。
