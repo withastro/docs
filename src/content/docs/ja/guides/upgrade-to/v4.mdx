@@ -1,0 +1,388 @@
+---
+title: Astro v4へのアップグレード
+description: プロジェクトをAstroの最新バージョン（v4.0）にアップグレードする方法。
+sidebar:
+  label: v4.0
+i18nReady: true
+---
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro'
+
+このガイドでは、Astro v3からAstro v4への移行方法を説明します。
+
+古いプロジェクトを先にv3へアップグレードする必要がありますか？[以前の移行ガイド](/ja/guides/upgrade-to/v3/)を参照してください。
+
+v3のドキュメントをお探しですか？[以前のバージョンのドキュメントサイト（メンテナンスされていないv3.6のスナップショット）](https://web.archive.org/web/20231203051122/https://docs.astro.build/en/getting-started/)を参照してください。
+
+## Astroのアップグレード
+
+パッケージマネージャーを使用して、プロジェクトのAstroとすべての公式インテグレーションを最新バージョンに更新します。
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```shell
+  # Upgrade Astro and official integrations together
+  npx @astrojs/upgrade
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```shell
+  # Upgrade Astro and official integrations together
+  pnpm dlx @astrojs/upgrade
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```shell
+  # Upgrade Astro and official integrations together
+  yarn dlx @astrojs/upgrade
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+必要に応じて[Astroインテグレーションを手動でアップグレード](/ja/guides/integrations/#manual-upgrading)できます。プロジェクト内の他の依存関係もアップグレードが必要な場合があります。
+
+:::note[これで終わりですか？]
+Astroを最新バージョンにアップグレードした後は、プロジェクトに変更を加える必要がまったくない場合もあります！
+
+ただし、エラーや予期しない動作に気づいた場合は、以下の変更点を読み、プロジェクトの更新が必要か確認してください。
+:::
+
+Astro v4.0には[破壊的な変更の可能性がある項目](#破壊的な変更)が含まれます。また、[以前に非推奨となった機能の一部が削除されました](#以前に非推奨となった機能の削除)。
+
+v4.0へのアップグレード後にプロジェクトが期待どおりに動作しない場合は、このガイドで破壊的な変更の概要とコードベースの更新手順を確認してください。
+
+リリースノートの全文は[変更履歴](https://github.com/withastro/astro/blob/main/packages/astro/CHANGELOG.md)を参照してください。
+
+## Astro v4.0で削除された実験的フラグ
+
+実験的フラグの`devOverlay`を削除し、`i18n`の設定がある場合は`astro.config.mjs`のトップレベルに移動してください。
+
+```js del={5-9} ins={11-14} title="astro.config.mjs"
+import { defineConfig } from 'astro/config';
+
+export default defineConfig({
+  experimental: {
+    devOverlay: true,
+    i18n: {
+      locales: ["en", "fr", "pt-br", "es"],
+      defaultLocale: "en",
+    }
+  },
+  i18n: {
+    locales: ["en", "fr", "pt-br", "es"],
+    defaultLocale: "en",
+  },
+})
+```
+
+Astro v4.0では`i18n`と、名称が変更された`devToolbar`を設定できます。
+
+これら2つの機能などについて詳しくは[v4.0のブログ記事](https://astro.build/blog/astro-4/)をご覧ください！
+
+## 依存関係のアップグレード
+
+Astroの依存関係のメジャーアップグレードにより、プロジェクトに破壊的な変更が生じる場合があります。
+
+### Vite 5.0へのアップグレード
+
+Astro v3.0では、開発サーバーと本番用バンドラーにVite 4を使用していました。
+
+Astro v4.0ではVite 4からVite 5にアップグレードしました。
+
+#### どうすればよいですか？
+
+Vite固有のプラグイン、設定、APIを使用している場合は、[Viteの移行ガイド](https://vite.dev/guide/migration)で破壊的な変更を確認し、必要に応じてプロジェクトをアップグレードしてください。Astro自体にこのアップグレードによる破壊的な変更はありません。
+
+### unified、remark、rehypeの依存関係のアップグレード
+
+Astro v3.xでは、MarkdownとMDXの処理にunified v10と、それに対応するremarkやrehypeのパッケージを使用していました。
+
+Astro v4.0では[unifiedをv11](https://github.com/unifiedjs/unified/releases/tag/11.0.0)に、その他のremarkとrehypeのパッケージを最新バージョンにアップグレードしました。
+
+#### どうすればよいですか？
+
+カスタムのremarkやrehypeのパッケージを使用していた場合は、unified v11に対応できるように、パッケージマネージャーですべて最新バージョンに更新してください。使用中のパッケージは`astro.config.mjs`で確認できます。
+
+継続的に更新されているパッケージを使用していれば大きな破壊的変更はないはずですが、一部のパッケージはまだunified v11に対応していない場合があります。
+デプロイ前にMarkdownとMDXのページを目視で確認し、サイトが意図どおりに動作することを確かめてください。
+
+## 破壊的な変更
+
+以下はAstroの破壊的な変更です。一時的に後方互換性が維持される場合もありますが、すべてのドキュメントは現在サポートされているコードのみを記載するように更新されています。
+
+v3.xのプロジェクトのドキュメントが必要な場合は、[v4.0のリリース前のドキュメントのスナップショット（メンテナンスされていません）](https://web.archive.org/web/20231203051122/https://docs.astro.build/en/getting-started/)を参照してください。
+
+### インテグレーションAPIのプロパティ名を`entrypoint`に変更
+
+Astro v3.xでは、ルーティングのエントリーポイントを指定する`injectRoute`インテグレーションAPIのプロパティ名は`entryPoint`でした。
+
+Astro v4.0では他のAstro APIと表記をそろえるため、このプロパティ名を`entrypoint`に変更しました。`entryPoint`プロパティは非推奨ですが引き続き動作し、コードの更新を促す警告がログに出力されます。
+
+#### どうすればよいですか？
+
+インテグレーションで`injectRoute`を使っている場合は、`entryPoint`プロパティの名前を`entrypoint`に変更してください。ライブラリの作者がAstro 3と4の両方をサポートする場合は、`entryPoint`と`entrypoint`の両方を指定できます。その場合は警告がログに出力されません。
+
+```js ins={4} del={3}
+injectRoute({
+  pattern: '/fancy-dashboard',
+  entryPoint: '@fancy/dashboard/dashboard.astro'
+  entrypoint: '@fancy/dashboard/dashboard.astro'
+});
+```
+
+### 変更：インテグレーションAPIの`app.render`のシグネチャ
+
+Astro v3.0では、`app.render()`メソッドは`routeData`と`locals`をそれぞれ独立したオプション引数として受け取っていました。
+
+Astro v4.0では`app.render()`のシグネチャが変わり、2つのプロパティを1つのオブジェクトで渡せるようになりました。オブジェクトも2つのプロパティも引き続き任意です。
+
+#### どうすればよいですか？
+
+アダプターをメンテナンスしている場合は、次のメジャーバージョンまで現在のシグネチャが引き続き使えます。新しいシグネチャに移行するには、`routeData`と`locals`を個別の引数ではなく1つのオブジェクトのプロパティとして渡してください。
+
+```diff lang="js"
+- app.render(request, routeData, locals)
++ app.render(request, { routeData, locals })
+```
+### 変更：アダプターでサポートする機能の指定が必須に
+
+Astro v3.xでは、アダプターがサポートする機能を指定する必要はありませんでした。
+
+Astro v4.0では、アダプターがサポートする機能の一覧を`supportedAstroFeatures{}`プロパティで指定する必要があります。このプロパティは必須です。
+
+#### どうすればよいですか？
+
+アダプターの作者は、サポートする機能の一覧を指定するために`supportedAstroFeatures{}`オプションを渡す必要があります。
+
+```js title="my-adapter.mjs" ins={9-11}
+export default function createIntegration() {
+  return {
+    name: '@matthewp/my-adapter',
+    hooks: {
+      'astro:config:done': ({ setAdapter }) => {
+        setAdapter({
+          name: '@matthewp/my-adapter',
+          serverEntrypoint: '@matthewp/my-adapter/server.js',
+          supportedAstroFeatures: {
+              staticOutput: 'stable'
+          }
+        });
+      },
+    },
+  };
+}
+```
+
+### 削除：Shikiの言語定義の`path`プロパティ
+
+Astro v3.xでは、`markdown.shikiConfig.langs`に渡したShikiの言語定義がShikiji互換の言語定義に自動変換されていました。Shikijiは、Astroが構文ハイライトに内部で使用するツールです。
+
+Astro v4.0では、設定方法がわかりにくかったShikiの言語定義の`path`プロパティがサポートされなくなりました。代わりにインポートした言語定義を`langs`に直接渡せます。
+
+#### どうすればよいですか？
+
+代わりに言語定義のJSONファイルをインポートし、このオプションに渡してください。
+
+```diff lang="js"
+// astro.config.js
++ import customLang from './custom.tmLanguage.json'
+
+export default defineConfig({
+  markdown: {
+    shikiConfig: {
+      langs: [
+-       { path: '../../custom.tmLanguage.json' },
++       customLang,
+      ],
+    },
+  },
+})
+```
+
+## 非推奨
+
+以下の非推奨機能はサポートされなくなり、ドキュメントにも記載されなくなりました。プロジェクト内の該当箇所を更新してください。
+
+一部の非推奨機能は完全に削除されるまで一時的に動作し続ける場合があります。無視されて何も起こらないものや、コードの更新を促すエラーをスローするものもあります。
+
+### 非推奨：View Transitionsで`submit`イベントを処理するための`handleForms`
+
+Astro v3.xでは、`<ViewTransitions />`コンポーネントを使うプロジェクトで`form`要素の`submit`イベントを処理するには、`handleForms`プロパティを渡して明示的に有効にする必要がありました。
+
+Astro v4.0では、`<ViewTransitions />`を使うと`form`要素の`submit`イベントがデフォルトで処理されます。`handleForms`プロパティは非推奨となり、指定しても効果はありません。
+
+#### どうすればよいですか？
+
+`ViewTransitions`コンポーネントから`handleForms`プロパティを削除してください。このプロパティは不要になりました。
+
+```astro title="src/pages/index.astro" del="handleForms"
+---
+import { ViewTransitions } from "astro:transitions";
+---
+<html>
+  <head>
+    <ViewTransitions handleForms />
+  </head>
+  <body>
+    <!-- stuff here -->
+  </body>
+</html>
+```
+
+`submit`イベントの処理を無効にするには、対象の`form`要素に`data-astro-reload`属性を追加してください。
+
+```astro title="src/components/Form.astro" ins="data-astro-reload"
+<form action="/contact" data-astro-reload>
+  <!-- -->
+</form>
+```
+
+## 以前に非推奨となった機能の削除
+
+以下の非推奨機能はコードベースから完全に削除され、使用できなくなりました。非推奨になった後もプロジェクトで動作していた機能や、何も起こらず無視されていた機能もあります。
+
+削除された機能を使用しているプロジェクトはビルドできません。これらの機能を削除するよう案内するドキュメントもなくなりました。
+
+### 削除：エンドポイントから単純なオブジェクトを返す機能
+
+Astro v3.xでは、エンドポイントから単純なオブジェクトを返すことは非推奨でしたが、Astro v2との互換性を保つために引き続きサポートされていました。移行を容易にするために`ResponseWithEncoding`ユーティリティも提供されていました。
+
+Astro v4.0では単純なオブジェクトのサポートが廃止され、エンドポイントは常に`Response`を返す必要があります。`ResponseWithEncoding`ユーティリティも削除され、代わりに標準の`Response`型を使用します。
+
+#### どうすればよいですか？
+
+`Response`オブジェクトを直接返すようにエンドポイントを更新してください。
+
+```diff lang="ts"
+  export async function GET() {
+-   return { body: { "title": "Bob's blog" }};
++   return new Response(JSON.stringify({ "title": "Bob's blog" }));
+  }
+```
+
+`ResponseWithEncoding`を使用している場合は、代わりに`ArrayBuffer`を使うようにコードを変更してください。
+
+```diff lang="ts"
+  export async function GET() {
+    const file = await fs.readFile('./bob.png');
+-   return new ResponseWithEncoding(file.toString('binary'), undefined, 'binary');
++   return new Response(file.buffer);
+  }
+```
+
+### 削除：`build.split`と`build.excludeMiddleware`
+
+Astro v3.0では、ビルド設定オプションの`build.split`と`build.excludeMiddleware`が非推奨になり、同じ処理には[アダプターの設定オプション](/ja/reference/adapter-reference/#adapter-features)を使用するようになりました。
+
+Astro v4.0ではこれらのプロパティが完全に削除されました。
+
+#### どうすればよいですか？
+
+非推奨の`build.split`または`build.excludeMiddleware`を使用している場合は、どちらも利用できなくなったため、該当するオプションを設定から削除する必要があります。
+
+これらの[非推奨のミドルウェアプロパティをアダプターの設定に置き換える方法](/ja/guides/upgrade-to/v3/#deprecated-buildexcludemiddleware-and-buildsplit)については、v3の移行ガイドを参照してください。
+
+### 削除：`Astro.request.params`
+
+Astro v3.0では、`Astro.request.params`というAPIが非推奨になりましたが、後方互換性のために残されていました。
+
+Astro v4.0ではこのオプションが完全に削除されました。
+
+#### どうすればよいですか？
+
+すべての使用箇所を、サポートされている代替の[`Astro.params`](/ja/reference/api-reference/#params)に置き換えてください。
+
+```astro del={1} ins={2}
+const { id } = Astro.request.params;
+const { id } = Astro.params;
+```
+
+### 削除：`markdown.drafts`
+
+Astro v3.0では、下書きの投稿をビルドするかどうかを`markdown.drafts`で制御する機能が非推奨になりました。
+
+Astro v4.0ではこのオプションが完全に削除されました。
+
+#### どうすればよいですか？
+
+非推奨の`markdown.drafts`を使用している場合は、このオプションがなくなったため削除する必要があります。
+
+プロジェクトの一部のページを引き続き下書きとして扱うには、[コンテンツコレクションに移行](/ja/guides/content-collections/)し、代わりに`draft: true`のフロントマタープロパティがあるページを手動で除外してください。
+
+### 削除：`getHeaders()`
+
+Astro v3.0では、Markdownのエクスポートである`getHeaders()`が非推奨となり、`getHeadings()`に置き換えられました。
+
+Astro v4.0ではこのオプションが完全に削除されました。
+
+#### どうすればよいですか？
+
+非推奨の`getHeaders()`を使用している場合は、削除されたため、すべての使用箇所をサポートされている`getHeadings()`に置き換えてください。
+
+```js del={2} ins={3}
+const posts = await Astro.glob('../content/blog/*.mdx');
+const firstPostHeadings = posts.at(0).getHeaders();
+const firstPostHeadings = posts.at(0).getHeadings();
+```
+
+### 削除：`getStaticPaths()`内での`rss`の使用
+
+Astro v3.0では、`getStaticPaths()`で非推奨の`rss`ヘルパーを使うとエラーがスローされていました。
+
+Astro v4.0ではこのヘルパーが完全に削除されました。
+
+#### どうすればよいですか？
+
+サポートされていない方法でRSSフィードを生成している場合は、RSSの設定に[`@astrojs/rss`インテグレーション](/ja/recipes/rss/)を使用する必要があります。
+
+### 削除：小文字のHTTPメソッド名
+
+Astro v3.0では、小文字のHTTPリクエストメソッド名（`get`、`post`、`put`、`all`、`del`）の使用が非推奨になりました。
+
+Astro v4.0では小文字のメソッド名のサポートが完全に廃止されました。すべてのHTTPリクエストメソッド名を大文字で記述する必要があります。
+
+#### どうすればよいですか？
+
+非推奨の小文字のメソッド名を使用している場合は、対応する大文字のメソッド名に置き換える必要があります。
+
+[大文字のHTTPリクエストメソッド名の使い方](/ja/guides/upgrade-to/v3/#changed-http-request-methods-case)については、v3の移行ガイドを参照してください。
+
+### 削除：`base`プレフィックスがない場合の301リダイレクト
+
+Astro v3.xでは、ベースパスを付けずに`public`ディレクトリ内のアセットにアクセスすると、Astroのプレビューサーバーは301リダイレクトを返していました。
+
+Astro v4.0では、プレビューサーバーの稼働中に`public`ディレクトリ内のアセットにベースパスを付けずにアクセスすると、開発サーバーと同様に404ステータスが返ります。
+
+#### どうすればよいですか？
+
+Astroのプレビューサーバーを使う場合は、`public`ディレクトリ内の静的アセットを参照するすべてのインポートパスとURLの先頭に[`base`の値](/ja/reference/configuration-reference/#base)を付ける必要があります。
+
+次の例では、`base: '/docs'`が設定されているときに`public`フォルダーの画像を表示するために必要な`src`属性を示します。
+
+```astro title="src/pages/index.astro" ins="/docs"
+// To access public/images/my-image.png:
+
+<img src="/docs/images/my-image.png" alt="">
+```
+
+### 削除：`astro/client-image`の自動変換
+
+Astro v3.xでは、非推奨の画像インテグレーションで使われていた`astro/client-image`型が削除されました。ただし、`env.d.ts`ファイルにこの型がある場合はAstroのデフォルトの型である`astro/client`に自動変換されていました。
+
+Astro v4.0では`astro/client-image`が無視され、`env.d.ts`は自動更新されなくなりました。
+
+#### どうすればよいですか？
+
+`src/env.d.ts`で`@astrojs/image`用の型を設定していて、v3.0にアップグレードしたときに型が自動変換されなかった場合は、`astro/client-image`型を手動で`astro/client`に置き換えてください。
+
+```ts title="src/env.d.ts" del={1} ins={2}
+  /// <reference types="astro/client-image" />
+  /// <reference types="astro/client" />
+```
+
+## コミュニティのリソース
+
+Astro v4.0の参考になる資料をご存じですか？[このページを編集](https://github.com/withastro/docs/edit/main/src/content/docs/en/guides/upgrade-to/v4.mdx)して、以下にリンクを追加してください！
+
+## 既知の問題
+
+報告済みの問題の確認や新しい問題の報告は、[AstroのGitHubリポジトリにあるIssue一覧](https://github.com/withastro/astro/issues/)から行ってください。
