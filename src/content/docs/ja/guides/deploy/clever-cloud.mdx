@@ -1,0 +1,115 @@
+---
+title: AstroサイトをClever Cloudにデプロイする
+description: Clever CloudでAstroサイトをウェブにデプロイする方法。
+sidebar:
+  label: Clever Cloud
+type: deploy
+logo: clever-cloud
+supports: ['static', 'ssr']
+i18nReady: true
+---
+import { Tabs, TabItem, Steps } from '@astrojs/starlight/components';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+
+[Clever Cloud](https://www.clever.cloud)は、自動化されたスケーラブルなサービスを提供するヨーロッパのクラウドプラットフォームです。
+
+## プロジェクトの設定
+
+Clever Cloudでは完全に静的なAstroプロジェクトも、オンデマンドレンダリングされるAstroプロジェクトもデプロイできます。`output`モード（事前レンダリングまたは[オンデマンドレンダリング](/ja/guides/on-demand-rendering/)）にかかわらず、ビルド後フックで動作する**静的アプリケーション**と、`package.json`で手動設定が必要な**Node.js**アプリケーションのどちらでもデプロイできます。
+
+### スクリプト
+
+オンデマンドレンダリングを行うNode.jsアプリケーションを使用する場合は、Nodeサーバーを起動するように`start`スクリプトを更新します。Clever Cloud上のアプリケーションはポート**8080**でリッスンします。
+
+```json title="package.json"
+"scripts": {
+  "start": "node ./dist/server/entry.mjs --host 0.0.0.0 --port 8080",
+} 
+```
+
+## コンソールからAstroをデプロイする
+
+Clever CloudにAstroプロジェクトをデプロイするには、**新しいアプリケーションを作成する**必要があります。アプリケーション作成ウィザードに従って必要な設定を行います。
+
+<Steps>
+
+1. サイドメニューの**Create** > **An application**をクリックします。
+2. デプロイ方法を選択します。
+
+    - Gitでローカルリポジトリからデプロイする場合は**Create a brand new app**を選択します。
+
+    または
+
+    - GitHubからデプロイする場合は**Select a GitHub repository**を選択します。
+
+3. **Node.js**アプリケーションまたは**静的**アプリケーションを選択します。
+4. インスタンスの最小サイズとスケーリングオプションを設定します。通常、Astroサイトは**Nano**インスタンスでデプロイできます。プロジェクトの仕様や依存関係によっては、**Overview**ページでメトリクスを確認しながら設定を調整する必要があります。
+5. インスタンスをデプロイする**リージョン**を選択します。
+6. データベースやKeycloakを使用しない場合は、[Clever Cloudアプリケーションへの**Add-ons**の接続](https://www.clever.cloud/developers/doc/addons/)をスキップします。
+7. **環境変数**を設定します。
+
+    - **Node.js**の場合は、使用するパッケージマネージャーに応じて以下の環境変数を設定します。
+
+    <PackageManagerTabs>
+      <Fragment slot="npm">
+      ```shell
+      CC_NODE_BUILD_TOOL="npm"
+      CC_PRE_BUILD_HOOK="npm install && npm run astro telemetry disable && npm run build"
+      ```
+      </Fragment>
+      <Fragment slot="pnpm">
+      ```shell
+      CC_NODE_BUILD_TOOL="custom"
+      CC_PRE_BUILD_HOOK="npm install -g pnpm && pnpm install"
+      CC_CUSTOM_BUILD_TOOL="pnpm run astro telemetry disable && pnpm build"
+      ```
+      </Fragment>
+      <Fragment slot="yarn">
+      ```shell
+      CC_NODE_BUILD_TOOL="yarn"
+      CC_PRE_BUILD_HOOK="yarn && yarn run astro telemetry disable && yarn build"
+      ```
+      </Fragment>
+    </PackageManagerTabs>
+
+    - **静的**アプリケーションの場合は、以下の環境変数を追加します。
+
+    <PackageManagerTabs>
+      <Fragment slot="npm">
+      ```shell
+      CC_POST_BUILD_HOOK="npm run build"
+      CC_PRE_BUILD_HOOK="npm install && npm run astro telemetry disable"
+      CC_WEBROOT="/dist"
+      ```
+      </Fragment>
+      <Fragment slot="pnpm">
+      ```shell
+      CC_POST_BUILD_HOOK="pnpm build"
+      CC_PRE_BUILD_HOOK="npm install -g pnpm && pnpm install && pnpm run astro telemetry disable"
+      CC_WEBROOT="/dist"
+      ```
+      </Fragment>
+      <Fragment slot="yarn">
+      ```shell
+      CC_POST_BUILD_HOOK="yarn build"
+      CC_PRE_BUILD_HOOK="yarn && yarn run astro telemetry disable"
+      CC_WEBROOT="/dist"
+      ```
+      </Fragment>
+    </PackageManagerTabs>
+
+
+8. **デプロイ**します。**GitHub**からデプロイする場合は、自動的にデプロイが始まるはずです。**Git**を使用する場合は、リモートのURLをコピーし、**master**ブランチにプッシュします。
+
+</Steps>
+
+:::tip[別のブランチ]
+`master`以外のブランチからデプロイするには、`git push clever <branch>:master`を使います。
+
+たとえば、ローカルの`main`ブランチの名前を変更せずにデプロイするには、`git push clever main:master`を使います。
+:::
+
+
+## 公式リソース
+- [Node.jsアプリケーションをデプロイするためのClever Cloudドキュメント](https://www.clever.cloud/developers/doc/applications/nodejs/)
+- [Astroを静的アプリケーションとしてデプロイするためのClever Cloudドキュメント](https://www.clever.cloud/developers/guides/astro/)
