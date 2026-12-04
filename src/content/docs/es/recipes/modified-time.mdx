@@ -1,0 +1,257 @@
+---
+title: Añadir la fecha de última modificación
+description: Crea un plugin de procesador de Markdown para añadir la fecha de última modificación a tus archivos Markdown y MDX.
+i18nReady: true
+type: recipe
+---
+import { Steps } from '@astrojs/starlight/components';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+import MarkdownProcessorTabs from '~/components/tabs/MarkdownProcessorTabs.astro';
+
+Aprende a crear un [plugin de mdast](/es/guides/markdown-content/#markdown-processor-plugins) que añada la fecha de última modificación como una [propiedad personalizada del frontmatter](/es/guides/markdown-content/#modifying-frontmatter-programmatically) de tus archivos Markdown y MDX. Usa esta propiedad para mostrar la fecha de modificación en tus páginas.
+
+:::note[Usa el historial de Git]
+Esta receta calcula la fecha a partir del historial de Git de tu repositorio y puede no ser precisa en algunas plataformas de despliegue. Es posible que tu servicio de alojamiento realice **clonaciones superficiales** (*shallow clones*) que no recuperan el historial completo de Git.
+:::
+
+## Receta
+
+<Steps>
+1. Instala los siguientes paquetes según el procesador de Markdown que utilices:
+
+    <MarkdownProcessorTabs>
+      <Fragment slot="satteri">
+        - [`Day.js`](https://www.npmjs.com/package/dayjs) para modificar y formatear fechas y horas
+        - [`@astrojs/markdown-satteri`](https://www.npmjs.com/package/@astrojs/markdown-satteri) para configurar [el procesador `satteri()`](/es/guides/markdown-content/#setting-up-a-markdown-processor)
+        - [`satteri`](https://www.npmjs.com/package/satteri) para crear un [plugin de `mdast` para Sätteri](https://satteri.bruits.org/docs/plugins/#mdast-plugins)
+
+        <PackageManagerTabs>
+          <Fragment slot="npm">
+            ```shell
+            npm install dayjs @astrojs/markdown-satteri satteri
+            ```
+          </Fragment>
+          <Fragment slot="pnpm">
+            ```shell
+            pnpm add dayjs @astrojs/markdown-satteri satteri
+            ```
+          </Fragment>
+          <Fragment slot="yarn">
+            ```shell
+            yarn add dayjs @astrojs/markdown-satteri satteri
+            ```
+          </Fragment>
+        </PackageManagerTabs>
+      </Fragment>
+      <Fragment slot="unified">
+        - [`Day.js`](https://www.npmjs.com/package/dayjs) para modificar y formatear fechas y horas
+        - [`@astrojs/markdown-remark`](https://www.npmjs.com/package/@astrojs/markdown-remark) para usar [el procesador `unified()`](/es/guides/markdown-content/#setting-up-a-markdown-processor)
+
+        <PackageManagerTabs>
+          <Fragment slot="npm">
+            ```shell
+            npm install dayjs @astrojs/markdown-remark
+            ```
+          </Fragment>
+          <Fragment slot="pnpm">
+            ```shell
+            pnpm add dayjs @astrojs/markdown-remark
+            ```
+          </Fragment>
+          <Fragment slot="yarn">
+            ```shell
+            yarn add dayjs @astrojs/markdown-remark
+            ```
+          </Fragment>
+        </PackageManagerTabs>
+      </Fragment>
+    </MarkdownProcessorTabs>
+
+2. Crea un plugin de mdast.
+
+    Este plugin usa `execSync` para ejecutar un comando de Git que devuelve la marca de tiempo del último commit en formato ISO 8601. Luego, la marca de tiempo se añade al frontmatter del archivo.
+
+    <MarkdownProcessorTabs>
+      <Fragment slot="satteri">
+        ```js title="src/mdast/mdast-modified-time.ts"
+        import { execSync } from "node:child_process";
+        import { fileURLToPath } from "node:url";
+        import { defineMdastPlugin } from "satteri";
+
+        export const mdastModifiedTimePlugin = defineMdastPlugin({
+          name: "mdast-modified-time",
+          before(root, context) {
+            if (!context.fileURL) return;
+
+            const filepath = fileURLToPath(context.fileURL);
+            const result = execSync(`git log -1 --pretty="format:%cI" "${filepath}"`);
+
+            if (context.data.astro !== undefined) {
+              context.data.astro.frontmatter.lastModified = result.toString();
+            }
+          },
+        });
+        ```
+      </Fragment>
+      <Fragment slot="unified">
+        ```js title="remark-modified-time.mjs"
+        import { execSync } from "node:child_process";
+
+        export function remarkModifiedTime() {
+          return function (tree, file) {
+            const filepath = file.history[0];
+            const result = execSync(`git log -1 --pretty="format:%cI" "${filepath}"`);
+            file.data.astro.frontmatter.lastModified = result.toString();
+          };
+        }
+        ```
+      </Fragment>
+    </MarkdownProcessorTabs>
+
+    <details>
+    <summary>Usar el sistema de archivos en lugar de Git</summary>
+
+    Aunque usar Git es la forma recomendada de obtener la marca de tiempo de última modificación de un archivo, es posible usar la fecha de modificación del sistema de archivos.
+    Este plugin usa `statSync` para obtener el `mtime` (fecha de modificación) del archivo en formato ISO 8601. Luego, la marca de tiempo se añade al frontmatter del archivo.
+
+    <MarkdownProcessorTabs>
+      <Fragment slot="satteri">
+        ```js title="src/mdast/mdast-modified-time.ts"
+        import { statSync } from "node:fs";
+        import { fileURLToPath } from "node:url";
+        import { defineMdastPlugin } from "satteri";
+
+        export const mdastModifiedTimePlugin = defineMdastPlugin({
+          name: "mdast-modified-time",
+          before(node, context) {
+            if (!context.fileURL) return;
+
+            const filepath = fileURLToPath(context.fileURL);
+            const result = statSync(filepath);
+
+            if (context.data.astro !== undefined) {
+              context.data.astro.frontmatter.lastModified = result.mtime.toISOString();
+            }
+          },
+        });
+        ```
+      </Fragment>
+      <Fragment slot="unified">
+        ```js title="remark-modified-time.mjs"
+        import { statSync } from "node:fs";
+
+        export function remarkModifiedTime() {
+          return function (tree, file) {
+            const filepath = file.history[0];
+            const result = statSync(filepath);
+            file.data.astro.frontmatter.lastModified = result.mtime.toISOString();
+          };
+        }
+        ```
+      </Fragment>
+    </MarkdownProcessorTabs>
+    </details>
+
+3. Añade el plugin a tu configuración:
+
+    <MarkdownProcessorTabs>
+      <Fragment slot="satteri">
+        ```js title="astro.config.mjs"
+        import { satteri } from "@astrojs/markdown-satteri";
+        import { defineConfig } from "astro/config";
+        import { mdastModifiedTimePlugin } from "./src/mdast/mdast-modified-time";
+
+        export default defineConfig({
+          markdown: {
+            processor: satteri({
+              mdastPlugins: [mdastModifiedTimePlugin],
+            }),
+          },
+        });
+        ```
+      </Fragment>
+      <Fragment slot="unified">
+        ```js title="astro.config.mjs"
+        import { unified } from "@astrojs/markdown-remark";
+        import { defineConfig } from "astro/config";
+        import { remarkModifiedTime } from "./remark-modified-time.mjs";
+
+        export default defineConfig({
+          markdown: {
+            processor: unified({
+              remarkPlugins: [remarkModifiedTime],
+            }),
+          },
+        });
+        ```
+      </Fragment>
+    </MarkdownProcessorTabs>
+
+    Ahora todos los documentos Markdown tendrán una propiedad `lastModified` en su frontmatter.
+
+4. Muestra la fecha de última modificación.
+
+    Si tu contenido está almacenado en una [colección de contenido](/es/guides/content-collections/), accede a [`remarkPluginFrontmatter` desde la función `render()`](/es/reference/modules/astro-content/#render). Luego renderiza `lastModified` en tu plantilla donde quieras que aparezca.
+
+    ```astro title="src/pages/posts/[slug].astro" {3-4,6,17,19-21,31}
+    ---
+    import { getCollection, render } from "astro:content";
+    import dayjs from "dayjs";
+    import utc from "dayjs/plugin/utc";
+
+    dayjs.extend(utc);
+
+    export async function getStaticPaths() {
+      const blog = await getCollection("blog");
+      return blog.map((entry) => ({
+        params: { slug: entry.id },
+        props: { entry },
+      }));
+    }
+
+    const { entry } = Astro.props;
+    const { Content, remarkPluginFrontmatter } = await render(entry);
+
+    const lastModified = dayjs(remarkPluginFrontmatter.lastModified)
+      .utc()
+      .format("HH:mm:ss DD MMMM YYYY UTC");
+    ---
+
+    <html>
+      <head>
+        <meta charset="utf-8" />
+        <title>{entry.data.title}</title>
+      </head>
+      <body>
+        <title>{entry.data.title}</title>
+        <p>Última modificación: {lastModified}</p>
+        <Content />
+      </body>
+    </html>
+    ```
+
+    Si estás usando un [layout de Markdown](/es/basics/layouts/#plantillas-de-markdown), usa la propiedad `lastModified` del frontmatter desde `Astro.props` en la plantilla de tu layout.
+
+    ```astro title="src/layouts/BlogLayout.astro" {2-3,5,7-9,17}
+    ---
+    import dayjs from "dayjs";
+    import utc from "dayjs/plugin/utc";
+
+    dayjs.extend(utc);
+
+    const lastModified = dayjs()
+      .utc(Astro.props.frontmatter.lastModified)
+      .format("HH:mm:ss DD MMMM YYYY UTC");
+    ---
+
+    <html>
+      <head>
+        <meta charset="utf-8" />
+      </head>
+      <body>
+        <p>{lastModified}</p>
+        <slot />
+      </body>
+    </html>
+    ```
+</Steps>
