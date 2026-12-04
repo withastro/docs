@@ -82,13 +82,15 @@ Either an object or a function that allows you to load data from any source, loc
 
 <p>
 
-**Type:** <code>ZodType | (context: <a href="#schemacontext">SchemaContext</a>) => ZodType</code>
+**Type:** `StandardSchemaV1`
 <Since v="2.0.0" />
 </p>
 
-An optional Zod object or function that returns a Zod object to configure the type and shape of document frontmatter for a collection. Each value must use [a Zod validator](/en/reference/modules/astro-zod/#common-data-type-validators). (For live collections, see the [live `schema`](#schema-1) property.)
+An optional [Standard Schema](https://standardschema.dev/)-compatible object or function that returns one. The schema configures the type and shape of document frontmatter for a collection. (For live collections, see the [live `schema`](#schema-1) property.)
 
-<ReadMore>Learn about [defining a collection schema](/en/guides/content-collections/#defining-the-collection-schema) using Zod with guided explanations, example usage, and common datatypes.</ReadMore>
+Since Astro 7.6, passing a function that returns a schema is deprecated. Pass the schema directly, and use [the `image()` function](#image) to validate images.
+
+<ReadMore>Learn about [defining a collection schema](/en/guides/content-collections/#defining-the-collection-schema) with guided explanations and examples.</ReadMore>
 
 ### `defineLiveCollection()`
 
@@ -134,17 +136,23 @@ An object that allows you to load data at runtime from a remote source into a li
 
 <p>
 
-**Type:** <code>ZodType</code>
+**Type:** `StandardSchemaV1`
 <Since v="6.0.0" />
 </p>
 
-An optional Zod object to configure the type and shape of your data for a live collection. Each value must use [a Zod validator](https://github.com/colinhacks/zod). (For build-time collections, see the [build-time `schema`](#schema) property.)
+An optional schema to configure the type and shape of your data for a live collection. (For build-time collections, see the [build-time `schema`](#schema) property.)
+
+Since Astro v7.6, the schema can use any validator implementing [Standard Schema](https://standardschema.dev/) (e.g. Zod, Valibot).
 
 When you define a schema, it will take precedence over the [live loader’s types](/en/reference/content-loader-reference/#live-loader-api) when you query the collection.
 
-<ReadMore>Learn about [using Zod schemas with live collections](/en/guides/content-collections/#using-zod-schemas-with-live-collections) through guided explanations and usage examples.</ReadMore>
+<ReadMore>Learn about [using schemas with live collections](/en/guides/content-collections/#using-schemas-with-live-collections) through guided explanations and usage examples.</ReadMore>
 
 ### `reference()`
+
+:::caution[Deprecated]
+This function is deprecated and will be removed in a future major version. Use [`reference()` from `astro/content/fields`](#reference-1) instead.
+:::
 
 <p>
 
@@ -376,7 +384,8 @@ const { Content, headings, remarkPluginFrontmatter } = await render(entry);
 import type {
   CollectionEntry,
   CollectionKey,
-  SchemaContext,
+  /* The following imports are deprecated: */
+  SchemaContext
 } from 'astro:content';
 ```
 
@@ -471,32 +480,97 @@ export async function queryCollection(collection: CollectionKey) {
 
 ### `SchemaContext`
 
-The `context` object that `defineCollection` uses for the function shape of `schema`. This type can be useful when building reusable schemas for multiple collections.
+:::caution[Deprecated]
+This type is deprecated and will be removed in a future major version. Pass your schema directly to the [`schema`](#schema) property, and use [`image()` from `astro/content/fields`](#image) to validate images.
+:::
 
-This includes the following property:
+The `context` object that `defineCollection` uses for the function shape of `schema`. This includes the `image()` schema helper that allows you [to use local images in content collections](/en/guides/images/#images-in-content-collections) with Zod.
 
-- `image` - The `image()` schema helper that allows you [to use local images in Content Collections](/en/guides/images/#images-in-content-collections)
+## Imports from `astro/content/fields`
 
-```ts title="src/content.config.ts" "SchemaContext" {5-9,13,16}
-import { defineCollection, type SchemaContext } from "astro:content";
+<p><Since v="7.6.0" /></p>
+
+The following helpers are imported from the `fields` directory in the regular content module:
+
+```js
+import {
+  image,
+  reference,
+} from 'astro/content/fields';
+```
+
+### `reference()`
+
+<p>
+
+**Type:** <code>(collection: <a href="#collectionkey">CollectionKey</a>, lookup: string | number | \{ collection: CollectionKey, id: string \} | \{ collection: CollectionKey, slug: string \}) => \{ collection: CollectionKey, id: string \}</code><br />
+<Since v="7.6.0" />
+</p>
+
+A function used in the content config to define a relationship, or "reference", from one collection to another. This accepts a collection name and an entry `id` (or an existing reference to the same collection), and returns a reference that you can query with [`getEntry()`](#getentry) or [`getEntries()`](#getentries). Passing a reference to a different collection throws an error.
+
+The following example defines references from a blog post to an author from the `authors` collection, and to an array of related posts from the same `blog` collection:
+
+```ts title="src/content.config.ts
+import { defineCollection } from 'astro:content';
+import { reference } from 'astro/content/fields';
+import { glob, file } from 'astro/loaders';
 import { z } from 'astro/zod';
-import { glob } from 'astro/loaders';
-
-export const imageSchema = ({ image }: SchemaContext) =>
-    z.object({
-        image: image(),
-        description: z.string().optional(),
-    });
 
 const blog = defineCollection({
   loader: glob({ pattern: '**/*.md', base: './src/data/blog' }),
-  schema: ({ image }) => z.object({
-    title: z.string(),
-    permalink: z.string().optional(),
-    image: imageSchema({ image })
+  schema: z.object({
+    author: z.string().transform((id) => reference('authors', id)),
+    relatedPosts: z.array(z.string().transform((id) => reference('blog', id))),
   }),
 });
+
+const authors = defineCollection({
+  loader: file('src/data/authors.json'),
+  schema: z.object({ /* ... */ }),
+});
+
+export const collections = { blog, authors };
 ```
+
+### `image()`
+
+<p>
+
+**Type:** `(src: string) => { src: string, width?: number, height?: number, format?: string }`<br />
+<Since v="7.6.0" />
+</p>
+
+A function used in the content config to validate and import an image referenced in a collection entry. Pass the image path to `image()` from your validator's transform method. It returns an object containing the image metadata.
+
+The following example validates a cover image. Astro resolves local image dimensions and format after schema validation, so check the width on the queried entry:
+
+```ts title="src/content.config.ts"
+import { defineCollection } from 'astro:content';
+import { image } from 'astro/content/fields';
+import { glob } from 'astro/loaders';
+import { z } from 'astro/zod';
+
+const blog = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/data/blog' }),
+  schema: z.object({
+    cover: z.string().transform((src) => image(src)),
+  }),
+});
+
+```
+
+You can then filter your collection to keep only the entries that match the desired cover dimensions:
+
+```astro
+---
+import { getCollection } from 'astro:content';
+
+const posts = await getCollection('blog', ({ data }) => data.cover.width >= 800);
+---
+```
+
+<ReadMore>Learn how to use [images in content collections](/en/guides/images/#images-in-content-collections) with examples.</ReadMore>
 
 ## `astro` types
 
@@ -717,4 +791,48 @@ if (cacheHint?.lastModified) {
   );
 }
 ---
+```
+
+## Typing collection data
+
+Astro infers the types of your collections from your content configuration. It uses the schema of each collection, or its loader when no schema is defined.
+
+When Astro cannot infer the types you need, you can declare them yourself by [extending global types](/en/guides/typescript/#extending-global-types) in a type declaration file (e.g. `src/env.d.ts`).
+
+### `DataMap`
+
+<p><Since v="7.6.0" /></p>
+
+Augment the `DataMap` interface to extend build-time collection types. Each property name is a collection name, and its value is the type of the `data` property of its entries.
+
+```ts title="src/env.d.ts"
+declare module 'astro:content' {
+  interface DataMap {
+    changelog: { version: string; date: Date };
+  }
+}
+```
+
+### `LiveDataMap`
+
+<p><Since v="7.6.0" /></p>
+
+Augment the `LiveDataMap` interface to extend live collection types. Each property of this object is optional:
+
+- `data`: the type of the `data` property of the collection entries.
+- `entryFilter`: the type of the filter accepted by [`getLiveEntry()`](#getliveentry).
+- `collectionFilter`: the type of the filter accepted by [`getLiveCollection()`](#getlivecollection).
+- `error`: the type of the error the loader can return.
+
+The following example declares the entry data type and the filter accepted by `getLiveEntry()` for a `products` live collection:
+
+```ts title="src/env.d.ts"
+declare module 'astro:content' {
+  interface LiveDataMap {
+    products: {
+      data: { name: string; price: number };
+      entryFilter: { sku: string };
+    };
+  }
+}
 ```
