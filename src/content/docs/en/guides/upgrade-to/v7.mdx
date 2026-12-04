@@ -58,33 +58,31 @@ After upgrading Astro, you may not need to make any changes to your project at a
 But, if you notice errors or unexpected behavior, please check below for what has changed that might need updating in your project.
 :::
 
-Astro v7.0 includes [potentially breaking changes](#breaking-changes), as well as the removal of some previously deprecated features.
+Astro v7.0 includes [potentially breaking changes](#other-breaking-changes), as well as the removal of some previously deprecated features.
 
 If your project doesn't work as expected after upgrading to v7.0, check this guide for an overview of all breaking changes and instructions on how to update your codebase.
 
 See [the Astro changelog](https://github.com/withastro/astro/blob/main/packages/astro/CHANGELOG.md) for full release notes.
 
-## Breaking Changes
+## Dependency upgrades
 
-### Dependency Upgrades
-
-#### Vite 8
+### Vite 8
 
 Astro v7.0 upgrades to [Vite 8](https://vite.dev/blog/announcing-vite8) as the development server and production bundler.
 
-##### What should I do?
+#### What should I do?
 
 If you are using Vite-specific plugins, configuration, or APIs, check the [Vite 8 migration guide](https://vite.dev/guide/migration) for their breaking changes and upgrade your project as needed.
 
 Most Astro users should be able to upgrade without any changes to their project code. This is primarily a breaking change for Astro integrations and plugins that depend on Vite internals.
 
-### Experimental Flags
+## Experimental flags removed
 
 Experimental flags allow you to opt in to features while they are in early development. The following experimental flags have been removed in Astro 7.0 and are now stable, or the new default behavior.
 
 Remove these experimental flags from your Astro config if you were previously using them:
 
-```js del={5-16} ins={18-23} title="astro.config.mjs"
+```js del={5-16} ins={18-24} title="astro.config.mjs"
 import { defineConfig, logHandlers, memoryCache } from 'astro/config';
 
 export default defineConfig({
@@ -102,6 +100,7 @@ export default defineConfig({
       '/blog/[...path]': { maxAge: 300, swr: 60 },
     },
   },
+  logger: logHandlers.json({ pretty: true }),
   cache: {
     provider: memoryCache(),
   },
@@ -111,21 +110,29 @@ export default defineConfig({
 })
 ```
 
-#### Experimental features now stable:
+### Experimental features now stable
 
-- `logger`: The new logging system is now stable and the experimental flag is no longer needed to use it. If you were using this flag, you can now set your logger directly in the top-level `logger` field of your Astro config.
+- `logger`: See the [logger configuration reference](/en/reference/configuration-reference/#logger-options) to learn more about logging options.
 
-- `queuedRendering`: Queued rendering is now the default behavior, and the experimental flag has been removed. No action is required to enable this feature in your project. All projects now benefit from the improved performance.
+- `queuedRendering`: Queued rendering is now the default behavior. All projects can now benefit from improved performance. No action is required to enable this feature.
 
-- `rustCompiler`: The Rust-based Astro compiler is now the default and only compiler, replacing the previous Go-based compiler. See [Rust compiler](#rust-compiler) for details on behavior changes that may affect your project.
+- `rustCompiler`: The Rust-based Astro compiler is now the default and only compiler. This replaces the previous Go-based compiler. See below for breaking changes in the [Rust compiler](#changed-rust-compiler) that may affect your project.
 
-- `advancedRouting`: Advanced routing is now enabled by default. See the [advanced routing guide](/en/guides/routing/#advanced-routing) for more information. Note that `src/fetch.ts` is now a [reserved file name](#reserved-file-name-srcfetchts).
+- `advancedRouting`: Advanced routing is now enabled by default. See the [advanced routing guide](/en/guides/routing/#advanced-routing) to learn how to use it. Note that `src/fetch.ts` is now a [reserved file name](#reserved-srcfetchts-filename).
 
-- `cache`: Route caching is now stable. If you were using this feature, update your config to move `cache` and `routeRules` out of the `experimental` block.
+- `cache`: See the [new route caching guide](/en/guides/caching/) to learn more how to configure caching in your project.
 
-### Rust compiler
+## Changed defaults
+
+Some default behavior has changed in Astro v7.0 and your project code may need updating to account for these changes.
+
+In most cases, the only action needed is to review your existing project's deployment and ensure that it continues to function as you expect, making updates to your code as necessary. In some cases, there may be a configuration setting to allow you to continue to use the previous default behavior.
+
+### Changed: Rust compiler
 
 <SourcePR number="16462" title="feat!: make Rust compiler the default and only compiler" />
+
+In Astro v6.x, Astro compiled your `.astro` files with a Go-based compiler by default. A Rust-based compiler was available behind the experimental `rustCompiler` flag.
 
 Astro v7.0 replaces the previous Go-based compiler with a new Rust-based compiler. The new compiler is faster, but is also **stricter about invalid HTML syntax**. Templates that previously built without errors may now fail.
 
@@ -134,6 +141,11 @@ The Rust compiler enforces two key changes:
 1. **Unclosed tags now produce errors.** The previous compiler silently accepted unclosed HTML and component tags. The Rust compiler requires all non-void elements to have a matching closing tag.
 
 2. **Semantically invalid HTML is no longer auto-corrected.** The previous compiler would silently reorder or restructure invalid HTML to match the [HTML parsing specification](https://html.spec.whatwg.org/multipage/parsing.html) (e.g. moving elements out of `<p>` tags where block elements are not allowed). The Rust compiler does not attempt to correct your markup and instead passes it through as-is, leaving the browser to handle it. This may cause different rendered output for previously "tolerated" invalid markup.
+
+The Rust compiler also processes CSS differently, which may cause minor visual differences in your built output:
+
+- **Color values may be serialized differently.** Named colors like `rebeccapurple` may become hex values like `#639` in the built CSS. This does not change the visual appearance of your site.
+- **`url()` values may gain or lose quotes.** For example, `url(/path)` may become `url('/path')` or vice versa. This does not affect functionality.
 
 #### What should I do?
 
@@ -174,41 +186,9 @@ If your rendered HTML output has changed after upgrading, inspect your templates
 </div>
 ```
 
-#### CSS output differences
+The CSS differences are cosmetic and do not require any action unless you have tests or tools that rely on exact CSS string matching.
 
-The Rust compiler processes CSS differently, which may cause minor visual differences in your built output:
-
-- **Color values may be serialized differently.** Named colors like `rebeccapurple` may become hex values like `#639` in the built CSS. This does not change the visual appearance of your site.
-- **`url()` values may gain or lose quotes.** For example, `url(/path)` may become `url('/path')` or vice versa. This does not affect functionality.
-
-These differences are cosmetic and do not require any action unless you have tests or tools that rely on exact CSS string matching.
-
-### Reserved file name: `src/fetch.ts`
-
-Astro v7.0 introduces [advanced routing](/en/guides/routing/#advanced-routing), which uses `src/fetch.ts` (or `src/fetch.js`) as a special file name, similar to `src/middleware.ts`. Astro will automatically import this file to configure routing behavior.
-
-If your project already has a `src/fetch.ts` file used for other purposes, Astro will attempt to process it as an advanced routing configuration, which may cause unexpected errors.
-
-#### What should I do?
-
-If you have an existing `src/fetch.ts` file that is not related to advanced routing, you have two options:
-
-* **Configure `fetchFile`**: you can specify a different filename or `null` to disable advanced routing. This is useful if you want to keep using `src/fetch.ts` for another purpose, or don't need advanced routing features:
-
-    ```js title="astro.config.mjs" ins={5}
-    import { defineConfig } from 'astro/config';
-
-    export default defineConfig({
-      // specify a different file for advanced routing configuration:
-      fetchFile: './src/router.ts',
-      // or disable advanced routing entirely:
-      // fetchFile: null,
-    });
-    ```
-
-* **Rename your file** to something else (e.g. `src/fetcher.ts`, `src/main.ts`), and update any imports that reference it.
-
-### New default Markdown processor: Sätteri
+### Changed: Sätteri is the default Markdown processor
 
 <SourcePR number="16966" title="feat: make Sätteri the default Markdown pipeline" />
 
@@ -216,7 +196,7 @@ Astro now renders your `.md` and `.mdx` files with [Sätteri](https://satteri.br
 
 #### What should I do?
 
-If you don't use remark or rehype plugins, you don't need to do anything. Your Markdown and MDX will now be rendered by Sätteri, which applies GitHub-Flavored Markdown and SmartyPants just like before.
+If you don't use remark or rehype plugins, you don't need to do anything. Your Markdown and MDX will now be rendered by Sätteri, which applies GitHub Flavored Markdown and SmartyPants just like before.
 
 If you depend on remark and rehype plugins, you can port them to [Sätteri MDAST or HAST plugins](https://satteri.bruits.org/docs/plugins/). If you depend on recma plugins, or if you are not yet ready or able to port your remark and rehype plugins, you can [stay on the `unified()` pipeline](/en/guides/markdown-content/#setting-up-a-markdown-processor).
 
@@ -260,7 +240,7 @@ To keep using unified plugins:
 
 The deprecated `markdown.remarkPlugins`, `markdown.rehypePlugins`, and `markdown.remarkRehype` options still work, but now also require `@astrojs/markdown-remark` to be installed.
 
-### New default whitespace handling: `compressHTML: 'jsx'`
+### Changed: `compressHTML` uses JSX whitespace handling by default
 
 <SourcePR number="16965" title="feat: make jsx whitespace handling the default" />
 
@@ -330,6 +310,8 @@ Projects now containing these removed features will be unable to build, and ther
 
 ### Removed: `@astrojs/db`
 
+<SourcePR number="17010" title="feat: remove `@astrojs/db`" />
+
 The `@astrojs/db` package has been removed in Astro v7.0 and is no longer maintained.
 
 #### What should I do?
@@ -382,3 +364,36 @@ Replace any occurrence of the other APIs using the [lifecycle event names](/en/r
 ```
 
 <ReadMore>Learn more about all utilities available in the [View Transitions Router API Reference](/en/reference/modules/astro-transitions/).</ReadMore>
+
+## Other breaking changes
+
+The following changes are considered breaking changes in Astro v7.0. Breaking changes may or may not provide temporary backwards compatibility. If you were using these features, you may have to update your code as recommended in each entry.
+
+### Reserved: `src/fetch.ts` filename
+
+<SourcePR number="16877" title="Unflag advanced routing" />
+
+In Astro v6.x, `src/fetch.ts` had no special meaning. The experimental advanced routing used `src/app.ts` by default.
+
+Astro v7.0 enables [advanced routing](/en/guides/routing/#advanced-routing) by default. This uses `src/fetch.ts` (or `src/fetch.js`) as a special filename, like `src/middleware.ts`. Astro will automatically import this file to configure routing behavior.
+
+If your project already has a `src/fetch.ts` file used for other purposes, Astro will attempt to process it as an advanced routing configuration. This could cause unexpected errors.
+
+#### What should I do?
+
+If you have an existing `src/fetch.ts` file that is not related to advanced routing, you have two options:
+
+* **Configure [`fetchFile`](/en/reference/configuration-reference/#fetchfile)**: you can specify a different file name in your `src/` folder, without its extension, or `null` to disable advanced routing. This is useful if you want to keep using `src/fetch.ts` for another purpose, or don't need advanced routing features:
+
+    ```js title="astro.config.mjs" ins={5}
+    import { defineConfig } from 'astro/config';
+
+    export default defineConfig({
+      // use src/router.ts for advanced routing configuration:
+      fetchFile: 'router',
+      // or disable advanced routing entirely:
+      // fetchFile: null,
+    });
+    ```
+
+* **Rename your file** to something else (e.g. `src/fetcher.ts`, `src/main.ts`), and update any imports that reference it.
