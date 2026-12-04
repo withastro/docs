@@ -1,0 +1,656 @@
+---
+title: Referencia de la API de Unified
+sidebar:
+  label: 'Unified'
+i18nReady: true
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 3
+---
+import Since from '~/components/Since.astro';
+import ReadMore from '~/components/ReadMore.astro';
+
+Astro ofrece compatibilidad opcional con [unified](https://unifiedjs.com/), un popular ecosistema de Markdown, mediante el paquete `@astrojs/markdown-remark`. Esto te permite personalizar y ampliar el proceso de renderizado utilizando plugins de remark y rehype. También ofrece un conjunto de funciones auxiliares y tipos útiles al crear integraciones o plugins.
+
+Para ver funcionalidades y ejemplos de uso, consulta [procesadores de Markdown](/es/guides/markdown-content/#markdown-processors) en la guía de Markdown.
+
+## Importaciones desde `@astrojs/markdown-remark`
+
+Las siguientes funciones auxiliares se importan desde `@astrojs/markdown-remark`:
+
+```ts
+import {
+  createMarkdownProcessor,
+  isUnifiedProcessor,
+  parseFrontmatter,
+  rehypeHeadingIds,
+  unified,
+} from "@astrojs/markdown-remark";
+```
+
+### `createMarkdownProcessor()`
+
+<p>
+
+**Tipo:** <code>(opts?: <a href="#astromarkdownoptions">AstroMarkdownOptions</a>) => Promise\<<a href="#markdownrenderer">MarkdownRenderer</a>\></code><br />
+<Since v="3.2.0" pkg="@astrojs/markdown-remark" />
+</p>
+
+Crea un renderizador de Markdown independiente basado en unified. Esto es útil cuando necesitas renderizar Markdown de forma independiente del [`markdown.processor` configurado](/es/reference/configuration-reference/#markdownprocessor) en el proyecto.
+
+```ts title="src/utils/markdown.ts"
+import { createMarkdownProcessor } from "@astrojs/markdown-remark";
+
+const processor = await createMarkdownProcessor();
+const { code, metadata } = await processor.render("# Hello world");
+```
+
+### `isUnifiedProcessor()`
+
+<p>
+
+**Tipo:** `(p: { name: string; }) => boolean`<br />
+<Since v="7.2.0" pkg="@astrojs/markdown-remark" />
+</p>
+
+Determina si el procesador de Markdown indicado es unified. Esto es útil cuando necesitas comprobar el tipo de un procesador antes de aplicar lógica específica de unified.
+
+El siguiente ejemplo comprueba, dentro de una integración, si el procesador de Markdown configurado es unified:
+
+```ts title="src/integrations/my-integration.ts" {9-11}
+import { isUnifiedProcessor } from "@astrojs/markdown-remark";
+import type { AstroIntegration } from "astro";
+
+export default function myIntegration(): AstroIntegration {
+  return {
+    name: "my-integration",
+    hooks: {
+      "astro:config:done": ({ config }) => {
+        if (isUnifiedProcessor(config.markdown.processor)) {
+          // Aplica aquí la lógica específica de unified
+        }
+      },
+    },
+  };
+}
+```
+
+### `rehypeHeadingIds()`
+
+<p>
+
+**Tipo:** <code><a href="#rehypeplugin">RehypePlugin</a></code><br />
+<Since v="1.2.0" pkg="@astrojs/markdown-remark" />
+</p>
+
+Genera y recopila los ID de encabezado para todos los encabezados del contenido Markdown. Esto hace que estén [disponibles al importar o renderizar contenido Markdown](/es/guides/markdown-content/#available-properties).
+
+<ReadMore>Consulta [ID de encabezados y plugins](/es/guides/markdown-content/#heading-ids-and-plugins) en la guía de Markdown para ver un ejemplo de uso.</ReadMore>
+
+### `unified()`
+
+<p>
+
+**Tipo:** <code>(options?: <a href="#opciones">UnifiedProcessorOptions</a>) => <a href="#markdownprocessor">MarkdownProcessor</a></code><br />
+<Since v="7.2.0" pkg="@astrojs/markdown-remark" />
+</p>
+
+Crea un procesador basado en unified para renderizar archivos `.md` y `.mdx`. Pásalo a [`markdown.processor`](/es/reference/configuration-reference/#markdownprocessor) para usar unified como procesador de Markdown predeterminado.
+
+<ReadMore>Aprende más sobre [configurar un procesador de Markdown](/es/guides/markdown-content/#setting-up-a-markdown-processor) y [usar plugins de remark y rehype](/es/guides/markdown-content/#markdown-processor-plugins) con ejemplos.</ReadMore>
+
+#### Opciones
+
+<p>
+
+**Tipo:** `UnifiedProcessorOptions`
+</p>
+
+Puedes personalizar el comportamiento del procesador unified con las siguientes opciones.
+
+##### `options.remarkPlugins`
+
+<p>
+
+**Tipo:** [`RemarkPlugins`](#remarkplugins)<br />
+**Por defecto:** `[]`
+</p>
+
+Pasa [plugins de remark](https://github.com/remarkjs/remark#plugins) para personalizar cómo se compila tu Markdown. Puedes importar y aplicar la función del plugin (recomendado), o pasar el nombre del plugin como una cadena de texto.
+
+El siguiente ejemplo pasa el plugin [`remark-toc`](https://www.npmjs.com/package/remark-toc), con una opción `heading` personalizada, al procesador unified:
+
+```js title="astro.config.mjs" {3,8}
+import { defineConfig } from "astro/config";
+import { unified } from "@astrojs/markdown-remark";
+import remarkToc from "remark-toc";
+
+export default defineConfig({
+  markdown: {
+    processor: unified({
+      remarkPlugins: [[remarkToc, { heading: "contents" }]],
+    }),
+  },
+});
+```
+
+##### `options.rehypePlugins`
+
+<p>
+
+**Tipo:** [`RehypePlugins`](#rehypeplugins)<br />
+**Por defecto:** `[]`
+</p>
+
+Pasa [plugins de rehype](https://github.com/rehypejs/rehype#plugins) para personalizar cómo se genera tu HTML a partir del contenido en Markdown. Puedes importar y aplicar la función del plugin (recomendado), o pasar el nombre del plugin como una cadena de texto.
+
+El siguiente ejemplo pasa el plugin [`rehype-accessible-emojis`](https://www.npmjs.com/package/rehype-accessible-emojis) al procesador unified:
+
+```js title="astro.config.mjs" {3,8}
+import { defineConfig } from "astro/config";
+import { unified } from "@astrojs/markdown-remark";
+import { rehypeAccessibleEmojis } from "rehype-accessible-emojis";
+
+export default defineConfig({
+  markdown: {
+    processor: unified({
+      rehypePlugins: [rehypeAccessibleEmojis],
+    }),
+  },
+});
+```
+
+##### `options.remarkRehype`
+
+<p>
+
+**Tipo:** [`RemarkRehype`](#remarkrehype)
+</p>
+
+Pasa opciones al plugin [`remark-rehype`](https://github.com/remarkjs/remark-rehype) para controlar cómo se transforma el Markdown en HTML.
+
+El siguiente ejemplo personaliza las etiquetas de las notas al pie:
+
+```js title="astro.config.mjs" {7-10}
+import { defineConfig } from "astro/config";
+import { unified } from "@astrojs/markdown-remark";
+
+export default defineConfig({
+  markdown: {
+    processor: unified({
+      remarkRehype: {
+        footnoteLabel: "Footnotes",
+        footnoteBackLabel: "Back to reference 1",
+      },
+    }),
+  },
+});
+```
+
+##### `options.recmaPlugins`
+
+<p>
+
+**Tipo:** `PluggableList`<br />
+**Por defecto:** `[]`
+</p>
+
+Pasa [plugins de recma](https://github.com/mdx-js/recma#plugins) para personalizar la salida [estree](https://github.com/estree/estree) de tus [archivos MDX](/es/guides/integrations-guide/mdx/). Esto es útil para modificar o inyectar variables de JavaScript.
+
+```js title="astro.config.mjs" {3,8}
+import { defineConfig } from "astro/config";
+import { unified } from "@astrojs/markdown-remark";
+import myRecmaPlugin from "./my-recma-plugin.mjs";
+
+export default defineConfig({
+  markdown: {
+    processor: unified({
+      recmaPlugins: [myRecmaPlugin],
+    }),
+  },
+});
+```
+
+Puedes [usar AST Explorer](https://astexplorer.net/) para experimentar con salidas estree y probar [`estree-util-visit`](https://unifiedjs.com/explore/package/estree-util-visit/) para buscar entre nodos de JavaScript.
+
+##### `options.gfm`
+
+<p>
+
+**Tipo:** `boolean`<br />
+**Por defecto:** `true`
+</p>
+
+Indica si se habilita o deshabilita la compatibilidad con [GitHub-flavored Markdown (GFM)](https://github.com/remarkjs/remark-gfm).
+
+Para deshabilitarla, establece la opción `gfm` en `false`:
+
+```js title="astro.config.mjs" {7}
+import { defineConfig } from "astro/config";
+import { unified } from "@astrojs/markdown-remark";
+
+export default defineConfig({
+  markdown: {
+    processor: unified({
+      gfm: false,
+    }),
+  },
+});
+```
+
+<ReadMore>Aprende más sobre el uso de [GitHub Flavored Markdown](/es/guides/markdown-content/#github-flavored-markdown) en Astro.</ReadMore>
+
+##### `options.smartypants`
+
+<p>
+
+**Tipo:** <code>boolean | <a href="#smartypants">Smartypants</a></code><br />
+**Por defecto:** `true`
+</p>
+
+Indica si se debe usar el [formateador SmartyPants](https://daringfireball.net/projects/smartypants/) para transformar comillas rectas en comillas tipográficas, guiones en semirrayas o rayas y tres puntos en puntos suspensivos.
+
+Puedes desactivarlo o proporcionar un objeto de configuración con las [propiedades compatibles con `retext-smartypants`](https://github.com/retextjs/retext-smartypants#fields) para personalizar su comportamiento.
+
+El siguiente ejemplo desactiva la compatibilidad con la puntuación inteligente:
+
+```js title="astro.config.mjs" {7}
+import { defineConfig } from "astro/config";
+import { unified } from "@astrojs/markdown-remark";
+
+export default defineConfig({
+  markdown: {
+    processor: unified({
+      smartypants: false,
+    }),
+  },
+});
+```
+
+<ReadMore>Aprende más sobre cómo configurar la [puntuación inteligente](/es/guides/markdown-content/#smart-punctuation) en la guía de Markdown.</ReadMore>
+
+## Tipos de `@astrojs/markdown-remark`
+
+Los siguientes tipos se importan desde `@astrojs/markdown-remark`:
+
+```ts
+import type {
+  AstroMarkdownOptions,
+  MarkdownHeading,
+  MarkdownProcessor,
+  MarkdownRenderOptions,
+  MarkdownRenderResult,
+  MarkdownRenderer,
+  RehypePlugin,
+  RehypePlugins,
+  RemarkPlugin,
+  RemarkPlugins,
+  RemarkRehype,
+  ShikiConfig,
+  Smartypants,
+  SyntaxHighlightConfig,
+  SyntaxHighlightConfigType,
+} from "@astrojs/markdown-remark";
+```
+
+### `AstroMarkdownOptions`
+
+<p>
+
+**Tipo:** `{ syntaxHighlight?: SyntaxHighlightConfig | SyntaxHighlightConfigType | false; shikiConfig?: ShikiConfig; image?: { domains?: string[]; remotePatterns?: RemotePattern[]; }; }`<br />
+<Since v="7.2.0" pkg="@astrojs/markdown-remark" />
+</p>
+
+Describe la configuración del procesador de Markdown. Contiene todas las [opciones de `markdown`](/es/reference/configuration-reference/#markdown-options) más las siguientes.
+
+#### `AstroMarkdownOptions.image`
+
+<p>
+
+**Tipo:** <code>\{ domains?: string[]; remotePatterns?: <a href="/es/reference/modules/astro-assets/#remotepattern">RemotePattern[]</a>; \}</code>
+</p>
+
+Especifica la configuración de imágenes para el procesador de Markdown.
+
+##### `AstroMarkdownOptions.image.domains`
+
+<p>
+
+**Tipo:** `string[]`
+</p>
+
+Consulta [`image.domains`](/es/reference/configuration-reference/#imagedomains) en la referencia de configuración.
+
+##### `AstroMarkdownOptions.image.remotePatterns`
+
+<p>
+
+**Tipo:** <code><a href="/es/reference/modules/astro-assets/#remotepattern">RemotePattern[]</a></code>
+</p>
+
+Consulta [`image.remotePatterns`](/es/reference/configuration-reference/#imageremotepatterns) en la referencia de configuración.
+
+### `MarkdownHeading`
+
+<p>
+
+**Tipo:** `{ depth: number; slug: string; text: string; }`<br />
+<Since v="7.2.0" pkg="@astrojs/markdown-remark" />
+</p>
+
+Representa un encabezado en un documento Markdown o MDX.
+
+#### `MarkdownHeading.depth`
+
+<p>
+
+**Tipo:** `number`
+</p>
+
+El nivel del encabezado, desde `1` (`<h1>`) hasta `6` (`<h6>`).
+
+#### `MarkdownHeading.slug`
+
+<p>
+
+**Tipo:** `string`
+</p>
+
+Especifica el slug generado que se usa como atributo `id` para los enlaces de ancla.
+
+#### `MarkdownHeading.text`
+
+<p>
+
+**Tipo:** `string`
+</p>
+
+Contiene el contenido de texto renderizado del encabezado.
+
+### `MarkdownProcessor`
+
+<p>
+
+**Tipo:** `object`<br />
+<Since v="7.2.0" pkg="@astrojs/markdown-remark" />
+</p>
+
+Describe el [`markdown.processor` configurado](/es/reference/configuration-reference/#markdownprocessor). Esto es útil cuando quieres indicar que una variable acepta cualquier [procesador de Markdown integrado](/es/guides/markdown-content/#markdown-processors).
+
+### `MarkdownRenderOptions`
+
+<p>
+
+**Tipo:** `{ fileURL?: URL; frontmatter?: Record<string, any>; }`<br />
+<Since v="7.2.0" pkg="@astrojs/markdown-remark" />
+</p>
+
+Describe las opciones disponibles al renderizar contenido Markdown.
+
+#### `MarkdownRenderOptions.fileURL`
+
+<p>
+
+**Tipo:** `URL`
+</p>
+
+Especifica la URL del archivo Markdown que se está renderizando.
+
+#### `MarkdownRenderOptions.frontmatter`
+
+<p>
+
+**Tipo:** `Record<string, any>`
+</p>
+
+Proporciona los datos de frontmatter para el contenido Markdown.
+
+### `MarkdownRenderResult`
+
+<p>
+
+**Tipo:** <code>\{ code: string; metadata: \{ headings: <a href="#markdownheading">MarkdownHeading</a>[]; localImagePaths: string[]; remoteImagePaths: string[]; frontmatter: Record\<string, any\>; \}; \}</code><br />
+<Since v="7.2.0" pkg="@astrojs/markdown-remark" />
+</p>
+
+Describe un archivo Markdown renderizado.
+
+#### `MarkdownRenderResult.code`
+
+<p>
+
+**Tipo:** `string`
+</p>
+
+Contiene el código HTML renderizado.
+
+#### `MarkdownRenderResult.metadata`
+
+<p>
+
+**Tipo:** <code>\{ headings: <a href="#markdownheading">MarkdownHeading</a>[]; localImagePaths: string[]; remoteImagePaths: string[]; frontmatter: Record\<string, any\>; \}</code>
+</p>
+
+Describe los metadatos asociados con el contenido renderizado.
+
+##### `MarkdownRenderResult.metadata.headings`
+
+<p>
+
+**Tipo:** <code><a href="#markdownheading">MarkdownHeading</a>[]</code>
+</p>
+
+Una lista de encabezados extraídos.
+
+##### `MarkdownRenderResult.metadata.localImagePaths`
+
+<p>
+
+**Tipo:** `string[]`
+</p>
+
+Un array de rutas de imágenes locales referenciadas en el contenido renderizado.
+
+##### `MarkdownRenderResult.metadata.remoteImagePaths`
+
+<p>
+
+**Tipo:** `string[]`
+</p>
+
+Un array de rutas de imágenes remotas referenciadas en el contenido renderizado.
+
+##### `MarkdownRenderResult.metadata.frontmatter`
+
+<p>
+
+**Tipo:** `Record<string, any>`
+</p>
+
+El frontmatter pasado al renderizador.
+
+### `MarkdownRenderer`
+
+<p>
+
+**Tipo:** <code>\{ render: (content: string, opts?: <a href="#markdownrenderoptions">MarkdownRenderOptions</a>) => Promise\<<a href="#markdownrenderresult">MarkdownRenderResult</a>\>; \}</code><br />
+<Since v="7.2.0" pkg="@astrojs/markdown-remark" />
+</p>
+
+Especifica la interfaz implementada por un [procesador de Markdown independiente](#createmarkdownprocessor).
+
+#### `MarkdownRenderer.render()`
+
+<p>
+
+**Tipo:** <code>(content: string, opts?: <a href="#markdownrenderoptions">MarkdownRenderOptions</a>) => Promise\<<a href="#markdownrenderresult">MarkdownRenderResult</a>\></code>
+</p>
+
+Genera el HTML renderizado y los metadatos para el contenido Markdown proporcionado. Puedes personalizar el proceso de renderizado pasando opciones como segundo argumento.
+
+### `RehypePlugin`
+
+<p>
+
+**Tipo:** <code>Plugin\<PluginParameters, <a href="https://github.com/syntax-tree/hast#root">HastRoot</a>\></code><br />
+<Since v="7.2.0" pkg="@astrojs/markdown-remark" />
+</p>
+
+Define un [plugin de rehype](https://github.com/rehypejs/rehype) en el ecosistema unified.
+
+### `RehypePlugins`
+
+<p>
+
+**Tipo:** <code>(string | [string, any] | <a href="#rehypeplugin">RehypePlugin</a> | [<a href="#rehypeplugin">RehypePlugin</a>, any])[]</code><br />
+<Since v="7.2.0" pkg="@astrojs/markdown-remark" />
+</p>
+
+Una lista de [plugins de rehype](https://github.com/rehypejs/rehype) para personalizar la salida HTML generada a partir del contenido Markdown. Cada entrada es un plugin importado o el nombre del paquete que Astro debe importar automáticamente.
+
+### `RemarkPlugin`
+
+<p>
+
+**Tipo:** <code>Plugin\<PluginParameters, <a href="https://github.com/syntax-tree/mdast#root">MdastRoot</a>\></code><br />
+<Since v="7.2.0" pkg="@astrojs/markdown-remark" />
+</p>
+
+Define un [plugin de remark](https://github.com/remarkjs/remark) en el ecosistema unified.
+
+### `RemarkPlugins`
+
+<p>
+
+**Tipo:** <code>(string | [string, any] | <a href="#remarkplugin">RemarkPlugin</a> | [<a href="#remarkplugin">RemarkPlugin</a>, any])[]</code><br />
+<Since v="7.2.0" pkg="@astrojs/markdown-remark" />
+</p>
+
+Una lista de [plugins de remark](https://github.com/remarkjs/remark) para personalizar el procesamiento de Markdown. Cada entrada es un plugin importado o el nombre del paquete que Astro debe importar automáticamente.
+
+### `RemarkRehype`
+
+<p>
+
+**Tipo:** `Record<string, unknown>`<br />
+<Since v="7.2.0" pkg="@astrojs/markdown-remark" />
+</p>
+
+Especifica las opciones que se pasan al plugin [`remark-rehype`](https://github.com/remarkjs/remark-rehype).
+
+### `ShikiConfig`
+
+<p>
+
+**Tipo:** `object`<br />
+<Since v="7.2.0" pkg="@astrojs/markdown-remark" />
+</p>
+
+Describe las opciones para [configurar el resaltador de sintaxis Shiki](/es/reference/configuration-reference/#markdownshikiconfig).
+
+<ReadMore>Aprende más sobre el [resaltado de sintaxis](/es/guides/syntax-highlighting/) con ejemplos de uso.</ReadMore>
+
+#### `ShikiConfig.langs`
+
+<p>
+
+**Tipo:** `LanguageRegistration[]`
+</p>
+
+Una lista de [lenguajes de Shiki](https://shiki.style/languages) para habilitar en el resaltador de sintaxis.
+
+#### `ShikiConfig.langAlias`
+
+<p>
+
+**Tipo:** `Record<string, string>`
+</p>
+
+Define alias personalizados para asignar a un ID de lenguaje de Shiki.
+
+Consulta [alias de lenguaje de Shiki](https://shiki.style/guide/load-lang#custom-language-aliases) para obtener más información.
+
+#### `ShikiConfig.theme`
+
+<p>
+
+**Tipo:** `ThemePresets | ThemeRegistration | ThemeRegistrationRaw`
+</p>
+
+Especifica el tema predeterminado para el resaltado de sintaxis. Puede ser un [tema incluido en Shiki](https://shiki.style/themes#bundled-themes) o un [tema personalizado de Shiki](https://shiki.style/guide/load-theme).
+
+<ReadMore>Aprende más sobre la [configuración de un tema predeterminado en Shiki](/es/guides/syntax-highlighting/#configuración-de-un-tema-predeterminado-en-shiki) con ejemplos de uso.</ReadMore>
+
+#### `ShikiConfig.themes`
+
+<p>
+
+**Tipo:** `Record<string, ThemePresets | ThemeRegistration | ThemeRegistrationRaw>`
+</p>
+
+Un objeto que asigna nombres de temas a sus correspondientes configuraciones de tema de Shiki.
+
+<ReadMore>Aprende cómo [configurar temas para modo claro y oscuro](/es/guides/syntax-highlighting/#configuración-de-temas-para-modo-claro-y-oscuro) con ejemplos de uso.</ReadMore>
+
+#### `ShikiConfig.defaultColor`
+
+<p>
+
+**Tipo:** `'light' | 'dark' | string | false`
+</p>
+
+Especifica el tema predeterminado que se usará cuando se defina `ShikiConfig.themes`.
+
+#### `ShikiConfig.wrap`
+
+<p>
+
+**Tipo:** `boolean | null`
+</p>
+
+Indica si se evita el desplazamiento horizontal ajustando las líneas largas.
+
+#### `ShikiConfig.transformers`
+
+<p>
+
+**Tipo:** `ShikiTransformer[]`
+</p>
+
+Una lista de [transformadores de Shiki](https://shiki.style/guide/transformers) para personalizar el HTML generado.
+
+<ReadMore>Aprende cómo [aplicar `transformers` a `<Code />`](/es/guides/syntax-highlighting/#transformers) cuando solo los necesites para bloques de código específicos.</ReadMore>
+
+### `Smartypants`
+
+<p>
+
+**Tipo:** `object`<br />
+<Since v="7.2.0" pkg="@astrojs/markdown-remark" />
+</p>
+
+Describe las [opciones de configuración para `retext-smartypants`](https://github.com/retextjs/retext-smartypants#options).
+
+<ReadMore>Aprende más sobre el uso de la [puntuación inteligente](/es/guides/markdown-content/#smart-punctuation) en Astro.</ReadMore>
+
+### `SyntaxHighlightConfig`
+
+<p>
+
+**Tipo:** <code>\{ type: <a href="#syntaxhighlightconfigtype">SyntaxHighlightConfigType</a>; excludeLangs?: string[]; \}</code><br />
+<Since v="7.2.0" pkg="@astrojs/markdown-remark" />
+</p>
+
+Especifica el [resaltador de sintaxis configurado](/es/reference/configuration-reference/#markdownsyntaxhighlighttype) y los [lenguajes que se excluyen del resaltado](/es/reference/configuration-reference/#markdownsyntaxhighlightexcludelangs).
+
+<ReadMore>Aprende más sobre el uso del [resaltado de sintaxis](/es/guides/syntax-highlighting/) con ejemplos de uso.</ReadMore>
+
+### `SyntaxHighlightConfigType`
+
+<p>
+
+**Tipo:** `'shiki' | 'prism'`<br />
+<Since v="7.2.0" pkg="@astrojs/markdown-remark" />
+</p>
+
+Una unión de los resaltadores de sintaxis compatibles con Astro.
