@@ -1,0 +1,292 @@
+---
+title: Referencia de la API de middleware
+sidebar:
+  label: 'astro:middleware'
+i18nReady: true
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 3
+---
+import Since from '~/components/Since.astro';
+import ReadMore from '~/components/ReadMore.astro';
+
+<p><Since v="2.6.0" /></p>
+
+El middleware te permite interceptar solicitudes y respuestas e inyectar comportamientos dinámicamente cada vez que una página o un endpoint está a punto de renderizarse. Para ver funcionalidades y ejemplos de uso, [consulta nuestra guía de middleware](/es/guides/middleware/).
+
+## Importaciones desde `astro:middleware`
+
+Las siguientes funciones auxiliares se importan desde el módulo virtual de middleware:
+
+```js
+import {
+  defineMiddleware,
+  sequence,
+} from 'astro:middleware';
+```
+
+### `defineMiddleware()`
+
+<p>
+
+**Tipo:** <code>(fn: <a href="#middlewarehandler">MiddlewareHandler</a>) => MiddlewareHandler</code>
+</p>
+
+Una función para definir una función de middleware con seguridad de tipos. Cuando usas esta utilidad, los argumentos [`context`](#context) y [`next()`](#next) se tipan automáticamente, y obtendrás un error de TypeScript si intentas devolver un [valor no admitido en tu middleware](#middlewarehandler).
+
+```ts title="src/middleware.ts"
+import { defineMiddleware } from "astro:middleware";
+
+export const onRequest = defineMiddleware((context, next) => {
+  /* lógica de tu middleware */
+});
+```
+
+### `sequence()`
+
+<p>
+
+**Tipo:** <code>(...handlers: <a href="#middlewarehandler">MiddlewareHandler</a>[]) => MiddlewareHandler</code>
+</p>
+
+Una función que acepta funciones de middleware como argumentos y las ejecuta en el orden en que se pasan.
+
+```js title="src/middleware.js"
+import { sequence } from "astro:middleware";
+
+async function validation(context, next) {/* ... */}
+async function auth(context, next) {/* ... */}
+async function greeting(context, next) {/* ... */}
+
+export const onRequest = sequence(validation, auth, greeting);
+```
+
+## Importaciones desde `astro/middleware`
+
+Las siguientes funciones auxiliares pueden importarse desde el módulo estándar de middleware cuando creas una [integración de Astro](/es/reference/integrations-reference/):
+
+```js
+import {
+  createContext,
+  defineMiddleware,
+  sequence,
+  trySerializeLocals,
+} from "astro/middleware";
+```
+
+### `createContext()`
+
+<p>
+
+**Tipo:** <code>(context: <a href="#createcontext-1">CreateContext</a>) => <a href="/es/reference/api-reference/">APIContext</a></code><br />
+<Since v="2.8.0" />
+</p>
+
+Una API de bajo nivel para crear un [`APIContext`](/es/reference/api-reference/) y pasarlo a la [función `onRequest()`](#onrequest) de un middleware de Astro.
+
+Esta función puede ser utilizada por integraciones y adaptadores para ejecutar el middleware de Astro de forma programática.
+
+### `defineMiddleware()`
+
+Consulta [`defineMiddleware()`](#definemiddleware) de `astro:middleware`.
+
+### `sequence()`
+
+Consulta [`sequence()`](#sequence) de `astro:middleware`.
+
+### `trySerializeLocals()`
+
+<p>
+
+**Tipo:** `(value: unknown) => string`<br />
+<Since v="2.8.0" />
+</p>
+
+Una API de bajo nivel que recibe cualquier valor e intenta devolver una versión serializada (una cadena de texto) de este. Si el valor no puede serializarse, la función lanzará un error en tiempo de ejecución.
+
+## Tipos de `astro/middleware`
+
+Los siguientes tipos se importan desde el módulo estándar de middleware:
+
+```js
+import type {
+  CreateContext,
+} from "astro/middleware";
+```
+
+### `CreateContext`
+
+<p>
+
+**Tipo:** `{ request: Request; params?: Params; userDefinedLocales?: string[]; defaultLocale: string; locals: App.Locals; clientAddress?: string }`<br />
+<Since v="2.8.0" />
+</p>
+
+Un objeto para [crear un contexto](#createcontext) que se pasará a un middleware de Astro. Contiene las siguientes propiedades:
+
+#### `CreateContext.request`
+
+<p>
+
+**Tipo:** `Request`
+</p>
+
+El objeto [`Request`](https://developer.mozilla.org/es/docs/Web/API/Request) entrante.
+
+#### `CreateContext.params`
+
+<p>
+
+**Tipo:** `Params`
+</p>
+
+Un objeto que contiene los parámetros opcionales que se pasarán a [`Astro.params`](/es/reference/api-reference/#params).
+
+#### `CreateContext.userDefinedLocales`
+
+<p>
+
+**Tipo:** `string[]`<br />
+<Since v="3.5.0" />
+</p>
+
+Una lista de configuraciones regionales admitidas definidas en la [configuración `i18n` del usuario](/es/reference/configuration-reference/#i18nlocales).
+
+#### `CreateContext.defaultLocale`
+
+<p>
+
+**Tipo:** `string`<br />
+<Since v="4.16.0" />
+</p>
+
+La configuración regional predeterminada definida en la [configuración `i18n` del usuario](/es/reference/configuration-reference/#i18ndefaultlocale).
+
+#### `CreateContext.locals`
+
+<p>
+
+**Tipo:** `App.Locals`<br />
+<Since v="5.0.0" />
+</p>
+
+Un objeto para almacenar información arbitraria desde un middleware, accesible para el usuario mediante [`Astro.locals`](/es/reference/api-reference/#locals).
+
+<ReadMore>Aprende más sobre [almacenar datos en `locals`](/es/guides/middleware/#storing-data-in-contextlocals) con ejemplos de uso.</ReadMore>
+
+
+#### `CreateContext.clientAddress`
+
+<p>
+
+**Tipo:** `string`<br />
+<Since v="6.0.0" />
+</p>
+
+La [dirección IP](https://es.wikipedia.org/wiki/Direcci%C3%B3n_IP) de la solicitud.
+
+Debe ser proporcionada por el adaptador o la plataforma desde una fuente de confianza (p. ej., la dirección del socket o una cabecera proporcionada por la plataforma).
+
+Si no se proporciona, acceder a `clientAddress` lanzará un error.
+
+## Tipos de `astro`
+
+```js
+import type {
+  MiddlewareHandler,
+  MiddlewareNext,
+  RewritePayload,
+} from "astro";
+```
+
+### `MiddlewareHandler`
+
+<p>
+
+**Tipo:** <code>(context: <a href="/es/reference/api-reference/">APIContext</a>, next: <a href="#middlewarenext">MiddlewareNext</a>) => Promise\<Response\> | Response | Promise\<void\> | void</code>
+</p>
+
+Representa una función de middleware de Astro. Los handlers de middleware reciben dos argumentos y pueden devolver un objeto `Response` directamente o llamar a `next()` para invocar el siguiente middleware de la cadena. Como alternativa, puedes usar [`defineMiddleware()`](#definemiddleware) para obtener seguridad de tipos en tu middleware.
+
+El siguiente ejemplo importa el tipo `MiddlewareHandler` para obtener seguridad de tipos en la función [`onRequest()`](#onrequest):
+
+```ts title="src/middleware.ts"
+import type { MiddlewareHandler } from "astro";
+
+export const onRequest: MiddlewareHandler = (context, next) => {
+  /* la lógica del middleware */
+};
+```
+
+Un handler de middleware recibe las siguientes propiedades:
+
+#### `context`
+
+<p>
+
+**Tipo:** [`APIContext`](/es/reference/api-reference/)
+</p>
+
+Un objeto de [contexto de Astro](/es/reference/api-reference/) que refleja muchas de las propiedades globales de `Astro`.
+
+#### `next()`
+
+<p>
+
+**Tipo:** [`MiddlewareNext`](#middlewarenext)<br />
+</p>
+
+Una función que llama a todos los middleware siguientes de la cadena y devuelve un objeto `Response`. Por ejemplo, otro middleware podría modificar el cuerpo HTML de una respuesta, y esperar el resultado de `next()` permitiría a tu middleware responder a esos cambios.
+
+Desde Astro v4.13.0, `next()` acepta un parámetro opcional de ruta de URL en forma de cadena de texto, `URL` o `Request` para [reescribir](/es/guides/routing/#reescrituras) la solicitud actual sin volver a activar una nueva fase de renderizado.
+
+El siguiente ejemplo usa `next()` para servir contenido desde una ruta diferente cuando la ruta actual coincide con `/old-path`:
+
+```ts title="src/middleware.ts"
+import type { MiddlewareHandler } from "astro";
+
+export const onRequest: MiddlewareHandler = (context, next) => {
+  if (context.url.pathname === '/old-path') {
+    return next('/new-path');
+  }
+  return next();
+};
+```
+
+### `MiddlewareNext`
+
+<p>
+
+**Tipo:** <code>(rewritePayload?: <a href="#rewritepayload">RewritePayload</a>) => Promise\<Response\></code><br />
+</p>
+
+Representa la [función `next()`](#next) que se pasa a los handlers de middleware.
+
+### `RewritePayload`
+
+<p>
+
+**Tipo:** `string | URL | Request`<br />
+<Since v="4.13.0" />
+</p>
+
+Representa el destino de una [reescritura](/es/guides/routing/#reescrituras) cuando se pasa a la función [`next()`](#next).
+
+## Exportaciones de middleware
+
+Al definir el middleware de tu proyecto en `src/middleware.js`, exporta las siguientes funciones definidas por el usuario:
+
+### `onRequest()`
+
+**Tipo:** [`MiddlewareHandler`](#middlewarehandler)
+
+Una función exportada obligatoria en `src/middleware.js` que se llamará antes de renderizar cada página o ruta de API. Recibe dos argumentos: [`context`](#context) y [`next()`](#next). `onRequest()` debe devolver un objeto `Response`: ya sea directamente o llamando a `next()`.
+
+```js title="src/middleware.js"
+export function onRequest (context, next) {
+  // intercepta los datos de respuesta de una solicitud
+  // opcionalmente, transforma la respuesta
+  // devuelve un objeto Response directamente o el resultado de llamar a `next()`
+  return next();
+};
+```
