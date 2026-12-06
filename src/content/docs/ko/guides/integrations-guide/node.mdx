@@ -190,65 +190,110 @@ export default defineConfig({
 
 ### 미들웨어
 
-서버 엔트리포인트는 기본적으로 `./dist/server/entry.mjs`에 빌드됩니다. 이 모듈은 Node `request` 및 `response` 객체를 지원하는 모든 프레임워크와 함께 사용할 수 있는 `handler` 함수를 내보냅니다.
+[미들웨어 모드](#mode)는 [`handler()` 함수](#handler)를 내보내는 서버 엔트리포인트를 빌드합니다. 이를 통해 Astro 프로젝트를 기존 Node.js 서버(예: Express, Fastify)에 통합하여 요청 시 렌더링되는 라우트를 처리할 수 있습니다.
 
-예를 들어 Express의 경우:
+핸들러는 다른 모든 요청을 서버로 전달합니다. 즉, 서버가 [구성된 클라이언트 디렉터리](/ko/reference/configuration-reference/#buildclient)에 있는 파일(예: 사전 렌더링된 페이지 또는 이미지)을 전송해야 합니다. 또한 어떤 라우트와도 일치하지 않는 요청을 처리하거나, [`next()` 없이 핸들러를 호출](#handler)하여 사용자 정의 404 페이지를 렌더링해야 합니다.
 
-```js title="run-server.mjs"
-import express from 'express';
-import { handler as ssrHandler } from './dist/server/entry.mjs';
+다음 예시는 클라이언트 파일을 제공하고 다른 모든 요청에 대해 핸들러를 미들웨어로 사용하는 서버를 보여줍니다:
 
-const app = express();
-// astro.config.mjs 파일의 `base` 옵션에 따라 이를 변경하세요.
-// 일치해야 합니다. 기본값은 "/"입니다.
-const base = '/';
-app.use(base, express.static('dist/client/'));
-app.use(ssrHandler);
+<Tabs syncKey="node-server">
+  <TabItem label="Express">
+  ```js title="run-server.mjs"
+  import express from 'express';
+  import { handler as ssrHandler } from './dist/server/entry.mjs';
 
-app.listen(8080);
-```
+  const app = express();
+  // Astro 구성의 `base` 옵션과 동일한 값을 사용하세요.
+  const base = '/';
+  app.use(base, express.static('dist/client/'));
+  app.use(ssrHandler);
 
-또는 Fastify (>4)를 사용하면 다음과 같습니다.
+  app.listen(8080);
+  ```
+  </TabItem>
+  <TabItem label="Fastify">
+  ```js title="run-server.mjs"
+  import Fastify from 'fastify';
+  import fastifyMiddie from '@fastify/middie';
+  import fastifyStatic from '@fastify/static';
+  import { fileURLToPath } from 'node:url';
+  import { handler as ssrHandler } from './dist/server/entry.mjs';
 
-```js title="run-server.mjs"
-import Fastify from 'fastify';
-import fastifyMiddie from '@fastify/middie';
-import fastifyStatic from '@fastify/static';
-import { fileURLToPath } from 'node:url';
-import { handler as ssrHandler } from './dist/server/entry.mjs';
+  const app = Fastify({ logger: true });
 
-const app = Fastify({ logger: true });
+  await app
+    .register(fastifyStatic, {
+      root: fileURLToPath(new URL('./dist/client', import.meta.url)),
+    })
+    .register(fastifyMiddie);
+  app.use(ssrHandler);
 
-await app
-  .register(fastifyStatic, {
-    root: fileURLToPath(new URL('./dist/client', import.meta.url)),
-  })
-  .register(fastifyMiddie);
-app.use(ssrHandler);
+  app.listen({ port: 8080 });
+  ```
+  </TabItem>
+</Tabs>
 
-app.listen({ port: 8080 });
-```
+#### `handler()`
 
-또한 `Astro.locals` 또는 Astro 미들웨어를 통해 액세스할 객체를 전달할 수도 있습니다.
+<p>
 
-```js title="run-server.mjs"
-import express from 'express';
-import { handler as ssrHandler } from './dist/server/entry.mjs';
+**타입:** `(req: IncomingMessage, res: ServerResponse, next?: (err?: unknown) => void, locals?: object) => void | Promise<void>`
+</p>
 
-const app = express();
-app.use(express.static('dist/client/'));
-app.use((req, res, next) => {
-  const locals = {
-    title: 'New title',
-  };
+요청과 일치하는 프로젝트의 라우트를 렌더링하고 응답을 작성하는 함수입니다. 처음 두 인수로 요청의 Node.js [`IncomingMessage`](https://nodejs.org/api/http.html#class-httpincomingmessage) 및 [`ServerResponse`](https://nodejs.org/api/http.html#class-httpserverresponse)를 받습니다.
 
-  ssrHandler(req, res, next, locals);
-});
+세 번째 인수로 선택적 `next()` 함수를 제공할 수 있습니다. 이를 통해 서버가 Astro 프로젝트의 어떤 라우트와도 일치하지 않는 요청을 처리할 수 있습니다. 이 인수가 없으면 핸들러가 대신 [사용자 정의 404 페이지](/ko/basics/astro-pages/#사용자-정의-404-오류-페이지)를 렌더링합니다.
 
-app.listen(8080);
-```
+선택적인 네 번째 인수는 라우트 및 [Astro 미들웨어](/ko/guides/middleware/)에서 [`Astro.locals` 또는 `context.locals`](/ko/reference/api-reference/#locals)로 사용할 수 있는 객체입니다.
 
-미들웨어 모드는 파일 제공을 수행하지 않습니다. 이를 수행하려면 HTTP 프레임워크를 구성해야 합니다. 기본적으로 클라이언트 자산은 `./dist/client/`에 기록됩니다.
+다음 예시는 `next()`를 전달하고 핸들러에 `locals` 객체를 제공합니다:
+
+<Tabs syncKey="node-server">
+  <TabItem label="Express">
+  ```js title="run-server.mjs" "next" {7-9,11}
+  import express from 'express';
+  import { handler as ssrHandler } from './dist/server/entry.mjs';
+
+  const app = express();
+  app.use(express.static('dist/client/'));
+  app.use((req, res, next) => {
+    const locals = {
+      title: 'New title',
+    };
+
+    ssrHandler(req, res, next, locals);
+  });
+
+  app.listen(8080);
+  ```
+  </TabItem>
+  <TabItem label="Fastify">
+  ```js title="run-server.mjs" "next" {15-17,19}
+  import Fastify from 'fastify';
+  import fastifyMiddie from '@fastify/middie';
+  import fastifyStatic from '@fastify/static';
+  import { fileURLToPath } from 'node:url';
+  import { handler as ssrHandler } from './dist/server/entry.mjs';
+
+  const app = Fastify({ logger: true });
+
+  await app
+    .register(fastifyStatic, {
+      root: fileURLToPath(new URL('./dist/client', import.meta.url)),
+    })
+    .register(fastifyMiddie);
+  app.use((req, res, next) => {
+    const locals = {
+      title: 'New title',
+    };
+
+    ssrHandler(req, res, next, locals);
+  });
+
+  app.listen({ port: 8080 });
+  ```
+  </TabItem>
+</Tabs>
 
 ### Standalone
 
