@@ -1,0 +1,251 @@
+---
+title: Despliega tu sitio de Astro en Zerops
+description: Cómo desplegar tu sitio de Astro en la web usando Zerops.
+sidebar:
+  label: Zerops
+type: deploy
+logo: zerops
+supports: ['ssr', 'static']
+i18nReady: true
+---
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro'
+import { Steps } from '@astrojs/starlight/components';
+
+[Zerops](https://zerops.io/) es una plataforma en la nube pensada para desarrolladores que se puede usar para desplegar sitios de Astro tanto estáticos como con SSR.
+
+Esta guía te acompañará paso a paso para configurar y desplegar sitios de Astro tanto estáticos como con SSR en Zerops.
+
+
+:::tip[Inicio rápido de Astro x Zerops]
+
+¿Quieres probar Astro en Zerops sin instalar ni configurar nada? Usando los repositorios [Zerops x Astro - Static](https://github.com/zeropsio/recipe-astro-static) o [Zerops x Astro - SSR on Node.js](https://github.com/zeropsio/recipe-astro-nodejs) puedes desplegar un sitio de ejemplo de Astro con un solo clic.
+
+:::
+
+Ejecutar aplicaciones en Zerops requiere dos pasos:
+1. Crear un proyecto
+2. Activar el pipeline de compilación y despliegue
+
+:::note
+Un mismo proyecto de Zerops puede contener varios sitios de Astro.
+:::
+
+## Sitio estático de Astro en Zerops
+
+### Crear un proyecto y un servicio para Astro estático
+Los proyectos y servicios pueden añadirse mediante el asistente [`Project add`](https://app.zerops.io/dashboard/project-add) o importarse usando una estructura YAML:
+
+```yaml
+# consulta https://docs.zerops.io/references/import para ver la referencia completa
+project:
+  name: recipe-astro
+services:
+  - hostname: app
+    type: static
+```
+
+Esto creará un proyecto llamado `recipe-astro` con un servicio Static de Zerops llamado `app`.
+
+### Desplegar tu sitio estático de Astro
+
+Para indicarle a Zerops cómo compilar y ejecutar tu sitio, añade un archivo `zerops.yml` a tu repositorio:
+
+  <PackageManagerTabs>
+    <Fragment slot="npm">
+    ```yaml title="zerops.yml"
+    # consulta https://docs.zerops.io/zerops-yml/specification para ver la referencia completa
+    zerops:
+      - setup: app
+        build:
+          base: nodejs@20
+          buildCommands:
+            - npm i
+            - npm build
+          deployFiles:
+            - dist/~
+        run:
+          base: static
+    ```
+    </Fragment>
+    <Fragment slot="pnpm">
+    ```yaml title="zerops.yml"
+    # consulta https://docs.zerops.io/zerops-yml/specification para ver la referencia completa
+    zerops:
+      - setup: app
+        build:
+          base: nodejs@20
+          buildCommands:
+            - pnpm i
+            - pnpm build
+          deployFiles:
+            - dist/~
+        run:
+          base: static
+    ```
+    </Fragment>
+    <Fragment slot="yarn">
+    ```yaml title="zerops.yml"
+    # consulta https://docs.zerops.io/zerops-yml/specification para ver la referencia completa
+    zerops:
+      - setup: app
+        build:
+          base: nodejs@20
+          buildCommands:
+            - yarn
+            - yarn build
+          deployFiles:
+            - dist/~
+        run:
+          base: static
+    ```
+    </Fragment>
+  </PackageManagerTabs>
+
+Ahora puedes [activar el pipeline de compilación y despliegue usando la CLI de Zerops](#activar-el-pipeline-usando-la-cli-de-zerops-zcli) o conectando el servicio `app` con tu repositorio de [GitHub](https://docs.zerops.io/references/github-integration/) / [GitLab](https://docs.zerops.io/references/gitlab-integration) desde los detalles del servicio.
+
+
+## Sitio SSR de Astro en Zerops
+
+### Actualizar scripts
+
+Actualiza tu script `start` para ejecutar la salida del servidor generada por el adaptador de Node.
+
+```json title="package.json"
+"scripts": {
+  "start": "node ./dist/server/entry.mjs",
+}
+```
+
+### Crear un proyecto y un servicio para Astro SSR (Node.js)
+Los proyectos y servicios pueden añadirse mediante el asistente [`Project add`](https://app.zerops.io/dashboard/project-add) o importarse usando una estructura YAML:
+
+```yaml
+# consulta https://docs.zerops.io/references/import para ver la referencia completa
+project:
+  name: recipe-astro
+services:
+  - hostname: app
+    type: nodejs@20
+```
+
+Esto creará un proyecto llamado `recipe-astro` con un servicio Node.js de Zerops llamado `app`.
+
+### Desplegar tu sitio SSR de Astro
+
+Para indicarle a Zerops cómo compilar y ejecutar tu sitio usando el [adaptador oficial de Node.js para Astro](/es/guides/integrations-guide/node/) en modo `standalone`, añade un archivo `zerops.yml` a tu repositorio:
+
+
+  <PackageManagerTabs>
+    <Fragment slot="npm">
+    ```yaml title="zerops.yml"
+    # consulta https://docs.zerops.io/zerops-yml/specification para ver la referencia completa
+    zerops:
+      - setup: app
+        build:
+          base: nodejs@20
+          buildCommands:
+            - npm i
+            - npm run build
+          deployFiles:
+            - dist
+            - package.json
+            - node_modules
+        run:
+          base: nodejs@20
+          ports:
+            - port: 3000
+              httpSupport: true
+          envVariables:
+            PORT: 3000
+            HOST: 0.0.0.0
+          start: npm start
+    ```
+    </Fragment>
+    <Fragment slot="pnpm">
+    ```yaml title="zerops.yml"
+    # consulta https://docs.zerops.io/zerops-yml/specification para ver la referencia completa
+    zerops:
+      - setup: app
+        build:
+          base: nodejs@20
+          buildCommands:
+            - pnpm i
+            - pnpm run build
+          deployFiles:
+            - dist
+            - package.json
+            - node_modules
+        run:
+          base: nodejs@20
+          ports:
+            - port: 3000
+              httpSupport: true
+          envVariables:
+            PORT: 3000
+            HOST: 0.0.0.0
+          start: pnpm start
+    ```
+    </Fragment>
+    <Fragment slot="yarn">
+    ```yaml title="zerops.yml"
+    # consulta https://docs.zerops.io/zerops-yml/specification para ver la referencia completa
+    zerops:
+      - setup: app
+        build:
+          base: nodejs@20
+          buildCommands:
+            - yarn
+            - yarn build
+          deployFiles:
+            - dist
+            - package.json
+            - node_modules
+        run:
+          base: nodejs@20
+          ports:
+            - port: 3000
+              httpSupport: true
+          envVariables:
+            PORT: 3000
+            HOST: 0.0.0.0
+          start: yarn start
+    ```
+    </Fragment>
+  </PackageManagerTabs>
+
+Ahora puedes [activar el pipeline de compilación y despliegue usando la CLI de Zerops](#activar-el-pipeline-usando-la-cli-de-zerops-zcli) o conectando el servicio `app` con tu repositorio de [GitHub](https://docs.zerops.io/references/github-integration/) / [GitLab](https://docs.zerops.io/references/gitlab-integration) desde los detalles del servicio.
+
+## Activar el pipeline usando la CLI de Zerops (zcli)
+
+<Steps>
+1. Instala la CLI de Zerops.
+		```shell
+		# Para descargar el binario de zcli directamente,
+		# usa https://github.com/zeropsio/zcli/releases
+		npm i -g @zerops/zcli
+		```
+
+2. Abre [`Settings > Access Token Management`](https://app.zerops.io/settings/token-management) en la aplicación de Zerops y genera un nuevo token de acceso.
+
+3. Inicia sesión usando tu token de acceso con el siguiente comando:
+		```shell
+		zcli login <token>
+		```
+
+4. Navega hasta la raíz de tu aplicación (donde se encuentra `zerops.yml`) y ejecuta el siguiente comando para activar el despliegue:
+		```shell
+		zcli push
+		```
+</Steps>
+
+## Recursos
+### Oficiales
+
+- [Crear una cuenta en Zerops](https://app.zerops.io/registration)
+- [Documentación de Zerops](https://docs.zerops.io)
+- [Receta de Astro en Zerops](https://app.zerops.io/recipe/astro)
+
+### Comunidad
+- [Desplegar Astro en Zerops en 3 minutos](https://medium.com/@arjunaditya/how-to-deploy-astro-to-zerops-4230816a62b4)
+- [Desplegar Astro SSG con Node.js en Zerops con despliegue en un clic](https://youtu.be/-4KTa4VWtBE)
+- [Desplegar Astro SSR con Node.js en Zerops con despliegue en un clic](https://youtu.be/eR6b_JnDH6g)
