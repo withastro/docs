@@ -42,7 +42,7 @@ export const logos = LogoCheck({
 	deployhq: { file: 'deployhq.svg', padding: '.1625em' },
 	directus: { file: 'directus.svg', padding: '0 .1em' },
 	docusaurus: { file: 'docusaurus.svg', padding: '.225em' },
-	dropinblog: { file: 'dropinblog.svg', padding: '.15em' },
+	dropinblog: { file: 'dropinblog.svg', padding: '.2em' },
 	drupal: { file: 'drupal.svg', padding: '.12em' },
 	eleventy: { file: 'eleventy.svg', padding: '.075em .05em .05em' },
 	'edgeone-pages': { file: 'edgeone-pages.svg', padding: '.1875em' },
