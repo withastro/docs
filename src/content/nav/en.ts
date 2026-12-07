@@ -17,7 +17,6 @@ export default {
 	reference: 'Reference',
 	'reference.runtime': 'Runtime API',
 	'reference.processors': 'Markdown processors',
-	'reference.imageServices': 'Image services',
 	'reference.other': 'Other development APIs',
 	'reference.syntax': 'Astro Template Syntax',
 	'reference.experimental': 'Experimental features',
