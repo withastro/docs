@@ -143,6 +143,9 @@ export const sidebar = [
 			group('reference.processors', {
 				items: ['reference/markdown-processors/satteri', 'reference/markdown-processors/unified'],
 			}),
+			group('reference.imageServices', {
+				items: ['reference/image-services/napi'],
+			}),
 			group('reference.other', {
 				items: [
 					'reference/integrations-reference',
