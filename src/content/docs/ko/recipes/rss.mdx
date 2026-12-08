@@ -11,9 +11,13 @@ import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
 
 Astro는 블로그 및 기타 콘텐츠 웹사이트를 위한 빠른 자동 RSS 피드 생성을 지원합니다. RSS 피드는 사용자가 콘텐츠를 쉽게 구독할 수 있는 방법을 제공합니다.
 
+## 사전 준비 사항
+
+- 기존 Astro 프로젝트
+
 ## `@astrojs/rss` 설정
 
-패키지 [`@astrojs/rss`](https://github.com/withastro/astro/tree/main/packages/astro-rss)는 [API 엔드포인트](/ko/guides/endpoints/#정적-파일-엔드포인트)를 사용하여 RSS 피드를 생성하기 위한 헬퍼를 제공합니다. 이렇게 하면 [SSR 어댑터](/ko/guides/on-demand-rendering/)를 사용할 때 정적 빌드 및 온디맨드 생성을 모두 사용할 수 있습니다.
+패키지 [`@astrojs/rss`](https://github.com/withastro/astro/tree/main/packages/astro-rss)는 [엔드포인트](/ko/guides/endpoints/#정적-파일-엔드포인트)를 사용하여 RSS 피드를 생성하기 위한 헬퍼를 제공합니다. 이렇게 하면 [어댑터](/ko/guides/on-demand-rendering/)를 사용할 때 정적 빌드 및 온디맨드 렌더링을 모두 사용할 수 있습니다.
 
 <Steps>
 1. 선호하는 패키지 관리자를 사용하여 `@astrojs/rss`를 설치하세요.
@@ -116,9 +120,11 @@ export async function GET(context) {
 
 ```js title="src/content.config.ts" "rssSchema"
 import { defineCollection } from 'astro:content';
+import { glob } from 'astro/loaders';
 import { rssSchema } from '@astrojs/rss';
 
 const blog = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/blog' }),
   schema: rssSchema,
 });
 
@@ -129,7 +135,7 @@ export const collections = { blog };
 
 <Since v="2.1.0" pkg="@astrojs/rss" />
 
-`src/pages/`에 있는 문서에서 RSS 피드를 만들려면 `pagesGlobToRssItems()` 헬퍼를 사용합니다. 이 함수는 [`import.meta.glob`](https://vite.dev/guide/features.html#glob-import)의 결과를 받아 유효한 RSS 피드 항목 배열을 출력합니다(포함할 페이지를 지정하려면 [more about writing glob patterns](/ko/guides/imports/#glob-패턴)을 참조하세요).
+`src/pages/`에 있는 문서에서 RSS 피드를 만들려면 `pagesGlobToRssItems()` 헬퍼를 사용합니다. 이 함수는 [`import.meta.glob`](https://ko.vite.dev/guide/features.html#glob-import)의 결과를 받아 유효한 RSS 피드 항목 배열을 출력합니다(포함할 페이지를 지정하려면 [more about writing glob patterns](/ko/guides/imports/#glob-패턴)을 참조하세요).
 
 :::caution
 이 기능은 필요한 모든 피드 속성이 각 문서의 프런트 매터에 있다고 가정하지만 확인하지는 않습니다. 오류가 발생하면 각 페이지 프런트 매터를 수동으로 확인해야 합니다.
@@ -161,7 +167,7 @@ items: import.meta.glob('./blog/*.{md,mdx}'),
 
 ### 게시물의 전체 콘텐츠 포함하기
 
-<Since v="1.6.14" />
+<Since v="1.1.0" pkg="@astrojs/rss" />
 
 `rss.items`에서 `content` 키를 설정하여 게시물의 전체 콘텐츠를 HTML로 제공합니다. 이렇게 하면 `@astrojs/rss`가 게시물의 전체 Markdown 텍스트를 RSS 피드 리더에 제공할 수 있습니다. 전체 URL 경로가 포함된 이미지와 링크도 지원됩니다. 그러나 상대 경로를 사용하는 이미지와 다른 페이지에 대한 내부 링크는 지원되지 않습니다.
 
@@ -228,10 +234,11 @@ Astro의 RSS 피드는 `trailingSlash`에 대해 구성한 값에 관계없이 �
 
 `astro.config.mjs` 파일에서 `trailingSlash: "never"`를 설정한 경우, 피드가 프로젝트 구성과 일치하도록 `rss()` 도우미에서 `trailingSlash: false`를 설정하세요.
 
-```ts title="src/pages/rss.xml.js" ins={9}
+```ts title="src/pages/rss.xml.js" ins={10}
 import rss from '@astrojs/rss';
 
 export function GET(context) {
+  const postImportResult = import.meta.glob('../posts/**/*.md', { eager: true });
   const posts = Object.values(postImportResult);
   return rss({
     title: 'Buzz’s Blog',
@@ -270,12 +277,12 @@ rss({
 
 활성화하려면 사이트의 `head` 요소에 다음 속성이 포함된 `<link>` 태그를 추가하세요.
 
-```jsx
+```astro
 <link
-    rel="alternate"
-    type="application/rss+xml"
-    title="Your Site's Title"
-    href={new URL("rss.xml", Astro.site)}
+  rel="alternate"
+  type="application/rss+xml"
+  title="Your Site's Title"
+  href={new URL("rss.xml", Astro.site)}
 />
 ```
 
