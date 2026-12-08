@@ -1,17 +1,111 @@
 ---
 title: DropInBlog & Astro
-description: Add a blog to your Astro project using DropInBlog as your CMS.
+description: Add a blog CMS to your Astro project using DropInBlog as your headless blog platform.
 sidebar:
   label: DropInBlog
 type: cms
 logo: dropinblog
 i18nReady: true
-stub: true
 ---
 
-[DropInBlog](https://dropinblog.com/) is a blog CMS. Its official Astro integration adds blog routes to an Astro project and renders posts as static pages, server-rendered pages, or Server Islands, with meta tags, an XML sitemap, and RSS feeds.
+[DropInBlog](https://dropinblog.com/) is a headless blog CMS. Its official Astro integration adds blog routes to an Astro project and renders posts as static pages, server-rendered pages, or Server Islands, with meta tags, Open Graph tags, JSON-LD structured data, an XML sitemap, and RSS feeds.
+
+## Integrating with Astro
+
+In this section, you will install the DropInBlog integration and add a blog to your Astro project.
+
+### Prerequisites
+
+- **A DropInBlog account.** If you don't have one, you can [sign up for a free trial](https://dropinblog.com/).
+- **Your Blog ID and public API key.** In DropInBlog, open **Code & Layout**, then **Developer Setup**. Copy the `.env` values for your Blog ID, and click **Generate API Key** to create a public, read-only key. The key is shown only once, so copy it right away.
+
+### Setting up credentials
+
+Add your Blog ID and API key to a `.env` file in the root of your Astro project. Do not prefix them with `PUBLIC_`, so they stay on the server.
+
+```ini title=".env"
+DROPINBLOG_BLOG_ID=YOUR_BLOG_ID
+DROPINBLOG_API_KEY=YOUR_PUBLIC_API_KEY
+```
+
+If your hosting provider builds your site, add the same two variables in its settings, because `.env` is usually kept out of your Git repository. Read more about [using environment variables](/en/guides/environment-variables/) in Astro.
+
+### Installing the integration
+
+Install the `@dropinblog/astro` package:
+
+```shell
+npm install @dropinblog/astro
+```
+
+Then add it to your Astro config, with `site` set to your domain:
+
+```js title="astro.config.mjs"
+import { defineConfig } from 'astro/config';
+import dropInBlog from '@dropinblog/astro';
+
+export default defineConfig({
+  site: 'https://example.com',
+  integrations: [dropInBlog()],
+});
+```
+
+Your blog's URL in DropInBlog's settings should match where the blog is mounted, `/blog` by default.
+
+### Using your own layout
+
+By default, blog pages use a minimal built-in layout. To render the blog inside your site's design, pass the path to your layout with the `layout` option:
+
+```js title="astro.config.mjs"
+dropInBlog({ layout: '/src/layouts/Layout.astro' })
+```
+
+Your layout receives a `title` prop and the blog content through its default slot. It must include a named `head` slot inside `<head>`, where the integration places meta tags, Open Graph and Twitter tags, the canonical URL, and JSON-LD schema. Without it, those tags are dropped:
+
+```astro title="src/layouts/Layout.astro"
+---
+const { title } = Astro.props;
+---
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>{title}</title>
+    <slot name="head" />
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>
+```
+
+### Choosing a rendering mode
+
+Set the `mode` option to control how posts are rendered:
+
+- `auto`: the default.
+- `ssg`: builds every post as a static page.
+- `ssr`: renders posts on each request.
+- `island`: uses Server Islands, so post bodies load per request while lists and SEO tags come from the last build.
+
+### Routes
+
+The integration adds these routes under the base path:
+
+- `/blog` and `/blog/page/[page]` for the post list
+- `/blog/[slug]` for each post
+- `/blog/category/[slug]` and `/blog/author/[slug]`, each with paginated variants
+- `/blog/sitemap.xml` for the sitemap
+- `/blog/feed` for RSS, plus per-category and per-author feeds
+
+## Publishing your site
+
+To deploy your site, visit Astro's [deployment guides](/en/guides/deploy/) and follow the instructions for your preferred hosting provider.
+
+### Rebuilding on content changes
+
+If you use the `ssg` or `island` mode, rebuild your site when content changes. Create a deploy hook with your hosting provider, then paste its URL into **Build Hook URL** under **Settings > Advanced Options > Technical** in DropInBlog. DropInBlog sends a POST request to it whenever a post, category, author, or design setting changes.
 
 ## Official Resources
 
 - [DropInBlog Astro integration on GitHub](https://github.com/DropInBlog/astro)
-- [Add a DropInBlog blog to Astro](https://docs.dropinblog.com/en/article/add-a-dropinblog-blog-to-astro-1bohqui/)
+- [Add a DropInBlog blog CMS to Astro](https://docs.dropinblog.com/en/article/add-a-dropinblog-blog-to-astro-1bohqui/)
