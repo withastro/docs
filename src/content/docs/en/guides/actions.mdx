@@ -8,9 +8,9 @@ import { Steps } from '@astrojs/starlight/components';
 import Since from '~/components/Since.astro';
 import ReadMore from '~/components/ReadMore.astro';
 
-<p><Since v="4.15" /></p>
+<p><Since v="4.15.0" /></p>
 
-Astro Actions allow you to define and call backend functions with type-safety. Actions perform data fetching, JSON parsing, and input validation for you. This can greatly reduce the amount of boilerplate needed compared to using an [API endpoint](/en/guides/endpoints/).
+Astro actions allow you to define and call backend functions with type-safety. Actions perform data fetching, JSON parsing, and input validation for you. This can greatly reduce the amount of boilerplate needed compared to using an [API endpoint](/en/guides/endpoints/).
 
 Use actions instead of API endpoints for seamless communication between your client and server code and to:
 
@@ -148,7 +148,8 @@ export const user = {
 
 Then, you can import this `user` object into your `src/actions/index.ts` file and add it as a top-level key to the `server` object alongside any other actions:
 
-```ts title="src/actions/index.ts" ins={1,5}
+```ts title="src/actions/index.ts" ins={2,6}
+import { defineAction } from 'astro:actions';
 import { user } from './user';
 
 export const server = {
@@ -162,14 +163,13 @@ Now, all of your user actions are callable from the `actions.user` object:
 - `actions.user.getUser()`
 - `actions.user.createUser()`
 
-
 ## Handling returned data
 
 Actions return an object containing either `data` with the type-safe return value of your `handler()`, or an `error` with any backend errors. Errors may come from validation errors on the `input` property or thrown errors within the `handler()`.
 
-Actions return a custom data format that can handle Dates, Maps, Sets, and URLs [using the Devalue library](https://github.com/Rich-Harris/devalue). Therefore, you can't easily inspect the response from the network like you can with regular JSON. For debugging, you can instead inspect the `data` object returned by actions.
+Actions return a custom data format that can handle Dates, Maps, Sets, and URLs [using the devalue library](https://github.com/Rich-Harris/devalue). Therefore, you can't easily inspect the response from the network like you can with regular JSON. For debugging, you can instead inspect the `data` object returned by actions.
 
-<ReadMore>[See the `handler()` API reference](/en/reference/modules/astro-actions/#handler-property) for full details.</ReadMore>
+<ReadMore>See the [`handler()` API reference](/en/reference/modules/astro-actions/#handler-property) for full details.</ReadMore>
 
 ### Checking for errors
 
@@ -187,7 +187,7 @@ if (error) {
 
 ### Accessing `data` directly without an error check
 
-To skip error handling, for example while prototyping or using a library that will catch errors for you, use the `.orThrow()` property on your action call to throw errors instead of returning an `error`. This will return the action's `data` directly.
+To skip error handling, for example while prototyping or using a library that will catch errors for you, use the `.orThrow()` method on your action call to throw errors instead of returning an `error`. This will return the action's `data` directly.
 
 This example calls a `likePost()` action that returns the updated number of likes as a `number` from the action `handler`:
 
@@ -199,7 +199,6 @@ const updatedLikes = await actions.likePost.orThrow({ postId: 'example' });
 ### Handling backend errors in your action
 
 You can use the provided `ActionError` to throw an error from your action `handler()`, such as "not found" when a database entry is missing, or "unauthorized" when a user is not logged in. This has two main benefits over returning `undefined`:
-
 
 - You can set a status code like `404 - Not found` or `401 - Unauthorized`. This improves debugging errors in both development and in production by letting you see the status code of each request.
 
@@ -268,7 +267,7 @@ When calling actions from the client, you can integrate with a client-side libra
 
 This example navigates to the homepage after a `logout` action returns successfully:
 
-```tsx title=src/pages/LogoutButton.tsx {2,7-8}
+```tsx title="src/components/LogoutButton.tsx" {2,7-8}
 import { actions } from 'astro:actions';
 import { navigate } from 'astro:transitions/client';
 
@@ -308,7 +307,7 @@ When your action is [configured to accept form data](/en/reference/modules/astro
 Additionally, Astro provides special handling under the hood for your convenience to validate the following types of field inputs:
 
 - Inputs of type `number` can be validated using `z.number()`
-- Inputs of type `checkbox` can be validated using `z.coerce.boolean()`
+- Inputs of type `checkbox` can be validated using `z.boolean()`
 - Inputs of type `file` can be validated using `z.instanceof(File)`
 - Multiple inputs of the same `name` can be validated using `z.array(/* validator */)`
 - All other inputs can be validated using `z.string()`
@@ -396,7 +395,7 @@ The following example shows a validated newsletter registration form that accept
 
 3. Add a `<script>` to the HTML form to submit the user input. This example overrides the form's default submit behavior to call `actions.newsletter()`, and redirects to `/confirmation` using the `navigate()` function:
 
-    ```astro title=src/components/Newsletter.astro ins={11-22} collapse={2-8}
+    ```astro title="src/components/Newsletter.astro" ins={11-22} collapse={2-8}
     <form>
       <label for="email">E-mail</label>
       <input id="email" required type="email" name="email" />
@@ -431,20 +430,33 @@ You can validate form inputs before submission using [native HTML form validatio
 
 To retrieve input errors, use the `isInputError()` utility to check whether an error was caused by invalid input. Input errors contain a `fields` object with messages for each input name that failed to validate. You can use these messages to prompt your user to correct their submission.
 
-The following example checks the error with `isInputError()`, then checks whether the error is in the email field, before finally creating a message from the errors. You can use JavaScript DOM manipulation or your preferred UI framework to display this message to users.
+The following example checks the error with `isInputError()`, then displays the messages of the email field below the input. You can also use your preferred UI framework to display these messages.
 
-```js /isInputError(?= )/ {5-12}
-import { actions, isInputError } from 'astro:actions';
+```astro title="src/components/Newsletter.astro" /isInputError(?= )/ {3-4,17-21}
+<form>
+  <label for="email">E-mail</label>
+  <input id="email" required type="email" name="email" aria-describedby="email-error" />
+  <p id="email-error"></p>
+  <button>Sign up</button>
+</form>
 
-const form = document.querySelector('form');
-const formData = new FormData(form);
-const { error } = await actions.newsletter(formData);
-if (isInputError(error)) {
-  // Handle input errors.
-  if (error.fields.email) {
-    const message = error.fields.email.join(', ');
-  }
-}
+<script>
+  import { actions, isInputError } from 'astro:actions';
+  import { navigate } from 'astro:transitions/client';
+
+  const form = document.querySelector('form');
+  const emailError = document.querySelector('#email-error');
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const formData = new FormData(form);
+    const { error } = await actions.newsletter(formData);
+    if (isInputError(error)) {
+      // Display the email field's messages, or clear the previous ones.
+      emailError.textContent = error.fields.email?.join(', ') ?? '';
+    }
+    if (!error) navigate('/confirmation');
+  })
+</script>
 ```
 
 ## Call actions from an HTML form action
@@ -730,7 +742,7 @@ Astro recommends authorizing user sessions from your action handler to respect p
 
 Use the [`getActionContext()` function](/en/reference/modules/astro-actions/#getactioncontext) from your middleware to retrieve information about any inbound action requests. This includes the action name and whether that action was called using a client-side remote procedure call (RPC) function (e.g. `actions.blog.like()`) or an HTML form.
 
-The following example rejects all action requests that do not have a valid session token. If the check fails, a "Forbidden" response is returned. Note: this method ensures that actions are only accessible when a session is present, but is _not_ a substitute for secure authorization.
+The following example rejects all action calls from client-side functions that do not have a valid session token. If the check fails, a "Forbidden" response is returned. Note: this method only checks that a session cookie is present, and is _not_ a substitute for secure authorization.
 
 ```ts title="src/middleware.ts"
 import { defineMiddleware } from "astro:middleware";
@@ -746,7 +758,6 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
   }
 
-  context.cookies.set("user-session", "session-token-value");
   return next();
 });
 ```

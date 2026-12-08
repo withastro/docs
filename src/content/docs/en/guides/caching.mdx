@@ -30,7 +30,7 @@ export default defineConfig({
 });
 ```
 
-You can then use [`Astro.cache`](/en/reference/api-reference/#cache) in your `.astro` pages (or `context.cache` for API routes and middleware) to control caching per request. Cache defaults for groups of routes can also be defined declaratively in your config using [`routeRules`](#route-rules).
+You can then use [`Astro.cache`](/en/reference/api-reference/#cache) in your `.astro` pages (or `context.cache` for server endpoints and middleware) to control caching per request. Cache defaults for groups of routes can also be defined declaratively in your config using [`routeRules`](#route-rules).
 
 If you deploy to Netlify, Vercel, or Cloudflare, you can use their respective adapters' experimental [CDN cache provider](#adapter-cache-providers) instead of the in-memory provider.
 
@@ -118,16 +118,20 @@ The adapter enables the Cloudflare [Workers Cache](https://developers.cloudflare
 
 ## Interacting with the cache
 
-The [`cache` object](/en/reference/api-reference/#cache) provides methods for setting cache options, invalidating entries, and checking the current cache state. This object is available in your `.astro` pages as `Astro.cache`, and in API routes and middleware as `context.cache`.
+The [`cache` object](/en/reference/api-reference/#cache) provides methods for setting cache options, invalidating entries, and checking the current cache state. This object is available in your `.astro` pages as `Astro.cache`, and in server endpoints and middleware as `context.cache`.
 
 <ReadMore>See the [Cache API reference](/en/reference/api-reference/#cache) for more details.</ReadMore>
 
 ### Checking if caching is enabled
 
-When caching is not configured, `cache.set()`, `cache.tags`, and `cache.options` log a warning, and `cache.invalidate()` throws an error. To avoid this, wrap your caching logic in a conditional check using [`cache.enabled`](/en/reference/api-reference/#cacheenabled). Its value is always `false` when no provider is configured or in development mode.
+Caching is only active when a cache provider is configured and your site runs in production. To run your caching logic only in this case, check [`cache.enabled`](/en/reference/api-reference/#cacheenabled) first.
+
+The following example fetches the tags of a product and caches the page only when caching is enabled:
 
 ```astro title="src/pages/products/[id].astro" "Astro.cache.enabled"
 ---
+export const prerender = false; // Not needed in 'server' mode
+
 if (Astro.cache.enabled) {
   const tags = await getProductTags(Astro.params.id);
   Astro.cache.set({ maxAge: 3600, tags });
@@ -155,9 +159,11 @@ Astro.cache.set({
 <html><body>Cached page</body></html>
 ```
 
-In API routes and middleware, use `context.cache`:
+In server endpoints and middleware, use `context.cache`:
 
-```ts title="src/pages/api/data.ts" {2-5}
+```ts title="src/pages/api/data.ts" {4-7}
+export const prerender = false; // Not needed in 'server' mode
+
 export function GET(context) {
   context.cache.set({
     maxAge: 300,
@@ -173,6 +179,8 @@ Call [`cache.set()`](/en/reference/api-reference/#cacheset) with `false` to expl
 
 ```astro title="src/pages/dashboard.astro"
 ---
+export const prerender = false; // Not needed in 'server' mode
+
 if (isPersonalized) {
   Astro.cache.set(false);
 }
@@ -184,7 +192,12 @@ if (isPersonalized) {
 You can access the current accumulated cache options via [`cache.options`](/en/reference/api-reference/#cacheoptions). This is useful for debugging or when you want to conditionally modify caching based on the current state:
 
 ```ts title="src/pages/api/debug.ts"
-const { maxAge, swr, tags } = context.cache.options;
+export const prerender = false; // Not needed in 'server' mode
+
+export function GET(context) {
+  const { maxAge, swr, tags } = context.cache.options;
+  /* ... */
+}
 ```
 
 ### Invalidating cache entries
@@ -194,6 +207,8 @@ You can purge cached entries by tag or path using [`cache.invalidate()`](/en/ref
 The following example creates an API route that invalidates by tag and by path:
 
 ```ts title="src/pages/api/revalidate.ts"
+export const prerender = false; // Not needed in 'server' mode
+
 export async function POST(context) {
   // Invalidate all entries tagged 'data'
   await context.cache.invalidate({ tags: ['data'] });
