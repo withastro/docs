@@ -847,6 +847,8 @@ import {
   getConfiguredImageService,
   getImage,
   isLocalService,
+  propsToFilename,
+  hashTransform,
 } from "astro/assets";
 ```
 
@@ -896,6 +898,63 @@ A function similar to [`getImage()`](#getimage) from `astro:assets` with two req
 
 Checks the type of an image service and returns `true` when this is a [local service](#localimageservice).
 
+
+### `propsToFilename()`
+
+<p>
+
+**Type:** <code>(filePath: string, transform: <a href="#imagetransform">ImageTransform</a>, hash: string) => string</code><br />
+<Since v="4.0.0" />
+</p>
+
+Generates a formatted filename for an image based on its source path, transformation properties, and a unique hash.
+
+The formatted filename follows this structure:
+
+`<prefixDirname>/<baseFilename>_<hash><outputExtension>`
+
+- `prefixDirname`: If the image is an ESM imported image, this is the directory name of the original file path; otherwise, it will be an empty string.
+- `baseFilename`: The base name of the file or a hashed short name if the file is a `data:` URI.
+- `hash`: A unique hash string generated to distinguish the transformed file.
+- `outputExtension`: The desired output file extension derived from the `transform.format` or the original file extension.
+
+```ts
+import { propsToFilename } from 'astro/assets';
+
+const filePath = '/images/photo.jpg';
+const transform = { format: 'png', src: filePath };
+const hash = 'abcd1234';
+
+const filename = propsToFilename(filePath, transform, hash);
+// Example value: '/images/photo_abcd1234.png'
+```
+
+### `hashTransform()`
+
+<p>
+
+**Type:** <code>(transform: <a href="#imagetransform">ImageTransform</a>, imageService: string, propertiesToHash: string[]) => string</code><br />
+<Since v="4.0.0" />
+</p>
+
+Transforms the provided `transform` object into a hash string based on selected properties and the specified `imageService`.
+
+```ts
+import { hashTransform } from 'astro/assets';
+
+const transform = {
+  src: '/images/photo.jpg',
+  width: 800,
+  height: 600,
+  format: 'jpg',
+};
+const imageService = 'astro/assets/services/sharp';
+const propertiesToHash = ['width', 'height', 'format'];
+
+const hash = hashTransform(transform, imageService, propertiesToHash);
+// Example value: 'd41d8cd98f00b204e9800998ecf8427e'
+```
+
 ## `astro/assets` types
 
 The following types are imported from the regular assets module:
@@ -931,12 +990,9 @@ import {
   isRemoteImage,
   resolveSrc,
   imageMetadata,
-  emitImageMetadata,
   emitClientAsset,
   getOrigQueryParams,
   inferRemoteSize,
-  propsToFilename,
-  hashTransform,
 } from "astro/assets/utils";
 ```
 
@@ -1171,32 +1227,6 @@ const metadata = await imageMetadata(binaryImage, sourcePath);
 // }
 ```
 
-### `emitImageMetadata()`
-
-<p>
-
-**Type:** <code>(id: string | undefined, fileEmitter?: Rollup.EmitFile) => Promise\<(<a href="#imagemetadata-1">ImageMetadata</a> & \{ contents?: Buffer \}) | undefined\></code><br />
-<Since v="5.7.0" />
-</p>
-
-Processes an image file and emits its metadata and optionally its contents. In build mode, the function uses `fileEmitter` to generate an asset reference. In development mode, it resolves to a local file URL with query parameters for metadata.
-
-```ts
-import { emitImageMetadata } from 'astro/assets/utils';
-
-const imageId = '/images/photo.jpg';
-const metadata = await emitImageMetadata(imageId);
-// Example value:
-// {
-//    src: '/@fs/home/username/dev/astro-project/src/images/photo.jpg?origWidth=800&origHeight=600&origFormat=jpg',
-//    width: 800,
-//    height: 600,
-//    format: 'jpg',
-//    contents: Uint8Array([...])
-// }
-```
-
-
 ### `emitClientAsset()`
 
 <p>
@@ -1274,61 +1304,7 @@ const imageSize = await inferRemoteSize(remoteImageUrl);
 // }
 ```
 
-### `propsToFilename()`
 
-<p>
-
-**Type:** <code>(filePath: string, transform: <a href="#imagetransform">ImageTransform</a>, hash: string) => string</code><br />
-<Since v="4.0.0" />
-</p>
-
-Generates a formatted filename for an image based on its source path, transformation properties, and a unique hash.
-
-The formatted filename follows this structure:
-
-`<prefixDirname>/<baseFilename>_<hash><outputExtension>`
-
-- `prefixDirname`: If the image is an ESM imported image, this is the directory name of the original file path; otherwise, it will be an empty string.
-- `baseFilename`: The base name of the file or a hashed short name if the file is a `data:` URI.
-- `hash`: A unique hash string generated to distinguish the transformed file.
-- `outputExtension`: The desired output file extension derived from the `transform.format` or the original file extension.
-
-```ts
-import { propsToFilename } from 'astro/assets/utils';
-
-const filePath = '/images/photo.jpg';
-const transform = { format: 'png', src: filePath };
-const hash = 'abcd1234';
-
-const filename = propsToFilename(filePath, transform, hash);
-// Example value: '/images/photo_abcd1234.png'
-```
-
-### `hashTransform()`
-
-<p>
-
-**Type:** <code>(transform: <a href="#imagetransform">ImageTransform</a>, imageService: string, propertiesToHash: string[]) => string</code><br />
-<Since v="4.0.0" />
-</p>
-
-Transforms the provided `transform` object into a hash string based on selected properties and the specified `imageService`.
-
-```ts
-import { hashTransform } from 'astro/assets/utils';
-
-const transform = {
-  src: '/images/photo.jpg',
-  width: 800,
-  height: 600,
-  format: 'jpg',
-};
-const imageService = 'astro/assets/services/sharp';
-const propertiesToHash = ['width', 'height', 'format'];
-
-const hash = hashTransform(transform, imageService, propertiesToHash);
-// Example value: 'd41d8cd98f00b204e9800998ecf8427e'
-```
 
 ## `astro` types
 
@@ -1460,9 +1436,20 @@ The width of the image.
 **Type:** `number | undefined`
 </p>
 
+
 The height of the image.
 
+#### `ImageTransform.background`
+
+<p>
+
+**Type:** `string | undefined`
+</p>
+
+The background color used when transforming an image. This is useful when converting transparent images to a format that does not support transparency, such as JPEG.
+
 ### `UnresolvedImageTransform`
+
 
 <p>
 
