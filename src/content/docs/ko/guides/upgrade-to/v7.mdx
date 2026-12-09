@@ -58,33 +58,31 @@ Astro를 업그레이드한 후에는 프로젝트를 전혀 변경할 필요가
 하지만 오류나 예상치 못한 동작이 발생하면, 아래에서 프로젝트 업데이트가 필요할 수 있는 변경 사항을 확인해 보세요.
 :::
 
-Astro v7.0에는 [잠재적인 단절적 변경 사항](#단절적-변경-사항)과 이전에 지원이 중단되었던 일부 기능의 제거가 포함되어 있습니다.
+Astro v7.0에는 [잠재적인 단절적 변경 사항](#기타-단절적-변경-사항)과 이전에 지원이 중단되었던 일부 기능의 제거가 포함되어 있습니다.
 
 v7.0으로 업그레이드한 후 프로젝트가 예상대로 작동하지 않으면, 이 가이드에서 모든 단절적 변경 사항에 대한 개요와 코드베이스 업데이트 방법을 확인하세요.
 
 전체 릴리스 노트는 [Astro 변경 로그](https://github.com/withastro/astro/blob/main/packages/astro/CHANGELOG.md)를 참조하세요.
 
-## 단절적 변경 사항
+## 의존성 업그레이드
 
-### 의존성 업그레이드
-
-#### Vite 8
+### Vite 8
 
 Astro v7.0에서는 개발 서버 및 프로덕션 번들러가 [Vite 8](https://ko.vite.dev/blog/announcing-vite8)로 업그레이드되었습니다.
 
-##### 무엇을 해야 하나요?
+#### 무엇을 해야 하나요?
 
 Vite 전용 플러그인, 설정, 또는 API를 사용하는 경우, [Vite 8 마이그레이션 가이드](https://ko.vite.dev/guide/migration)에서 단절적 변경 사항을 확인하고 필요에 따라 프로젝트를 업그레이드하세요.
 
 대부분의 Astro 사용자는 프로젝트 코드를 변경하지 않고도 업그레이드할 수 있습니다. 이번 변경은 주로 Vite 내부 구조에 의존하는 Astro 통합 및 플러그인에 영향을 미치는 단절적 변경 사항입니다.
 
-### 실험적 플래그
+## 제거된 실험적 플래그
 
 실험적 플래그를 사용하면 초기 개발 단계에 있는 기능을 미리 활성화하여 적용해 볼 수 있습니다. 다음 실험적 플래그는 Astro 7.0에서 제거되었으며, 이제 정식 기능으로 안정화되었거나 새로운 기본 동작이 되었습니다.
 
 이전에 이 플래그들을 사용하고 있었다면 Astro 설정 파일에서 제거하세요.
 
-```js del={5-16} ins={18-23} title="astro.config.mjs"
+```js del={5-16} ins={18-24} title="astro.config.mjs"
 import { defineConfig, logHandlers, memoryCache } from 'astro/config';
 
 export default defineConfig({
@@ -102,6 +100,7 @@ export default defineConfig({
       '/blog/[...path]': { maxAge: 300, swr: 60 },
     },
   },
+  logger: logHandlers.json({ pretty: true }),
   cache: {
     provider: memoryCache(),
   },
@@ -111,21 +110,29 @@ export default defineConfig({
 })
 ```
 
-#### 정식 기능으로 안정화된 실험적 기능:
+### 정식 기능으로 안정화된 실험적 기능
 
-- `logger`: 새로운 로깅 시스템이 안정화되어 더 이상 실험적 플래그가 필요하지 않습니다. 이 플래그를 사용 중이었다면, 이제 Astro 설정의 최상위 `logger` 필드에서 직접 로거를 설정할 수 있습니다.
+- `logger`: 로깅 옵션에 대해 자세히 알아보려면 [로거 설정 참조](/ko/reference/configuration-reference/#로거-옵션)를 확인하세요.
 
-- `queuedRendering`: 큐 렌더링이 이제 기본 동작이 되었으며 실험적 플래그가 제거되었습니다. 프로젝트에서 이 기능을 활성화하기 위해 별도의 조치는 필요하지 않습니다. 이제 모든 프로젝트에서 향상된 성능을 경험할 수 있습니다.
+- `queuedRendering`: 큐 렌더링이 이제 기본 동작이 되었습니다. 이제 모든 프로젝트에서 향상된 성능을 경험할 수 있습니다. 이 기능을 활성화하기 위한 별도의 조치는 필요하지 않습니다.
 
-- `rustCompiler`: Rust 기반 Astro 컴파일러가 이제 기본이자 유일한 컴파일러가 되어, 이전의 Go 기반 컴파일러를 대체합니다. 프로젝트에 영향을 줄 수 있는 동작 변경 사항은 [Rust 컴파일러](#rust-컴파일러) 섹션을 참조하세요.
+- `rustCompiler`: Rust 기반 Astro 컴파일러가 이제 기본이자 유일한 컴파일러입니다. 이는 이전 Go 기반 컴파일러를 대체합니다. 프로젝트에 영향을 미칠 수 있는 [Rust 컴파일러](#변경됨-rust-컴파일러)의 단절적 변경 사항은 아래를 참조하세요.
 
-- `advancedRouting`: 고급 라우팅이 이제 기본으로 활성화됩니다. 자세한 내용은 [고급 라우팅 가이드](/ko/guides/routing/#고급-라우팅)를 참조하세요. `src/fetch.ts`는 이제 [예약된 파일 이름](#예약된-파일-이름-srcfetchts)이 되었습니다.
+- `advancedRouting`: 고급 라우팅이 이제 기본으로 활성화됩니다. 사용 방법은 [고급 라우팅 가이드](/ko/guides/routing/#고급-라우팅)를 참조하세요. 이제 `src/fetch.ts`가 [예약된 파일 이름](#예약됨-srcfetchts-파일-이름)이라는 점에 유의하세요.
 
-- `cache`: 라우트 캐싱이 안정화되었습니다. 이 기능을 사용 중이었다면, 설정을 업데이트하여 `cache` 및 `routeRules`를 `experimental` 블록 밖으로 이동하세요.
+- `cache`: 프로젝트에서 캐싱을 설정하는 방법에 대해 자세히 알아보려면 [새로운 라우트 캐싱 가이드](/ko/guides/caching/)를 참조하세요.
 
-### Rust 컴파일러
+## 기본값 변경 사항
+
+Astro v7.0에서는 일부 기본 동작이 변경되었으며, 이러한 변경 사항을 반영하기 위해 프로젝트 코드를 업데이트해야 할 수 있습니다.
+
+대부분의 경우 기존 프로젝트의 배포를 검토하여 예상대로 계속 작동하는지 확인하고 필요에 따라 코드를 업데이트하기만 하면 됩니다. 경우에 따라 이전 기본 동작을 계속 사용할 수 있도록 하는 설정 옵션이 제공될 수 있습니다.
+
+### 변경됨: Rust 컴파일러
 
 <SourcePR number="16462" title="feat!: make Rust compiler the default and only compiler" />
+
+Astro v6.x에서는 기본적으로 Go 기반 컴파일러로 `.astro` 파일을 컴파일했습니다. Rust 기반 컴파일러는 실험적 `rustCompiler` 플래그를 통해 사용할 수 있었습니다.
 
 Astro v7.0은 이전 Go 기반 컴파일러를 새로운 Rust 기반 컴파일러로 대체합니다. 새 컴파일러는 더 빠르지만, **잘못된 HTML 구문에 대해 더 엄격합니다**. 이전에는 오류 없이 빌드되던 템플릿이 이제 실패할 수 있습니다.
 
@@ -134,6 +141,11 @@ Rust 컴파일러에는 다음과 같은 두 가지 주요 변경 사항이 적�
 1. **닫히지 않은 태그는 이제 오류가 발생합니다.** 이전 컴파일러는 닫히지 않은 HTML 및 컴포넌트 태그를 별다른 오류 없이 받아들였습니다. 이제 Rust 컴파일러는 빈 요소가 아닌 모든 요소가 닫는 태그를 가질 것을 요구합니다.
 
 2. **의미론적으로 올바르지 않은 HTML은 더 이상 자동 수정되지 않습니다.** 이전 컴파일러는 [HTML 파싱 사양](https://html.spec.whatwg.org/multipage/parsing.html)에 맞게 잘못된 HTML을 자동으로 재정렬하거나 재구성했습니다 (예: 블록 요소가 허용되지 않는 `<p>` 태그 밖으로 요소를 이동). Rust 컴파일러는 마크업을 수정하지 않고 그대로 전달하여 브라우저가 처리하도록 합니다. 이로 인해 이전에 "용인되던" 잘못된 마크업의 렌더링 결과가 달라질 수 있습니다.
+
+또한 Rust 컴파일러는 CSS를 다르게 처리하므로, 빌드된 출력 파일에 사소한 시각적 차이가 발생할 수 있습니다:
+
+- **색상 값이 다르게 직렬화될 수 있습니다.** `rebeccapurple`과 같은 색상 이름이 빌드된 CSS 파일에서는 `#639`와 같은 16진수 값으로 변환될 수 있습니다. 이는 실제 사이트 화면에 표시되는 모습에는 아무런 영향을 주지 않습니다.
+- **`url()` 값에 따옴표가 추가되거나 제거될 수 있습니다.** 예를 들어 `url(/path)`가 `url('/path')`로 바뀌거나 그 반대로 바뀔 수 있습니다. 이 역시 기능상으로는 영향을 미치지 않습니다.
 
 #### 무엇을 해야 하나요?
 
@@ -174,41 +186,9 @@ import Layout from '../layouts/Layout.astro';
 </div>
 ```
 
-#### CSS 빌드 결과물의 차이
+이러한 CSS 차이는 단순히 코드 표현상의 변화일 뿐이므로, 정확한 CSS 문자열 일치 여부에 의존하는 테스트나 도구가 없다면 별도의 조치가 필요하지 않습니다.
 
-Rust 컴파일러는 CSS를 다르게 처리하므로, 빌드된 출력 파일 내의 텍스트 표기에 사소한 차이가 발생할 수 있습니다.
-
-- **색상 값이 다르게 직렬화될 수 있습니다.** `rebeccapurple`과 같은 색상 이름이 빌드된 CSS 파일에서는 `#639`와 같은 16진수 값으로 변환될 수 있습니다. 이는 실제 사이트 화면에 표시되는 모습에는 아무런 영향을 주지 않습니다.
-- **`url()` 값에 따옴표가 추가되거나 제거될 수 있습니다.** 예를 들어 `url(/path)`가 `url('/path')`로 바뀌거나 그 반대로 바뀔 수 있습니다. 이 역시 기능상으로는 영향을 미치지 않습니다.
-
-이러한 차이는 단순히 코드 표현상의 변화일 뿐이므로, 정확한 CSS 문자열 일치 여부를 검사하는 테스트나 도구를 고수해야 하는 상황이 아니라면 별도의 작업을 수행할 필요가 없습니다.
-
-### 예약된 파일 이름: `src/fetch.ts`
-
-Astro v7.0에 도입된 [고급 라우팅](/ko/guides/routing/#고급-라우팅)은 `src/middleware.ts`와 유사하게 `src/fetch.ts`(또는 `src/fetch.js`)를 특수 파일 이름으로 사용합니다. Astro는 라우팅 동작을 구성하기 위해 이 파일을 자동으로 가져옵니다.
-
-만약 프로젝트에 이미 다른 용도로 사용 중인 `src/fetch.ts` 파일이 있다면, Astro가 이를 고급 라우팅 설정 파일로 인식하여 처리하기 때문에 예상치 못한 오류가 발생할 수 있습니다.
-
-#### 무엇을 해야 하나요?
-
-고급 라우팅과 관련 없는 기존 `src/fetch.ts` 파일이 있다면 다음 두 가지 방법 중 하나를 선택할 수 있습니다.
-
-* **`fetchFile` 설정**: 다른 파일 이름을 지정하거나 `null`을 설정하여 고급 라우팅을 비활성화할 수 있습니다. `src/fetch.ts`를 다른 용도로 계속 유지하고 싶거나 고급 라우팅 기능이 필요하지 않은 경우에 유용합니다.
-
-    ```js title="astro.config.mjs" ins={5}
-    import { defineConfig } from 'astro/config';
-
-    export default defineConfig({
-      // 고급 라우팅 설정을 위해 다른 파일 지정:
-      fetchFile: './src/router.ts',
-      // 또는 고급 라우팅을 완전히 비활성화:
-      // fetchFile: null,
-    });
-    ```
-
-* **파일 이름 변경**: 파일 이름을 다른 이름(예: `src/fetcher.ts`, `src/main.ts`)으로 변경하고, 해당 파일을 참조하는 모든 가져오기 경로를 업데이트하세요.
-
-### 새로운 기본 Markdown 프로세서: Sätteri
+### 변경됨: Sätteri가 기본 Markdown 프로세서입니다
 
 <SourcePR number="16966" title="feat: make Sätteri the default Markdown pipeline" />
 
@@ -260,7 +240,7 @@ unified 플러그인을 계속 사용하려면 다음과 같이 설정하세요.
 
 지원 중단된 `markdown.remarkPlugins`, `markdown.rehypePlugins`, `markdown.remarkRehype` 옵션은 여전히 작동하지만, 이제 `@astrojs/markdown-remark` 패키지를 반드시 설치해야 합니다.
 
-### 새로운 기본 공백 처리: `compressHTML: 'jsx'`
+### 변경됨: `compressHTML`은 기본적으로 JSX 공백 처리를 사용합니다
 
 <SourcePR number="16965" title="feat: make jsx whitespace handling the default" />
 
@@ -330,6 +310,8 @@ Astro 7.0에서는 통합 패키지 루트에서 직접 `getContainerRenderer()`
 
 ### 제거: `@astrojs/db`
 
+<SourcePR number="17010" title="feat: remove `@astrojs/db`" />
+
 `@astrojs/db` 패키지는 Astro v7.0에서 완전히 제거되었으며, 더 이상 유지보수되지 않습니다.
 
 #### 무엇을 해야 하나요?
@@ -382,3 +364,36 @@ Astro 7.0부터는 다음 API들을 프로젝트에서 더 이상 사용할 수 
 ```
 
 <ReadMore>[뷰 전환 라우터 API 참조](/ko/reference/modules/astro-transitions/)에서 제공하는 모든 유틸리티에 대해 자세히 알아보세요.</ReadMore>
+
+## 기타 단절적 변경 사항
+
+다음 변경 사항은 Astro v7.0에서 단절적 변경 사항으로 간주됩니다. 단절적 변경 사항은 임시 하위 호환성을 제공할 수도 있고 제공하지 않을 수도 있습니다. 이러한 기능을 사용하고 있었다면 각 항목의 권장 사항에 따라 코드를 업데이트해야 할 수 있습니다.
+
+### 예약됨: `src/fetch.ts` 파일 이름
+
+<SourcePR number="16877" title="Unflag advanced routing" />
+
+Astro v6.x에서 `src/fetch.ts`는 특별한 의미가 없었습니다. 실험적 고급 라우팅은 기본적으로 `src/app.ts`를 사용했습니다.
+
+Astro v7.0에서는 기본적으로 [고급 라우팅](/ko/guides/routing/#고급-라우팅)이 활성화됩니다. 이 기능은 `src/middleware.ts`와 유사하게 `src/fetch.ts`(또는 `src/fetch.js`)를 특수 파일 이름으로 사용합니다. Astro는 라우팅 동작을 구성하기 위해 이 파일을 자동으로 가져옵니다.
+
+만약 프로젝트에 이미 다른 용도로 사용 중인 `src/fetch.ts` 파일이 있다면, Astro가 이를 고급 라우팅 설정으로 처리하려고 시도할 것입니다. 이로 인해 예상치 못한 오류가 발생할 수 있습니다.
+
+#### 무엇을 해야 하나요?
+
+고급 라우팅과 관련 없는 기존 `src/fetch.ts` 파일이 있다면 다음 두 가지 방법 중 하나를 선택할 수 있습니다.
+
+* **[`fetchFile`](/ko/reference/configuration-reference/#fetchfile) 설정**: 확장자를 제외한 `src/` 폴더 내의 다른 파일 이름을 지정하거나 `null`을 설정하여 고급 라우팅을 비활성화할 수 있습니다. `src/fetch.ts`를 다른 용도로 계속 유지하고 싶거나 고급 라우팅 기능이 필요하지 않은 경우에 유용합니다:
+
+    ```js title="astro.config.mjs" ins={5}
+    import { defineConfig } from 'astro/config';
+
+    export default defineConfig({
+      // 고급 라우팅 설정에 src/router.ts 사용:
+      fetchFile: 'router',
+      // 또는 고급 라우팅을 완전히 비활성화:
+      // fetchFile: null,
+    });
+    ```
+
+* **파일 이름 변경**: 파일 이름을 다른 이름(예: `src/fetcher.ts`, `src/main.ts`)으로 변경하고, 해당 파일을 참조하는 모든 가져오기 경로를 업데이트하세요.
