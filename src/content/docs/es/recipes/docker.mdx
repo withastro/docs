@@ -4,52 +4,172 @@ description: Aprende cómo construir tu sitio de Astro utilizando Docker.
 type: recipe
 i18nReady: true
 ---
-import { Steps } from '@astrojs/starlight/components';
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
 [Docker](https://docker.com) es una herramienta para construir, desplegar y ejecutar aplicaciones utilizando contenedores.
 
-Las imágenes y contenedores de Docker se pueden implementar en muchas plataformas diferentes, como AWS, Azure y [Google Cloud](/es/guides/deploy/google-cloud/#cloud-run-ssr-y-estático). Esta guía no cubrirá cómo implementar tu sitio en una plataforma específica, pero te mostrará cómo configurar Docker para tu proyecto.
+Las imágenes y contenedores de Docker se pueden desplegar en muchas plataformas diferentes, como AWS, Azure y [Google Cloud](/es/guides/deploy/google-cloud/#cloud-run-ssr-y-estático). Esta receta no cubrirá cómo desplegar tu sitio en una plataforma específica, pero te mostrará cómo configurar Docker para tu proyecto.
 
-## Prerrequisitos
+## Requisitos previos
 
-- Docker está instalado en tu máquina local. Puedes encontrar las [instrucciones de instalación para tu sistema operativo aquí](https://docs.docker.com/get-docker/).
-- Un archivo Dockerfile en tu proyecto. Puedes [obtener más información sobre Dockerfiles aquí](https://docs.docker.com/engine/reference/builder/) y utilizar los Dockerfiles de la siguiente sección como punto de partida.
+- Docker instalado en tu máquina local. Puedes encontrar las [instrucciones de instalación para tu sistema operativo en la documentación de Docker](https://docs.docker.com/get-docker/).
+- Un proyecto existente de Astro
 
-## Creando un Dockerfile
+## Receta
 
-Crea un archivo llamado `Dockerfile` en el directorio raíz de tu proyecto. Este archivo contiene las instrucciones para construir tu sitio, las cuales variarán según tus necesidades. Esta guía no puede mostrar todas las opciones posibles, pero te proporcionará puntos de partida para los modos SSR y estático.
+### Creando un Dockerfile
+
+Crea un archivo llamado `Dockerfile` en el directorio raíz de tu proyecto. Este archivo contiene las instrucciones para compilar tu sitio, las cuales variarán según tus necesidades. Esta receta no puede mostrar todas las opciones posibles, pero te proporcionará puntos de partida para el renderizado bajo demanda y para sitios estáticos.
 
 Si estás usando otro gestor de paquetes que no sea npm, deberás ajustar los comandos en consecuencia.
 
-### SSR
-
-Este Dockerfile construirá tu sitio y lo servirá utilizando Node.js en el puerto `4321`, por lo tanto, requiere tener instalado el [adaptador de Node](/es/guides/integrations-guide/node/) en tu proyecto de Astro.
-
-```docker title="Dockerfile"
-FROM node:lts AS runtime
-WORKDIR /app
-
-COPY . .
-
-RUN npm install
-RUN npm run build
-
-ENV HOST=0.0.0.0
-ENV PORT=4321
-EXPOSE 4321
-CMD ["node", "./dist/server/entry.mjs"]
-```
-
 :::tip[Tenlo en cuenta]
-Estos son solo ejemplos de Dockerfiles. Puedes personalizarlos según tus necesidades. Por ejemplo, podrías utilizar otra imagen, como `node:lts-alpine`:
+Estos son solo ejemplos de Dockerfiles. Puedes personalizarlos según tus necesidades. Por ejemplo, podrías usar otra imagen, como `node:lts-alpine`:
 
-```docker title="Dockerfile" del={1} add={2}
-FROM node:lts as runtime
-FROM node:lts-alpine as runtime
+```docker title="Dockerfile" del={1} ins={2}
+FROM node:lts AS runtime
+FROM node:lts-alpine AS runtime
 ```
+
+Aprende más sobre los Dockerfiles en la [documentación de Docker](https://docs.docker.com/engine/reference/builder/).
 :::
 
-### Agregar un .dockerignore
+#### Renderizado bajo demanda
+
+Los siguientes Dockerfiles compilan tu sitio y lo sirven con Node.js en el puerto `4321`. Requieren tener instalado el [adaptador de Node](/es/guides/integrations-guide/node/) en tu proyecto de Astro.
+
+<Tabs>
+  <TabItem label="Una sola etapa">
+
+    ```docker title="Dockerfile"
+    FROM node:lts AS runtime
+    WORKDIR /app
+
+    COPY . .
+
+    RUN npm install
+    RUN npm run build
+
+    ENV HOST=0.0.0.0
+    ENV PORT=4321
+    EXPOSE 4321
+    CMD ["node", "./dist/server/entry.mjs"]
+    ```
+
+  </TabItem>
+  <TabItem label="Múltiples etapas">
+
+    Este Dockerfile utiliza las [construcciones de múltiples etapas de Docker](https://docs.docker.com/build/building/multi-stage/) para optimizar el proceso de compilación de tu sitio al no reinstalar las dependencias de npm cuando solo cambia el código fuente. Dependiendo del tamaño de tus dependencias, esto puede ahorrarte minutos en cada compilación.
+
+    ```docker title="Dockerfile"
+    FROM node:lts AS base
+    WORKDIR /app
+
+    # Copia solo los archivos de paquetes para que las etapas `-deps` no dependan del código fuente.
+    # Así, Docker las omitirá cuando solo cambie el código fuente.
+    COPY package.json package-lock.json ./
+
+    FROM base AS prod-deps
+    RUN npm install --omit=dev
+
+    FROM base AS build-deps
+    RUN npm install
+
+    FROM build-deps AS build
+    COPY . .
+    RUN npm run build
+
+    FROM base AS runtime
+    COPY --from=prod-deps /app/node_modules ./node_modules
+    COPY --from=build /app/dist ./dist
+
+    ENV HOST=0.0.0.0
+    ENV PORT=4321
+    EXPOSE 4321
+    CMD ["node", "./dist/server/entry.mjs"]
+    ```
+
+  </TabItem>
+</Tabs>
+
+#### Sitio estático
+
+<Tabs>
+  <TabItem label="Apache">
+    El siguiente Dockerfile compilará tu sitio y lo servirá utilizando Apache httpd en el puerto `80` con la configuración predeterminada.
+
+    ```docker title="Dockerfile"
+    FROM node:lts AS build
+    WORKDIR /app
+    COPY package*.json ./
+    RUN npm install
+    COPY . .
+    RUN npm run build
+
+    FROM httpd:2.4 AS runtime
+    COPY ./apache/astro.conf /usr/local/apache2/conf/extra/astro.conf
+    RUN echo "Include conf/extra/astro.conf" >> /usr/local/apache2/conf/httpd.conf
+    COPY --from=build /app/dist /usr/local/apache2/htdocs/
+    EXPOSE 80
+    ```
+
+    Crea una carpeta llamada `apache` en el directorio raíz de tu proyecto y agrega el archivo de configuración dentro:
+
+    ```apache title="apache/astro.conf"
+    # Comprime archivos de texto
+    LoadModule deflate_module modules/mod_deflate.so
+    AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json image/svg+xml
+
+    # Sirve la página 404 compilada por Astro
+    ErrorDocument 404 /404.html
+    ```
+
+  </TabItem>
+  <TabItem label="NGINX">
+    El siguiente Dockerfile compilará tu sitio y lo servirá utilizando NGINX en el puerto `80` con la configuración predeterminada.
+
+    ```docker title="Dockerfile"
+    FROM node:lts AS build
+    WORKDIR /app
+    COPY package*.json ./
+    RUN npm install
+    COPY . .
+    RUN npm run build
+
+    FROM nginx:alpine AS runtime
+    COPY ./nginx/astro.conf /etc/nginx/conf.d/default.conf
+    COPY --from=build /app/dist /usr/share/nginx/html
+    EXPOSE 80
+    ```
+
+    Crea una carpeta llamada `nginx` en el directorio raíz de tu proyecto y agrega el archivo de configuración dentro:
+
+    ```nginx title="nginx/astro.conf"
+    server {
+      listen 80;
+      root /usr/share/nginx/html;
+      index index.html;
+
+      # Comprime archivos de texto
+      gzip on;
+      gzip_proxied expired no-cache no-store private auth;
+      gzip_types text/css text/javascript application/javascript application/json image/svg+xml;
+
+      # Sirve la página 404 compilada por Astro
+      error_page 404 /404.html;
+
+      location / {
+        try_files $uri $uri/index.html =404;
+      }
+    }
+    ```
+
+  </TabItem>
+</Tabs>
+
+Estas configuraciones cubren un sitio estático sencillo. Adáptalas a tus necesidades, por ejemplo, para agregar redirecciones o encabezados de caché.
+
+### Agrega un archivo `.dockerignore`
 
 Agregar un archivo `.dockerignore` a tu proyecto es una buena práctica. Este archivo describe qué archivos o carpetas deben ignorarse en los comandos `COPY` o `ADD` de Docker, muy similar a cómo funciona `.gitignore`. Esto acelera el proceso de construcción y reduce el tamaño de la imagen final.
 
@@ -59,128 +179,22 @@ node_modules
 dist
 ```
 
-Este archivo debe ir en el mismo directorio que el `Dockerfile` en sí. [Lee la documentación de `.dockerignore` para obtener información adicional](https://docs.docker.com/engine/reference/builder/#dockerignore-file).
+Este archivo debe ir en el mismo directorio que el `Dockerfile` en sí. [Lee la documentación de `.dockerignore` para obtener información adicional](https://docs.docker.com/engine/reference/builder/#dockerignore-file)
 
-### Estático
-
-#### Apache (httpd)
-
-El siguiente Dockerfile construirá tu sitio y lo servirá utilizando Apache httpd en el puerto `80` con la configuración predeterminada.
-
-```docker title="Dockerfile"
-FROM node:lts AS build
-WORKDIR /app
-COPY . .
-RUN npm i
-RUN npm run build
-
-FROM httpd:2.4 AS runtime
-COPY --from=build /app/dist /usr/local/apache2/htdocs/
-EXPOSE 80
-```
-
-:::caution[Recomendación]
-Utiliza este enfoque para sitios web simples que no necesiten ninguna configuración especial. Para sitios web más complejos, se recomienda utilizar una configuración personalizada, ya sea en Apache o NGINX.
-:::
-
-#### NGINX
-
-```docker title="Dockerfile"
-FROM node:lts AS build
-WORKDIR /app
-COPY package*.json ./
-RUN npm install
-COPY . .
-RUN npm run build
-
-FROM nginx:alpine AS runtime
-COPY ./nginx/nginx.conf /etc/nginx/nginx.conf
-COPY --from=build /app/dist /usr/share/nginx/html
-EXPOSE 8080
-```
-
-Para construir el Dockerfile anterior, también necesitarás crear un archivo de configuración para NGINX. Crea una carpeta llamada `nginx` en el directorio raíz de tu proyecto y dentro de ella crea un archivo llamado `nginx.conf`.
-
-```nginx title="nginx.conf"
-worker_processes  1;
-
-events {
-  worker_connections  1024;
-}
-
-http {
-  server {
-    listen 8080;
-    server_name   _;
-
-    root   /usr/share/nginx/html;
-    index  index.html index.htm;
-    include /etc/nginx/mime.types;
-
-    gzip on;
-    gzip_min_length 1000;
-    gzip_proxied expired no-cache no-store private auth;
-    gzip_types text/plain text/css application/json application/javascript application/x-javascript text/xml application/xml application/xml+rss text/javascript;
-
-    error_page 404 /404.html;
-    location = /404.html {
-            root /usr/share/nginx/html;
-            internal;
-    }
-
-    location / {
-            try_files $uri $uri/index.html =404;
-    }
-  }
-}
-```
-
-### Construcción de múltiples etapas (usando SSR)
-
-Aquí hay un ejemplo de un Dockerfile más avanzado que, gracias a las [construcciones de varias etapas](https://docs.docker.com/build/building/multi-stage/) de Docker, optimiza el proceso de compilación de tu sitio al no reinstalar las dependencias de npm cuando solo cambia el código fuente. Esto puede reducir el tiempo de compilación incluso en minutos, dependiendo del tamaño de tus dependencias.
-
-```docker title="Dockerfile"
-FROM node:lts AS base
-WORKDIR /app
-
-# Al copiar aqui únicamente package.json y package-lock.json, nos aseguramos que los siguientes pasos de `-deps` sean independientes del código fuente.
-# Por lo tanto, los pasos de `-deps` se omitirán solo si cambia el código fuente.
-COPY package.json package-lock.json ./
-
-FROM base AS prod-deps
-RUN npm install --omit=dev
-
-FROM base AS build-deps
-RUN npm install
-
-FROM build-deps AS build
-COPY . .
-RUN npm run build
-
-FROM base AS runtime
-COPY --from=prod-deps /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
-
-ENV HOST=0.0.0.0
-ENV PORT=4321
-EXPOSE 4321
-CMD ["node", "./dist/server/entry.mjs"]
-```
-
-## Receta
+### Construye y ejecuta tu contenedor
 
 <Steps>
-1. Para construir tu contenedor, ejecuta el siguiente comando en el directorio raíz de tu proyecto. Utiliza cualquier nombre para `<tu-nombre-de-imagen-de-astro>`:
+1. Construye tu contenedor ejecutando el siguiente comando en el directorio raíz de tu proyecto. Utiliza cualquier nombre para `<tu-nombre-de-imagen-de-astro>`:
 
     ```bash
     docker build -t <tu-nombre-de-imagen-de-astro> .
     ```
 
-    Esto generará una imagen que podrás ejecutar localmente o implementar en una plataforma de tu elección.
+    Esto generará una imagen que podrás ejecutar localmente o desplegar en la plataforma que elijas.
 
 2. Para ejecutar tu imagen como un contenedor local, utiliza el siguiente comando.
 
-    Reemplaza `<puerto-local>` con un puerto abierto en tu máquina. Reemplaza `<puerto-de-contenedor>` con el puerto expuesto por tu contenedor Docker (`4321`, `80` o `8080` en los ejemplos anteriores).
+    Reemplaza `<puerto-local>` con un puerto abierto en tu máquina. Reemplaza `<puerto-de-contenedor>` con el puerto expuesto por tu contenedor Docker (`4321` o `80` en los ejemplos anteriores).
 
     ```bash
     docker run -p <puerto-local>:<puerto-de-contenedor> <tu-nombre-de-imagen-de-astro>
@@ -188,5 +202,5 @@ CMD ["node", "./dist/server/entry.mjs"]
 
     Deberías poder acceder a tu sitio en `http://localhost:<puerto-local>`.
 
-3. Ahora que tu sitio web se ha construido y empaquetado correctamente en un contenedor, puedes implementarlo en un proveedor de servicios en la nube. Consulta la guía de implementación en [Google Cloud](/es/guides/deploy/google-cloud/#cloud-run-ssr-y-estático) para obtener un ejemplo.
+3. Ahora que tu sitio web se ha compilado y empaquetado correctamente en un contenedor, puedes desplegarlo en un proveedor de servicios en la nube. Consulta la guía de despliegue en [Google Cloud](/es/guides/deploy/google-cloud/#cloud-run-ssr-y-estático) para ver un ejemplo.
 </Steps>
