@@ -98,6 +98,7 @@ Los nombres de tecnologías, lenguajes, bibliotecas y frameworks no se traducen 
 | template | plantilla | |
 | promise | promesa | |
 | string | cadena de texto | En prosa también es válido "cadena". |
+| array | array / arreglo | Ambas formas son válidas; mantén la misma en toda la página. |
 | display / to display | mostrar / pantalla | Depende del contexto: como verbo ("mostrar"), como dispositivo ("pantalla") y como propiedad de CSS o API se mantiene `display`. |
 
 > [!NOTE]
