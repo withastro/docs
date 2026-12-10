@@ -121,6 +121,7 @@ export const logos = LogoCheck({
 	sveltekit: { file: 'sveltekit.svg', padding: '.1875em' },
 	tailwind: { file: 'tailwind.svg', padding: '.1875em' },
 	'tina-cms': { file: 'tina-cms.svg', padding: '.15em' },
+	tova: { file: 'tova.svg', padding: '.15em' },
 	turso: { file: 'turso.svg', padding: '.2em' },
 	umbraco: { file: 'umbraco.svg', padding: '.05em' },
 	'vault-cms': { file: 'vault-cms.svg', padding: '0.15em' },
