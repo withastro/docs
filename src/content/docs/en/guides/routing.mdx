@@ -737,13 +737,18 @@ To guard protected routes, check `context.routePattern` in [middleware](/en/guid
 import { defineMiddleware } from 'astro:middleware';
 import { isLoggedIn } from './lib/auth';
 
-export const onRequest = defineMiddleware(async ({ routePattern, request, redirect }, next) => {
-  const isDashboard = routePattern === '/dashboard' || routePattern.startsWith('/dashboard/');
-
-  if (isDashboard && !(await isLoggedIn(request))) {
-    return redirect('/login');
+export const onRequest = defineMiddleware((context, next) => {
+  // Guard every route under /dashboard.
+  if (context.routePattern.startsWith('/dashboard')) {
+    return requireAuth(context, next);
   }
-
   return next();
 });
+
+async function requireAuth(context, next) {
+  if (!(await isLoggedIn(context.request))) {
+    return context.redirect('/login');
+  }
+  return next();
+}
 ```
