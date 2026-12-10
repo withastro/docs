@@ -674,7 +674,7 @@ export default {
 :::caution
 The pathname of the incoming request is not guaranteed to be the same as the route Astro matches internally, so a check such as `url.pathname.startsWith('/dashboard')` can be bypassed.
 
-Do not use pre-processing to authorize requests by matching the request pathname against a string. To guard routes, match them with a router that owns route matching, such as [Hono](#using-with-hono).
+Do not authorize requests by matching the request pathname, whether in pre-processing or in path-based Hono middleware. To guard routes, check [`context.routePattern`](/en/reference/api-reference/#routepattern) in [Astro middleware](/en/guides/middleware/), which is the route Astro matched.
 :::
 
 #### Composing individual handlers
@@ -731,30 +731,24 @@ app.use(i18n());
 export default app;
 ```
 
-You can also guard protected routes by registering an authorization check on the Hono routes you want to protect:
+:::caution
+Hono middleware registered on a path, such as `app.use('/dashboard', requireAuth)`, runs against the request path as received, while Astro's handlers match routes against a normalized path. A request whose path normalizes to a guarded route can skip that middleware and still be served. Do not use path-based Hono middleware to guard routes.
+:::
 
-```ts title="src/fetch.ts"
-import { Hono } from 'hono';
-import { actions, middleware, pages, i18n } from 'astro/hono';
+To guard protected routes, check the route Astro matched in [Astro middleware](/en/guides/middleware/) instead. The `middleware()` handler runs it before `pages()`:
+
+```ts title="src/middleware.ts"
+import { defineMiddleware } from 'astro:middleware';
 import { isLoggedIn } from './lib/auth';
 
-const app = new Hono();
+export const onRequest = defineMiddleware(async (context, next) => {
+  // Guard every route under /dashboard.
+  const isDashboard =
+    context.routePattern === '/dashboard' || context.routePattern.startsWith('/dashboard/');
 
-// Guard every route under /dashboard.
-app.use('/dashboard', requireAuth);
-app.use('/dashboard/*', requireAuth);
-
-app.use(actions());
-app.use(middleware());
-app.use(pages());
-app.use(i18n());
-
-export default app;
-
-async function requireAuth(c, next) {
-  if (!(await isLoggedIn(c.req.raw))) {
-    return c.redirect('/login');
+  if (isDashboard && !(await isLoggedIn(context.request))) {
+    return context.redirect('/login');
   }
   return next();
-}
+});
 ```
