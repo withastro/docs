@@ -674,7 +674,7 @@ export default {
 :::caution
 The pathname of the incoming request is not guaranteed to be the same as the route Astro matches internally, so a check such as `url.pathname.startsWith('/dashboard')` can be bypassed.
 
-Do not use pre-processing to authorize requests by matching the request pathname against a string. To guard routes, match them with a router that owns route matching, such as [Hono](#using-with-hono).
+Do not use pre-processing to authorize requests by matching the request pathname against a string. To guard routes, check `context.routePattern` in [middleware](/en/guides/middleware/).
 :::
 
 #### Composing individual handlers
@@ -731,30 +731,20 @@ app.use(i18n());
 export default app;
 ```
 
-You can also guard protected routes by registering an authorization check on the Hono routes you want to protect:
+To guard protected routes, check `context.routePattern` in [middleware](/en/guides/middleware/):
 
-```ts title="src/fetch.ts"
-import { Hono } from 'hono';
-import { actions, middleware, pages, i18n } from 'astro/hono';
+```ts title="src/middleware.ts"
+import { defineMiddleware } from 'astro:middleware';
 import { isLoggedIn } from './lib/auth';
 
-const app = new Hono();
+export const onRequest = defineMiddleware(async (context, next) => {
+  // Guard every route under /dashboard.
+  const isDashboard =
+    context.routePattern === '/dashboard' || context.routePattern.startsWith('/dashboard/');
 
-// Guard every route under /dashboard.
-app.use('/dashboard', requireAuth);
-app.use('/dashboard/*', requireAuth);
-
-app.use(actions());
-app.use(middleware());
-app.use(pages());
-app.use(i18n());
-
-export default app;
-
-async function requireAuth(c, next) {
-  if (!(await isLoggedIn(c.req.raw))) {
-    return c.redirect('/login');
+  if (isDashboard && !(await isLoggedIn(context.request))) {
+    return context.redirect('/login');
   }
   return next();
-}
+});
 ```
