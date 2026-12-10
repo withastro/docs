@@ -76,7 +76,6 @@ import localBirdImage from '../../images/subfolder/localBirdImage.png';
 
 <RecipeLinks slugs={["es/recipes/dynamically-importing-images" ]}/>
 
-
 ## Imágenes en archivos Markdown
 
 <p>
@@ -469,9 +468,10 @@ Por ejemplo, podrías crear un componente para las imágenes de tus publicacione
 ---
 import { Image } from 'astro:assets';
 
-const { src, ...attrs } = Astro.props;
+const { alt, src, ...attrs } = Astro.props;
 ---
-<Image src={src} {...attrs} />
+
+<Image alt={alt} src={src} {...attrs} />
 
 <style>
   img {
@@ -536,12 +536,14 @@ Utiliza el elemento HTML `<img>` cuando no puedas usar el componente `<Image />`
   - cuando no quieras que tu imagen sea optimizada por Astro
   - para acceder y cambiar el atributo `src` dinámicamente del lado del cliente
 
-
 ## Usando imágenes de un CMS o CDN
 
 Los CDNs de imágenes funcionan con [todas las opciones de imagen de Astro](#imágenes-en-archivos-astro). Utiliza la URL completa de una imagen como el atributo `src` en el componente `<Image />`, una etiqueta `<img>` o en notación Markdown. Para la optimización de imágenes con imágenes remotas, también [configura tus dominios autorizados o patrones de URL](#autorizando-imágenes-remotas).
 
-Alternativamente, el CDN puede proporcionar sus propios SDK para integrarse más fácilmente en un proyecto Astro. Por ejemplo, Cloudinary admite un [SDK de Astro](https://astro.cloudinary.dev/) que te permite agregar imágenes fácilmente con su componente `CldImage` o un [SDK de Node.js](https://cloudinary.com/documentation/node_integration) que puede generar URL para usar con una etiqueta `<img>` en un entorno de Node.js.
+Alternativamente, el CDN puede proporcionar sus propios SDK para integrarse más fácilmente en un proyecto de Astro. Por ejemplo:
+
+- Cloudinary admite un [SDK de Astro](https://astro.cloudinary.dev/) que te permite agregar imágenes fácilmente con su componente `CldImage` o un [SDK de Node.js](https://cloudinary.com/documentation/node_integration) que puede generar URL para usar con una etiqueta `<img>` en un entorno de Node.js.
+- ImageKit proporciona una [integración de Astro](https://github.com/imagekit-developer/imagekit-astro) que registra un servicio de imagen. Esto significa que los componentes integrados `<Image />` y `<Picture />` de Astro, junto con las imágenes en Markdown `![]()` y MDX, se enrutan automáticamente a través de ImageKit. Añade entrega por CDN, conversión automática a AVIF/WebP, `srcset` responsivo y transformaciones sobre la marcha sin cambiar tu sintaxis de imágenes existente.
 
 <ReadMore>Consulta la referencia completa de la API para los componentes [`<Image />`](/es/reference/modules/astro-assets/#image-) y [`<Picture />`](/es/reference/modules/astro-assets/#picture-).</ReadMore>
 
@@ -693,11 +695,30 @@ Al usar un [gestor de paquetes estricto](https://pnpm.io/pnpm-vs-npm#npms-flat-t
 </PackageManagerTabs>
 :::
 
+### Configurar `@astrojs/image-napi`
+
+Puedes configurar un servicio de imagen basado en [`@napi-rs/image`](https://image.napi.rs/), una biblioteca de procesamiento de imágenes escrita en Rust. Puede reemplazar a Sharp, por ejemplo, en plataformas donde Sharp no está disponible.
+
+`@napi-rs/image` se ejecuta como un binario nativo, al igual que Sharp. Esto significa que no puede procesar imágenes en runtimes que no admiten binarios nativos. Este servicio también tiene [algunas limitaciones](/es/reference/image-services/napi-rs-image/#limitations) en comparación con Sharp.
+
+Instala [`@astrojs/image-napi`](/es/reference/image-services/napi-rs-image/) y luego pasa `napiImageService()` a la opción [`image.service`](/es/reference/configuration-reference/#imageservice):
+
+```js title="astro.config.mjs" ins={2,5-7}
+import { defineConfig } from 'astro/config';
+import { napiImageService } from '@astrojs/image-napi';
+
+export default defineConfig({
+  image: {
+    service: napiImageService(),
+  },
+});
+```
+
 ### Configurar un servicio de paso a través no-op
 
-Si tu [adaptador](https://astro.build/integrations/?search=&categories%5B%5D=adapters) no es compatible con la optimización de imágenes Sharp integrada de Astro, puedes configurar un servicio de imagen no-op para permitirte usar los componentes `<Image />` y `<Picture />`. Ten en cuenta que Astro no realiza ninguna transformación y procesamiento de imágenes en estos entornos. Sin embargo, aún puedes disfrutar de los otros beneficios de usar `astro:assets`, incluido el desplazamiento acumulativo de diseño (CLS) nulo, el atributo `alt` impuesto y una experiencia de autoría coherente.
+Si tu [adaptador](https://astro.build/integrations/?search=&categories%5B%5D=adapters) no es compatible con el procesamiento de imágenes con Sharp o `@astrojs/image-napi`, puedes configurar un servicio de imagen no-op para permitirte usar los componentes `<Image />` y `<Picture />`. Ten en cuenta que Astro no realiza ninguna transformación y procesamiento de imágenes en estos entornos. Sin embargo, aún puedes disfrutar de los otros beneficios de usar `astro:assets`, incluido el desplazamiento acumulativo de diseño (CLS) nulo, el atributo `alt` impuesto y una experiencia de autoría coherente.
 
-Configura el `passthroughImageService()` para evitar el procesamiento de imágenes de Sharp:
+Configura `passthroughImageService()` para evitar el procesamiento de imágenes:
 
 ```js title="astro.config.mjs" ins={4-6} "passthroughImageService"
 import { defineConfig, passthroughImageService } from 'astro/config';
