@@ -80,6 +80,7 @@ export const logos = LogoCheck({
 	mdx: { file: 'mdx.svg', padding: '.1em' },
 	microcms: { file: 'microcms.svg', padding: '.2em' },
 	'microsoft-azure': { file: 'microsoft-azure.svg', padding: '.1625em .1625em .2125em' },
+	modelence: { file: 'modelence.svg', padding: '.2em' },
 	mux: { file: 'mux.svg', padding: '.1em' },
 	neon: { file: 'neon.svg', padding: '.2em' },
 	netlify: { file: 'netlify.svg', padding: '.1625em' },
