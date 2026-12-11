@@ -1,0 +1,783 @@
+---
+title: 실험적 컬렉션 스토리지 드라이버
+sidebar:
+  label: 컬렉션 스토리지 드라이버
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 4
+i18nReady: true
+---
+
+import Since from '~/components/Since.astro';
+import ReadMore from '~/components/ReadMore.astro';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+
+<p>
+
+**타입:** `boolean`<br />
+**기본값:** `false`<br />
+<Since v="7.5.0" />
+</p>
+
+[빌드 타임 콘텐츠 컬렉션](/ko/guides/content-collections/)의 모든 항목을 메모리에 로드하는 대신, 페이지에서 요청할 때 SQLite 데이터베이스 같은 스토리지 드라이버에서 항목을 읽을 수 있게 합니다.
+
+기본적으로 Astro는 빌드 타임 컬렉션의 항목을 사이트와 함께 저장합니다. 페이지가 처음으로 항목을 요청하면 Astro는 모든 컬렉션의 모든 항목을 메모리에 로드하고 유지합니다. 대부분의 사이트에서는 이 방식이 빠르고 간단합니다. 하지만 항목이 수천 개인 사이트에서는 단 하나의 페이지를 보여주기 위해서도 많은 메모리를 사용하게 됩니다.
+
+스토리지 드라이버는 데이터베이스나 파일 폴더 등에 항목을 저장하고 Astro가 요청할 때 다시 읽어오는 매체입니다. 컬렉션이 스토리지 드라이버를 사용하면 Astro는 이를 미리 로드하지 않고 페이지가 요청할 때마다 드라이버에서 항목을 읽습니다. `getEntry()`는 항목 하나만 읽습니다. `getCollection()`은 여전히 컬렉션의 모든 항목을 읽지만, 페이지 처리가 끝나면 Astro가 이를 메모리에 유지하지 않습니다.
+
+:::note
+이 플래그는 스토리지 드라이버를 사용하지 않는 컬렉션을 Astro가 저장하는 방식을 변경하는 [`experimental.collectionStorage`](/ko/reference/experimental-flags/collection-storage/)와는 다릅니다.
+:::
+
+## 기본 사용법
+
+이 기능을 활성화하려면 Astro 구성에 `experimental.collectionStorageDrivers` 플래그를 추가하세요.
+
+```js title="astro.config.mjs" ins={5}
+import { defineConfig } from 'astro/config';
+
+export default defineConfig({
+  experimental: {
+    collectionStorageDrivers: true,
+  },
+});
+```
+
+그런 다음 스토리지 드라이버를 설치합니다. Astro는 SQLite 데이터베이스용 드라이버인 `@astrojs/collection-storage-sqlite`를 제공합니다. 이 드라이버가 사용하는 데이터베이스 클라이언트인 `@libsql/client`와 함께 설치하세요.
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```sh
+  npm install @astrojs/collection-storage-sqlite @libsql/client
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```sh
+  pnpm add @astrojs/collection-storage-sqlite @libsql/client
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```sh
+  yarn add @astrojs/collection-storage-sqlite @libsql/client
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+마지막으로 데이터베이스에 보관할 컬렉션에 [`storage` 옵션](#storage)을 추가합니다. `storage`가 없는 컬렉션은 이전과 동일하게 동작합니다.
+
+```ts title="src/content.config.ts" ins={4,8}
+import { defineCollection } from 'astro:content';
+import { glob } from 'astro/loaders';
+import { z } from 'astro/zod';
+import { sqlite } from '@astrojs/collection-storage-sqlite';
+
+const docs = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/docs' }),
+  storage: sqlite({ url: 'file:collections.db' }),
+  schema: z.object({ title: z.string() }),
+});
+
+export const collections = { docs };
+```
+
+`getCollection()`, `getEntry()`, `getEntries()`, `render()`는 항목이 어디에 저장되어 있든 모든 컬렉션에서 이전과 동일하게 동작합니다.
+
+## 스토리지 드라이버를 사용해야 하는 경우
+
+스토리지 드라이버는 다음과 같은 경우에 가장 효과적입니다.
+
+- **대규모 컬렉션이 있는 경우:** 항목이 항상 메모리에 상주하는 대신 페이지가 사용하는 동안에만 메모리를 차지합니다. `getEntry()`로 단일 항목을 읽는 페이지가 가장 큰 이점을 얻습니다.
+- **페이지를 요청 시 렌더링하는 경우:** [요청 시 렌더링](/ko/guides/on-demand-rendering/)되는 페이지는 누군가 방문하는 시점에 필요한 항목만 읽습니다.
+
+소규모 사이트에서는 스토리지 드라이버가 별다른 이점 없이 단계만 추가하므로, 모든 항목을 메모리에 유지하는 편이 더 간단하고 충분히 빠릅니다.
+
+## 콘텐츠 없이 항목 읽기
+
+일부 페이지에서는 링크 목록을 만들기 위한 ID나 슬러그처럼 항목의 데이터만 필요할 뿐, 각 항목의 콘텐츠인 텍스트(`body`)와 HTML(`rendered`)는 필요하지 않습니다.
+
+이 플래그를 사용하면 항목을 읽는 함수들이 [`content` 옵션](#content-옵션)을 지원합니다. 이를 `false`로 설정하면 Astro가 `body`와 `rendered` 없이 항목을 반환하므로 스토리지 드라이버가 이를 로드할 필요조차 없어집니다.
+
+이는 페이지 목록을 만들기 위해 컬렉션의 모든 항목을 읽는 경우가 많은 `getStaticPaths()`에서 특히 중요합니다. 콘텐츠를 제외하면 이 항목들이 차지하는 메모리가 크게 줄어듭니다.
+
+`getCollection()`은 컬렉션의 `name` 및 선택적 `filter`와 함께 객체 형태로 이 옵션을 받습니다. 다음 예시에서 `getStaticPaths()`는 각 페이지의 ID만 필요하므로 콘텐츠를 가져오지 않고 `docs` 컬렉션을 읽습니다. 그 후 페이지에서 `Astro.params.id`로 `id`를 읽습니다.
+
+```astro title="src/pages/docs/[id].astro" {5} ins="content: false"
+---
+import { getCollection, getEntry, render } from 'astro:content';
+
+export async function getStaticPaths() {
+  const docs = await getCollection({ name: 'docs', content: false });
+  return docs.map((doc) => ({ params: { id: doc.id } }));
+}
+
+const entry = await getEntry('docs', Astro.params.id);
+const { Content } = await render(entry);
+---
+
+<Content />
+```
+
+`getEntry()`와 `getEntries()`는 마지막 인수로 이 옵션을 받습니다.
+
+```ts
+const intro = await getEntry('docs', 'intro', { content: false });
+const related = await getEntries(intro.data.related, { content: false });
+```
+
+`content: false`로 읽은 항목을 `render()`에 전달하면 오류가 발생합니다.
+
+`content` 옵션은 스토리지 드라이버를 사용하지 않는 컬렉션을 포함해 모든 컬렉션에서 동작하지만, `experimental.collectionStorageDrivers` 플래그가 필요합니다.
+
+## Astro가 항목을 저장하는 방식
+
+Astro는 항목을 **스냅샷(snapshots)**이라는 복사본에 저장합니다.
+
+- **빌드 시** Astro는 스토리지 드라이버를 사용하는 컬렉션의 모든 항목을 담아 새 스냅샷을 저장합니다. 매 빌드마다 고유한 스냅샷이 생성됩니다.
+- **개발 모드**에서는 `dev`라는 단일 스냅샷만 존재합니다. Astro는 `astro dev`를 시작할 때마다, 그리고 콘텐츠를 변경할 때마다 이 스냅샷을 덮어씁니다.
+- **`astro sync` 및 `astro check`**는 타입을 생성하기 위해 컬렉션을 읽지만 스냅샷을 저장하지는 않습니다.
+
+배포된 사이트는 자신을 생성한 빌드의 스냅샷만 읽습니다. 예를 들어 다음과 같습니다.
+
+1. 사이트를 빌드하고 배포합니다. 이 빌드가 첫 번째 스냅샷을 저장하고 사이트는 이 스냅샷에서 항목을 읽습니다.
+2. 문서를 수정하고 다시 빌드합니다. 이 빌드는 문서의 새 버전이 담긴 두 번째 스냅샷을 저장합니다.
+3. 온라인에 배포된 사이트는 여전히 첫 번째 스냅샷을 읽으므로 이전 버전의 문서를 보여줍니다. 두 번째 빌드를 배포해야 새 버전이 표시됩니다.
+
+이 방식을 통해 사이트가 표시하는 콘텐츠는 항상 함께 빌드된 페이지 및 이미지와 일치합니다. 또한 라이브 사이트와 변경 사항 미리보기처럼 두 사이트가 동일한 데이터베이스를 사용하더라도 서로의 콘텐츠를 덮어쓰지 않습니다.
+
+## 오래된 스냅샷 삭제
+
+이전 빌드의 스냅샷은 삭제하기 전까지 스토리지에 계속 남아 있습니다. Astro는 스냅샷이 어디에 저장되어 있는지, 앱이 어떤 스냅샷을 여전히 필요로 하는지 알 수 없기 때문에 스냅샷을 자동으로 삭제하지 않습니다. 예를 들어 배포 미리보기나 롤백할 수 있는 이전 배포는 각자의 스냅샷을 읽습니다.
+
+[통합](/ko/guides/integrations/)의 [`astro:build:done` 훅](/ko/reference/integrations-reference/#astrobuilddone)에서 스냅샷을 삭제할 수 있습니다. 이 플래그를 사용하면 훅이 [`collections.storage`](#astrobuilddone의-collections)를 받습니다. 이는 빌드에서 사용한 각 스토리지 드라이버마다 스냅샷을 나열하고 삭제할 수 있는 [객체](#collectionstoragehandle)의 목록입니다.
+
+다음 통합은 최근 5개의 빌드 스냅샷만 유지하고 매 빌드가 끝날 때마다 더 오래된 스냅샷을 삭제합니다.
+
+```ts title="src/integrations/keep-snapshots.ts"
+import type { AstroIntegration } from 'astro';
+
+export default function keepSnapshots(): AstroIntegration {
+  return {
+    name: 'keep-snapshots',
+    hooks: {
+      'astro:build:done': async ({ collections }) => {
+        for (const storage of collections.storage ?? []) {
+          if (!storage.listSnapshots || !storage.deleteSnapshot) continue;
+          const builds = (await storage.listSnapshots())
+            // 개발용 스냅샷은 유지
+            .filter((snapshot) => !snapshot.dev)
+            .sort((a, b) => b.committedAt.getTime() - a.committedAt.getTime());
+          for (const { snapshot } of builds.slice(5)) {
+            await storage.deleteSnapshot(snapshot);
+          }
+        }
+      },
+    },
+  };
+}
+```
+
+Astro는 방금 빌드가 저장한 스냅샷은 보호합니다. 하지만 이전 배포가 여전히 사용 중인 스냅샷은 Astro가 보호할 수 없습니다. 더 이상 필요하지 않다고 확신하는 스냅샷만 삭제하세요.
+
+## SQLite 드라이버
+
+`@astrojs/collection-storage-sqlite`는 항목을 SQLite 데이터베이스에 보관합니다. [`sqlite()`](#sqlite) 함수에 데이터베이스의 `url`을 전달하세요.
+
+- **로컬 컴퓨터의 파일:** `file:` 뒤에 경로를 붙입니다(예: `file:collections.db`). 상대 경로는 Astro를 실행하는 폴더를 기준으로 하므로 항상 같은 폴더에서 Astro를 실행하세요.
+- **온라인 데이터베이스:** [Turso](https://turso.tech) 데이터베이스 등의 `libsql://` 또는 `https://` URL을 사용합니다.
+
+온라인 데이터베이스는 보통 연결을 위한 토큰이 필요합니다. `authTokenEnv` 필드에 환경 변수 이름을 전달하세요. 드라이버는 `astro:env/server`의 [`getSecret()`](/ko/reference/modules/astro-env/#getsecret)으로 이 변수를 읽습니다.
+
+```ts title="src/content.config.ts" "authTokenEnv: 'DOCS_DATABASE_TOKEN'"
+import { sqlite } from '@astrojs/collection-storage-sqlite';
+import { defineCollection } from 'astro:content';
+import { glob } from 'astro/loaders';
+
+const docs = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/docs' }),
+  storage: sqlite({
+    url: 'libsql://docs-example.turso.io',
+    authTokenEnv: 'DOCS_DATABASE_TOKEN',
+  }),
+});
+```
+
+프로젝트에 `@libsql/client`가 설치되어 있어야 합니다. SQLite 드라이버는 Node.js에서만 실행됩니다. Cloudflare Workers 같은 런타임에는 해당 런타임용으로 제작된 드라이버가 필요합니다.
+
+## 스토리지 드라이버 만들기
+
+원하는 곳에 항목을 저장하도록 직접 스토리지 드라이버를 작성할 수 있습니다. 드라이버는 스토리지 디스크립터와 드라이버 자체의 두 부분으로 구성됩니다.
+
+[스토리지 디스크립터](#collectionstoragedescriptor)는 `src/content.config.ts`에서 컬렉션의 `storage` 옵션으로 설정하는 객체입니다. 다음 두 속성을 가집니다.
+
+- [`entrypoint`](#collectionstoragedescriptorentrypoint): 드라이버가 들어 있는 파일의 위치입니다. 패키지 이름이거나 `new URL('./driver.ts', import.meta.url)` 같은 URL일 수 있습니다.
+- [`config`](#collectionstoragedescriptorconfig): Astro가 드라이버를 생성할 때 전달하는 옵션입니다.
+
+드라이버는 보통 `sqlite()`처럼 디스크립터를 반환하는 함수를 제공합니다. 다음 예시는 각 스냅샷을 폴더 내의 JSON 파일로 저장하는 드라이버를 정의합니다. 이렇게 만들면 다른 드라이버와 마찬가지로 `storage: jsonFiles({ dir: './json-storage' })` 형태로 사용할 수 있습니다.
+
+```ts title="src/drivers/json-files/index.ts"
+import type { CollectionStorageDescriptor } from 'astro';
+
+export type JsonFilesConfig = { dir: string };
+
+export function jsonFiles(config: JsonFilesConfig): CollectionStorageDescriptor<JsonFilesConfig> {
+  return {
+    entrypoint: new URL('./driver.ts', import.meta.url),
+    config,
+  };
+}
+```
+
+드라이버 자체는 `entrypoint`가 가리키는 파일에 위치합니다. 이 파일의 기본 내보내기(default export)는 `config`의 옵션으로 [드라이버를 생성하는 함수](#collectionstoragedriverfactory)여야 합니다. 반환된 드라이버는 두 개의 메서드를 가집니다. [`openWriter()`](#collectionstoragedriveropenwriter)는 항목의 스냅샷을 저장하고, [`openReader()`](#collectionstoragedriveropenreader)는 스냅샷을 읽습니다.
+
+다음 예시는 JSON 파일 드라이버의 기본 구조를 보여줍니다.
+
+```ts title="src/drivers/json-files/driver.ts"
+import type { CollectionStorageDriverFactory } from 'astro';
+import type { JsonFilesConfig } from './index.ts';
+
+const createDriver: CollectionStorageDriverFactory<JsonFilesConfig> = (config) => {
+  return {
+    async openWriter({ snapshot, dev }) {
+      // 스냅샷의 항목을 저장하는 라이터(writer) 반환
+    },
+    async openReader({ snapshot }) {
+      // 스냅샷의 항목을 읽는 리더(reader) 반환
+    },
+  };
+};
+
+export default createDriver;
+```
+
+### 항목 저장 및 읽기
+
+Astro는 드라이버를 두 단계로 사용합니다.
+
+1. **저장** (빌드당 한 번): Astro는 [`openWriter()`](#collectionstoragedriveropenwriter)를 호출하고, 각 컬렉션마다 [`write()`](#collectionstoragewriterwrite)를 호출한 뒤 [`commit()`](#collectionstoragewritercommit)을 호출합니다.
+2. **읽기** (페이지가 항목을 필요로 할 때마다): Astro는 [`openReader()`](#collectionstoragedriveropenreader)를 한 번 호출한 뒤 [`get()`](#collectionstoragereaderget) 또는 [`entries()`](#collectionstoragereaderentries)를 호출합니다.
+
+드라이버를 구현할 때는 다음 규칙을 따르세요.
+
+- 모든 데이터를 스토리지에 저장하세요. Astro는 드라이버를 두 번 로드하므로 라이터와 리더는 메모리를 공유하지 않습니다.
+- 스냅샷 ID별로 항목을 저장하세요. 그렇지 않으면 새 빌드가 이전 배포의 항목을 덮어쓸 수 있습니다.
+- 요청 시 렌더링되는 페이지의 경우 서버가 접근할 수 있는 스토리지를 사용하세요. 아래 예시의 JSON 파일 드라이버는 사이트를 빌드한 머신에서만 작동합니다.
+- 비어 있더라도 `commit()`을 구현하세요. 스냅샷이 완료되었음을 기록하는 등 전체 스냅샷이 필요한 작업에 사용합니다.
+- Astro가 `dev` 스냅샷을 덮어쓸 수 있도록 하세요. 개발 모드에서 Astro는 컬렉션당 하나의 스냅샷만 유지합니다.
+- 리더에 항목을 캐시하지 마세요. Astro는 사이트가 실행되는 동안 동일한 리더를 유지하므로, 캐시된 항목이 누적되면 스토리지 드라이버로 절약하려는 메모리를 가득 채우게 됩니다.
+- [`StoredEntry`](#storedentry)의 문자열을 변경하지 않고 그대로 반환하세요. Astro가 콘텐츠 없이 항목을 요청하면 `content` 읽기를 건너뛰세요.
+
+다음 예시는 JSON 파일 드라이버를 구현합니다. 각 스냅샷을 별도의 폴더에 저장하며, 컬렉션당 하나의 파일과 스냅샷 완료를 표시하는 파일 하나를 기록합니다. Astro가 항목을 요청할 때마다 단일 항목을 찾을 때조차 컬렉션 파일을 다시 읽습니다.
+
+```ts title="src/drivers/json-files/driver.ts"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { CollectionStorageDriverFactory, StoredEntry } from 'astro';
+import type { JsonFilesConfig } from './index.ts';
+
+const createDriver: CollectionStorageDriverFactory<JsonFilesConfig> = (config) => {
+  const { dir } = config!;
+  const collectionFile = (snapshot: string, collection: string) =>
+    join(dir, snapshot, `${collection}.json`);
+  const savedFile = (snapshot: string) => join(dir, snapshot, 'saved.json');
+
+  return {
+    async openWriter({ snapshot, dev }) {
+      const collections: Record<string, StoredEntry[]> = {};
+      return {
+        async write(collection, entries) {
+          collections[collection] = entries;
+        },
+        async commit() {
+          // 개발 모드에서는 `dev` 스냅샷을 다시 작성하므로 빈 폴더에서 시작
+          rmSync(join(dir, snapshot), { recursive: true, force: true });
+          mkdirSync(join(dir, snapshot), { recursive: true });
+          for (const [collection, entries] of Object.entries(collections)) {
+            writeFileSync(collectionFile(snapshot, collection), JSON.stringify(entries));
+          }
+          // 이 파일이 작성되어야 스냅샷이 존재하는 것으로 간주됨
+          writeFileSync(savedFile(snapshot), JSON.stringify({ savedAt: Date.now(), dev }));
+        },
+      };
+    },
+    async openReader({ snapshot }) {
+      if (!existsSync(savedFile(snapshot))) {
+        throw new Error(`The snapshot ${snapshot} doesn't exist.`);
+      }
+      // Astro가 요청할 때 컬렉션을 읽고 메모리에 보관하지 않음
+      const read = (collection: string): StoredEntry[] => {
+        const file = collectionFile(snapshot, collection);
+        return existsSync(file) ? JSON.parse(readFileSync(file, 'utf-8')) : [];
+      };
+      // Astro가 콘텐츠를 필요로 하지 않으면 제외함
+      const select = (entry: StoredEntry, content: boolean): StoredEntry =>
+        content ? entry : { id: entry.id, metadata: entry.metadata };
+      return {
+        async get(collection, id, { content }) {
+          const entry = read(collection).find((entry) => entry.id === id);
+          return entry && select(entry, content);
+        },
+        async entries(collection, { content }) {
+          return read(collection).map((entry) => select(entry, content));
+        },
+      };
+    },
+  };
+};
+
+export default createDriver;
+```
+
+### 여러 스냅샷 작업하기
+
+드라이버는 빌드당 하나의 스냅샷을 저장합니다. 데이터베이스처럼 빌드 간에 데이터를 유지하는 스토리지라면 스냅샷이 계속 늘어납니다.
+
+별도 처리가 없으면 스냅샷이 쌓이게 됩니다. [통합이 오래된 스냅샷을 삭제](#오래된-스냅샷-삭제)할 수 있도록 다음 두 메서드를 추가로 구현하세요.
+
+- [`listSnapshots()`](#collectionstoragedriverlistsnapshots): `commit()`에서 기록한 스냅샷들을 기록 날짜 및 `dev` 여부와 함께 반환합니다.
+- [`deleteSnapshot()`](#collectionstoragedriverdeletesnapshot): 스냅샷과 그 항목들을 삭제합니다.
+
+임시 폴더처럼 빌드 간에 데이터를 유지하지 않는 스토리지라면 둘 다 구현하지 않아도 됩니다.
+
+배포 ID에 맞추는 등 각 스냅샷의 ID를 직접 지정하고 싶다면 [`createSnapshotId()`](#collectionstoragedrivercreatesnapshotid)를 구현할 수도 있습니다. 구현하지 않으면 Astro가 무작위 ID를 사용합니다.
+
+### 드라이버 테스트
+
+Astro는 드라이버를 테스트하기 위한 유틸리티를 제공합니다. [`createStorageDriverTests()`](#createstoragedrivertests)는 테스트 목록을 반환합니다. 각 테스트에는 `run()` 함수가 있으며, 드라이버가 규칙 중 하나를 위반하면 reject됩니다. 다음 예시는 `node:test`로 각 테스트를 실행하고 `run()`이 reject되지 않는지 확인합니다.
+
+```ts title="test/driver.test.ts"
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { createStorageDriverTests } from 'astro/content/storage-driver-tests';
+import createDriver from '../src/drivers/json-files/driver.ts';
+
+describe('JSON files driver', () => {
+  // 각 테스트는 스냅샷이 없는 드라이버(여기서는 새 빈 폴더)가 필요함
+  const tests = createStorageDriverTests(() =>
+    createDriver({ dir: mkdtempSync(join(tmpdir(), 'json-files-')) }),
+  );
+  for (const test of tests) {
+    it(test.name, async () => {
+      await assert.doesNotReject(test.run());
+    });
+  }
+});
+```
+
+## 제한 사항
+
+- SQLite 드라이버는 Node.js에서만 실행됩니다. Cloudflare Workers 같은 런타임에는 해당 런타임용으로 제작된 드라이버가 필요합니다.
+- MDX 항목과 `deferRender`가 설정된 항목은 드라이버에서 부분적으로만 읽힙니다. Astro는 빌드 시 해당 콘텐츠를 코드로 변환하며, 스토리지와 관계없이 사이트의 나머지 부분과 함께 그 코드를 로드합니다.
+- 대규모 컬렉션에서는 개발 모드가 느려질 수 있습니다. 개발 모드에서 변경이 발생할 때마다 변경되지 않은 컬렉션을 포함해 스토리지 드라이버를 사용하는 모든 컬렉션을 다시 저장합니다.
+- 빌드 스냅샷은 [삭제](#오래된-스냅샷-삭제)하기 전까지 계속 쌓입니다.
+
+## 컬렉션 스토리지 API 참조
+
+### 항목 저장 및 읽기
+
+다음 옵션과 타입은 [`astro:content` 모듈](/ko/reference/modules/astro-content/)에 추가됩니다.
+
+#### `storage`
+
+<p>
+
+**타입:** [`CollectionStorageDescriptor`](#collectionstoragedescriptor)<br />
+<Since v="7.5.0" />
+</p>
+
+빌드 타임 컬렉션용 `defineCollection()`의 옵션입니다. 컬렉션의 항목을 보관할 스토리지 드라이버를 설정합니다. [`sqlite()`](#sqlite) 같은 드라이버 함수의 반환값을 전달하세요.
+
+동일한 드라이버와 옵션을 공유하는 컬렉션들은 빌드당 하나의 스냅샷을 공유합니다.
+
+#### `content` 옵션
+
+<p>
+
+**타입:** `boolean`<br />
+**기본값:** `true`<br />
+<Since v="7.5.0" />
+</p>
+
+`body`와 `rendered` 없이 컬렉션의 항목들 또는 단일 항목을 반환하는 옵션입니다. 이러한 항목은 [`CollectionEntryWithoutContent`](#collectionentrywithoutcontent) 타입을 가지며 `render()`에 전달할 수 없습니다.
+
+다음 함수들이 이 옵션을 지원합니다.
+
+- 객체 형태의 `getCollection()`: `getCollection({ name, filter, content })`
+- `getEntry()`의 마지막 인수
+- `getEntries()`의 마지막 인수
+
+다음 예시는 `docs` 컬렉션과 그 항목 중 하나를 콘텐츠 없이 읽습니다.
+
+```ts
+import { getCollection, getEntry } from 'astro:content';
+
+const docs = await getCollection({ name: 'docs', content: false });
+const intro = await getEntry('docs', 'intro', { content: false });
+```
+
+#### `CollectionEntryWithoutContent`
+
+<p>
+
+**타입:** `Omit<CollectionEntry<C>, 'body' | 'rendered'>`<br />
+<Since v="7.5.0" />
+</p>
+
+`content: false`로 읽은 [`CollectionEntry`](/ko/reference/modules/astro-content/#collectionentry)를 설명합니다.
+
+### 드라이버 타입
+
+다음 타입들은 `astro` 모듈에서 가져올 수 있습니다.
+
+#### `CollectionStorageDescriptor`
+
+<p>
+
+**타입:** `{ entrypoint: string | URL; config?: Record<string, unknown> }`<br />
+<Since v="7.5.0" />
+</p>
+
+스토리지 정의입니다. 드라이버 패키지는 [`sqlite()`](#sqlite) 같은 함수에서 이 객체를 반환합니다.
+
+##### `CollectionStorageDescriptor.entrypoint`
+
+<p>
+
+**타입:** `string | URL`
+</p>
+
+`new URL('./driver.js', import.meta.url)`처럼 드라이버가 포함된 파일입니다. 기본 내보내기는 반드시 [`CollectionStorageDriverFactory`](#collectionstoragedriverfactory)여야 합니다.
+
+##### `CollectionStorageDescriptor.config`
+
+<p>
+
+**타입:** `Record<string, unknown>`
+</p>
+
+드라이버에 전달되는 옵션입니다. Astro는 이를 빌드된 사이트에 복사하므로 JSON으로 작성할 수 있는 값만 포함해야 하며 절대 비밀 값을 포함해서는 안 됩니다.
+
+#### `CollectionStorageDriverFactory`
+
+<p>
+
+**타입:** `(config: TConfig | undefined) => CollectionStorageDriver | Promise<CollectionStorageDriver>`<br />
+<Since v="7.5.0" />
+</p>
+
+드라이버 [`entrypoint`](#collectionstoragedescriptorentrypoint)의 기본 내보내기입니다. Astro는 항목을 저장하거나 읽는 각 프로그램에서 디스크립터의 [`config`](#collectionstoragedescriptorconfig)와 함께 이 함수를 한 번 호출하고, 반환된 [드라이버](#collectionstoragedriver)를 사용합니다.
+
+#### `CollectionStorageDriver`
+
+<p>
+
+**타입:** `object`<br />
+<Since v="7.5.0" />
+</p>
+
+컬렉션의 항목을 저장하고 읽는 객체입니다.
+
+##### `CollectionStorageDriver.openWriter()`
+
+<p>
+
+**타입:** <code>(context: \{ snapshot: string; dev: boolean \}) => Promise&lt;<a href="#collectionstoragewriter">CollectionStorageWriter</a>&gt;</code>
+</p>
+
+이 드라이버를 사용하는 컬렉션들을 저장할 스냅샷을 엽니다. 반환되는 [라이터](#collectionstoragewriter)는 [`write()`](#collectionstoragewriterwrite)를 통해 각 컬렉션과 그 항목들을 받습니다. Astro는 모든 항목을 로드한 뒤 빌드당 한 번 이 메서드를 호출합니다. 개발 모드에서는 변경이 발생할 때마다 `dev`를 `true`로 설정해 다시 호출합니다.
+
+##### `CollectionStorageDriver.openReader()`
+
+<p>
+
+**타입:** <code>(context: \{ snapshot: string \}) => Promise&lt;<a href="#collectionstoragereader">CollectionStorageReader</a>&gt;</code>
+</p>
+
+드라이버가 저장한 스냅샷을 열어 컬렉션의 항목을 읽습니다.
+
+##### `CollectionStorageDriver.createSnapshotId()`
+
+<p>
+
+**타입:** `() => string | Promise<string>`
+</p>
+
+선택 사항입니다. 빌드가 저장하려는 스냅샷의 이름(예: 배포 ID)을 반환합니다. 드라이버가 이를 구현하지 않으면 Astro가 무작위 이름을 사용합니다. 스냅샷이 항상 하나인 개발 모드에서는 호출되지 않습니다.
+
+##### `CollectionStorageDriver.listSnapshots()`
+
+<p>
+
+**타입:** <code>() => Promise&lt;<a href="#collectionstoragesnapshot">CollectionStorageSnapshot</a>[]&gt;</code>
+</p>
+
+선택 사항입니다. 이전 빌드의 스냅샷을 포함하여 `commit()`에서 기록한 모든 스냅샷을 임의의 순서로 반환합니다. 스토리지가 빌드 간에 데이터를 유지하는 경우 구현하세요.
+
+##### `CollectionStorageDriver.deleteSnapshot()`
+
+<p>
+
+**타입:** `(snapshot: string) => Promise<void>`
+</p>
+
+선택 사항입니다. 스토리지에서 스냅샷과 그 항목들을 삭제합니다. `listSnapshots()`와 함께 구현하세요.
+
+#### `CollectionStorageWriter`
+
+<p>
+
+**타입:** `object`<br />
+<Since v="7.5.0" />
+</p>
+
+스냅샷의 컬렉션들을 저장하기 위해 [`openWriter()`](#collectionstoragedriveropenwriter)가 반환하는 객체입니다. Astro는 각 컬렉션마다 `write()`를 한 번씩 호출한 뒤 마지막 `write()` 이후에 `commit()`을 한 번 호출합니다.
+
+`write()`에서 항목을 저장하고, `commit()`에서는 스냅샷 완료 기록 등 스냅샷을 마무리하는 작업을 수행하세요. 예를 들어 SQLite 드라이버는 `write()`에서 각 컬렉션을 저장하고 `commit()`에서 완료된 스냅샷 목록에 해당 스냅샷을 추가합니다.
+
+##### `CollectionStorageWriter.write()`
+
+<p>
+
+**타입:** <code>(collection: string, entries: <a href="#storedentry">StoredEntry</a>[]) => Promise&lt;void&gt;</code>
+</p>
+
+한 컬렉션의 항목들을 저장합니다. Astro는 컬렉션당 최대 한 번 호출하며, 다음 컬렉션을 쓰기 전에 완료될 때까지 기다립니다.
+
+##### `CollectionStorageWriter.commit()`
+
+<p>
+
+**타입:** `() => Promise<void>`
+</p>
+
+스냅샷 저장을 완료합니다. 전체 스냅샷이 필요한 작업이 있다면 여기에서 처리하세요. 비어 있을 수도 있습니다.
+
+드라이버가 [`listSnapshots()`](#collectionstoragedriverlistsnapshots)를 구현하는 경우 여기에서 스냅샷과 현재 날짜를 기록하세요. `listSnapshots()`는 이 날짜를 `committedAt`으로 하여 스냅샷을 반환합니다.
+
+#### `CollectionStorageReader`
+
+<p>
+
+**타입:** `object`<br />
+<Since v="7.5.0" />
+</p>
+
+스냅샷의 항목을 읽기 위해 [`openReader()`](#collectionstoragedriveropenreader)가 반환하는 객체입니다.
+
+##### `CollectionStorageReader.get()`
+
+<p>
+
+**타입:** <code>(collection: string, id: string, options: \{ content: boolean \}) => Promise&lt;<a href="#storedentry">StoredEntry</a> | undefined&gt;</code>
+</p>
+
+컬렉션의 단일 항목을 반환하며, 해당 ID의 항목이 없으면 `undefined`를 반환합니다. `options.content`가 `false`이면 `content` 없이 항목을 반환할 수 있습니다.
+
+데이터베이스처럼 스토리지가 지원하는 경우, `getEntry()`를 호출하는 페이지가 전체 컬렉션을 로드하지 않도록 해당 항목만 읽으세요.
+
+##### `CollectionStorageReader.entries()`
+
+<p>
+
+**타입:** <code>(collection: string, options: \{ content: boolean \}) => Promise&lt;<a href="#storedentry">StoredEntry</a>[]&gt;</code>
+</p>
+
+컬렉션의 모든 항목을 임의의 순서로 반환합니다. `options.content`가 `false`이면 `content` 없이 항목을 반환할 수 있습니다.
+
+#### `StoredEntry`
+
+<p>
+
+**타입:** `{ id: string; metadata: string; content?: string }`<br />
+<Since v="7.5.0" />
+</p>
+
+드라이버가 저장하는 형태의 항목입니다. Astro가 `metadata`와 `content`를 준비하며, 드라이버는 이를 그대로 저장하고 변경 없이 반환합니다.
+
+##### `StoredEntry.id`
+
+<p>
+
+**타입:** `string`
+</p>
+
+컬렉션 내에서 고유한 항목의 ID입니다.
+
+##### `StoredEntry.metadata`
+
+<p>
+
+**타입:** `string`
+</p>
+
+데이터 등 콘텐츠를 제외한 항목의 모든 정보입니다.
+
+##### `StoredEntry.content`
+
+<p>
+
+**타입:** `string | undefined`
+</p>
+
+`body` 및 `rendered` 필드가 포함된 항목의 콘텐츠입니다.
+
+#### `CollectionStorageSnapshot`
+
+<p>
+
+**타입:** `{ snapshot: string; committedAt: Date; dev: boolean }`<br />
+<Since v="7.5.0" />
+</p>
+
+[`listSnapshots()`](#collectionstoragedriverlistsnapshots)가 나열하는 저장된 스냅샷입니다.
+
+##### `CollectionStorageSnapshot.snapshot`
+
+<p>
+
+**타입:** `string`
+</p>
+
+스냅샷의 이름입니다.
+
+##### `CollectionStorageSnapshot.committedAt`
+
+<p>
+
+**타입:** `Date`
+</p>
+
+스냅샷이 저장된 시각입니다.
+
+##### `CollectionStorageSnapshot.dev`
+
+<p>
+
+**타입:** `boolean`
+</p>
+
+개발 모드의 `dev` 스냅샷인지 여부입니다.
+
+### 드라이버 테스트 API
+
+다음 함수는 `astro/content/storage-driver-tests`에서 가져올 수 있습니다.
+
+#### `createStorageDriverTests()`
+
+<p>
+
+**타입:** <code>(createDriver: () => <a href="#collectionstoragedriver">CollectionStorageDriver</a> | Promise&lt;CollectionStorageDriver&gt;) => \{ name: string; run: () => Promise&lt;void&gt; \}[]</code><br />
+<Since v="7.5.0" />
+</p>
+
+모든 스토리지 드라이버가 통과해야 하는 테스트 목록을 반환합니다. 각 테스트에는 `name`과 테스트 실패 시 reject되는 `run()` 함수가 있어 어떤 테스트 러너로도 실행할 수 있습니다.
+
+`createDriver`는 테스트당 한 번 호출되며 스냅샷이 없는 드라이버를 반환해야 합니다.
+
+### 통합 훅
+
+다음 훅 옵션과 타입이 [통합 훅](/ko/reference/integrations-reference/#훅)에 추가됩니다.
+
+#### `astro:build:done`의 `collections`
+
+<p>
+
+**타입:** `{ storage?: CollectionStorageHandle[] }`<br />
+<Since v="7.5.0" />
+</p>
+
+이 플래그를 사용하면 [`astro:build:done` 훅](/ko/reference/integrations-reference/#astrobuilddone)이 `collections` 옵션을 받습니다. `storage` 속성은 [오래된 스냅샷을 삭제](#오래된-스냅샷-삭제)할 수 있도록 빌드에서 사용한 각 스토리지 드라이버마다 하나씩 제공되는 [객체](#collectionstoragehandle) 목록입니다.
+
+동일한 `collections` 옵션은 [실험적 컬렉션 메타데이터 플래그](/ko/reference/experimental-flags/collection-metadata/#astrobuilddone의-collections)와 함께 사용할 때 통합에 컬렉션의 메타데이터와 항목도 제공합니다.
+
+#### `CollectionStorageHandle`
+
+<p>
+
+**타입:** `object`<br />
+<Since v="7.5.0" />
+</p>
+
+[`collections.storage`](#astrobuilddone의-collections)에서 하나의 스토리지 드라이버로 빌드가 저장한 스냅샷입니다.
+
+##### `CollectionStorageHandle.collections`
+
+<p>
+
+**타입:** `string[]`
+</p>
+
+이 드라이버에 보관된 컬렉션들의 이름입니다.
+
+##### `CollectionStorageHandle.snapshot`
+
+<p>
+
+**타입:** `string`
+</p>
+
+이번 빌드가 저장한 스냅샷의 이름입니다.
+
+##### `CollectionStorageHandle.readAtRuntime`
+
+<p>
+
+**타입:** `boolean`
+</p>
+
+요청 시 렌더링되는 페이지가 [`snapshot`](#collectionstoragehandlesnapshot)을 읽는지 여부입니다. `false`이면 빌드 후 아무것도 이 스냅샷을 읽지 않습니다.
+
+##### `CollectionStorageHandle.listSnapshots()`
+
+<p>
+
+**타입:** <code>() => Promise&lt;<a href="#collectionstoragesnapshot">CollectionStorageSnapshot</a>[]&gt; | undefined</code>
+</p>
+
+드라이버의 저장된 스냅샷을 반환합니다. 드라이버가 [`listSnapshots()`](#collectionstoragedriverlistsnapshots)를 구현한 경우에만 존재합니다.
+
+##### `CollectionStorageHandle.deleteSnapshot()`
+
+<p>
+
+**타입:** `((snapshot: string) => Promise<void>) | undefined`
+</p>
+
+스냅샷과 그 항목들을 삭제합니다. 드라이버가 [`deleteSnapshot()`](#collectionstoragedriverdeletesnapshot)을 구현한 경우에만 존재합니다.
+
+[`readAtRuntime`](#collectionstoragehandlereadatruntime)가 `true`인 상태에서 [`snapshot`](#collectionstoragehandlesnapshot)을 삭제하려고 하면 이번 빌드에서 생성된 사이트가 이를 읽고 있으므로 오류를 발생시킵니다.
+
+### SQLite 드라이버 API
+
+다음 API는 `@astrojs/collection-storage-sqlite`에서 가져올 수 있습니다.
+
+#### `sqlite()`
+
+<p>
+
+**타입:** `(config: { url: string; authTokenEnv?: string }) => CollectionStorageDescriptor`
+</p>
+
+SQLite 드라이버의 스토리지 디스크립터를 반환합니다. 반환값을 컬렉션의 [`storage`](#storage) 옵션에 전달하세요.
+
+##### `url`
+
+<p>
+
+**타입:** `string`
+</p>
+
+항목을 보관할 데이터베이스입니다. 로컬 파일 경로 앞에 `file:`을 붙이거나 온라인 데이터베이스의 `libsql://` 또는 `https://` URL을 사용합니다. 상대 경로는 Astro가 실행되는 폴더를 기준으로 합니다.
+
+##### `authTokenEnv`
+
+<p>
+
+**타입:** `string`
+</p>
+
+온라인 데이터베이스의 토큰을 보관하는 환경 변수의 이름입니다. 드라이버가 시작될 때 [`getSecret()`](/ko/reference/modules/astro-env/#getsecret)으로 이 변수를 읽으므로 토큰이 빌드된 사이트에 복사되지 않습니다.
+
+<ReadMore>이 기능에 대한 피드백은 [향상된 콘텐츠 컬렉션 RFC](https://github.com/withastro/roadmap/pull/1459)에서 공유해 주세요.</ReadMore>
