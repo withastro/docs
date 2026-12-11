@@ -1,0 +1,157 @@
+---
+title: Experimental WebSocket support
+sidebar:
+  label: WebSockets
+i18nReady: true
+---
+
+import Since from '~/components/Since.astro'
+
+<p>
+
+**Type:** `boolean`<br />
+**Default:** `false`<br />
+<Since v="7.5.0" />
+</p>
+
+This experimental feature lets [on-demand rendered endpoints](/en/guides/endpoints/#server-endpoints-api-routes) accept [WebSocket](https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API) connections through `context.websocket`.
+
+The request that opens a WebSocket connection runs through Astro like any other request. Your [middleware](/en/guides/middleware/) runs first, so you can read [`locals`](/en/reference/api-reference/#locals), [cookies](/en/reference/api-reference/#cookies), and [sessions](/en/guides/sessions/) before you decide whether to accept the connection.
+
+WebSockets need a server that keeps connections open, so this feature requires an adapter that supports it. Currently, only the [`@astrojs/node` adapter](/en/guides/integrations-guide/node/#websockets) supports WebSockets, in `standalone` and `middleware` modes and with `astro preview`. WebSocket connections are not yet available in `astro dev`.
+
+## Enable the feature
+
+Set `experimental.websocket` to `true` in your Astro config and use an adapter that supports WebSockets:
+
+```js title="astro.config.mjs" ins={6-8}
+import { defineConfig } from 'astro/config';
+import node from '@astrojs/node';
+
+export default defineConfig({
+  adapter: node({ mode: 'standalone' }),
+  experimental: {
+    websocket: true,
+  },
+});
+```
+
+## Accept a WebSocket connection
+
+When the [feature is enabled](#enable-the-feature), the context of on-demand rendered routes and middleware has a [`websocket`](#contextwebsocket) property.
+
+To accept a connection, export a `GET` handler from an endpoint. Check that the request asks to open a WebSocket with [`isUpgradeRequest()`](#isupgraderequest), then call [`upgrade()`](#upgrade). This returns the server side of the connection as a standard [`WebSocket`](https://developer.mozilla.org/en-US/docs/Web/API/WebSocket), and a response that you must return from the route to complete the connection.
+
+The following example creates an endpoint that sends each message back to the client:
+
+```ts title="src/pages/api/echo.ts"
+import type { APIRoute } from 'astro';
+
+export const prerender = false;
+
+export const GET: APIRoute = ({ websocket }) => {
+  if (!websocket?.isUpgradeRequest()) {
+    return new Response('Expected a WebSocket upgrade', { status: 426 });
+  }
+
+  const { socket, response } = websocket.upgrade();
+
+  socket.addEventListener('message', (event) => {
+    socket.send(event.data);
+  });
+
+  return response;
+};
+```
+
+In the browser, connect to the endpoint with the `WebSocket` constructor:
+
+```js
+const socket = new WebSocket('/api/echo');
+socket.addEventListener('open', () => socket.send('Hello'));
+socket.addEventListener('message', (event) => console.log(event.data));
+```
+
+The server-side socket is in the `CONNECTING` state until Astro sends the response. To send a message as soon as a client connects, wait for the `open` event:
+
+```ts
+socket.addEventListener('open', () => {
+  socket.send('Welcome!');
+});
+```
+
+### Reject a connection
+
+Returning any response other than the one from `upgrade()` rejects the connection, and the client receives that response instead. Do this before calling `upgrade()`.
+
+The following example only accepts connections from signed-in users, using a `user` that middleware stores in `locals`:
+
+```ts title="src/pages/api/chat.ts" {9-11}
+import type { APIRoute } from 'astro';
+
+export const prerender = false;
+
+export const GET: APIRoute = ({ websocket, locals }) => {
+  if (!websocket?.isUpgradeRequest()) {
+    return new Response('Expected a WebSocket upgrade', { status: 426 });
+  }
+  if (!locals.user) {
+    return new Response('Unauthorized', { status: 401 });
+  }
+
+  const { socket, response } = websocket.upgrade();
+
+  socket.addEventListener('message', (event) => {
+    socket.send(`${locals.user.name}: ${event.data}`);
+  });
+
+  return response;
+};
+```
+
+Cookies set with `context.cookies` during the request are sent with the response that opens the connection.
+
+### Sessions
+
+Astro saves the session when the request that opened the connection finishes. Changes made to `context.session` inside socket event listeners are not saved.
+
+## Security
+
+Browsers do not apply [CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS) rules to WebSocket connections, and can send a user's cookies with them. To stop other sites from opening connections as your signed-in users, Astro rejects WebSocket requests sent from a page on another site with a `403` response, before middleware runs.
+
+This check always applies, even when [`security.checkOrigin`](/en/reference/configuration-reference/#securitycheckorigin) is `false`. Clients that send no `Origin` header, such as servers and mobile apps, are not affected.
+
+Treat every message as untrusted input. Validate its content before you use it.
+
+## `context.websocket`
+
+**Type:** `AstroWebSocket | undefined`
+
+Available in on-demand rendered routes and middleware when `experimental.websocket` is enabled and the adapter supports WebSockets. It is `undefined` otherwise, for example when deploying to serverless functions.
+
+### `isUpgradeRequest()`
+
+**Type:** `() => boolean`
+
+Returns `true` when the request asks to open a WebSocket connection: a `GET` request with an `Upgrade` header that includes `websocket`.
+
+### `upgrade()`
+
+**Type:** `() => { socket: WebSocket; response: Response }`
+
+Accepts the connection. Returns an object with the following properties:
+
+- `socket`: the server side of the connection, as a standard [`WebSocket`](https://developer.mozilla.org/en-US/docs/Web/API/WebSocket).
+- `response`: the response that completes the connection. Return it from the route, either directly or after adding headers to it.
+
+`upgrade()` throws an error if `isUpgradeRequest()` is `false`, or if it has already been called for the request.
+
+## Adapter support
+
+Adapters add WebSocket support by passing an `upgradeWebSocket()` function to `app.render()`. Astro calls it at most once per request, only for requests that ask to open a WebSocket connection. It receives the `Request` and must return an object with a `socket` and a `response`, as described in [`upgrade()`](#upgrade).
+
+When an adapter does not pass `upgradeWebSocket()`, `context.websocket` is `undefined`.
+
+---
+
+For the proposal and discussion behind this experimental API, see the [WebSocket support proposal](https://github.com/withastro/roadmap/discussions/1460).
