@@ -2,7 +2,7 @@
 # NOTE: This file is auto-generated from 'scripts/docgen.mjs'
 # Do not make edits to it directly, they will be overwritten.
 # Instead, change this file: https://github.com/withastro/astro/blob/main/packages/astro/src/types/public/config.ts
-# Translators, please remove this note and the <DontEditWarning/> component. 
+# Translators, please remove this note and the <DontEditWarning/> component.
 
 title: Configuration Reference
 i18nReady: true
@@ -535,7 +535,8 @@ against these patterns for security. If the header doesn't match any allowed pat
 
 This prevents host header injection attacks where malicious actors can manipulate the `Astro.url` value by sending crafted `X-Forwarded-Host` headers.
 
-Each pattern can specify `protocol`, `hostname`, and `port`. All three are validated if provided.
+Each pattern can specify `protocol`, `hostname`, and `port`. All three are validated together if provided. A pattern without a `protocol` allows `http` and `https`.
+A pattern without a `port` allows any port in the host, but `X-Forwarded-Port` is only trusted when it matches a pattern's `port`.
 The patterns support wildcards for flexible hostname matching:
 
 - `*.example.com` - matches exactly one subdomain level (e.g., `sub.example.com` but not `deep.sub.example.com`)
@@ -1100,6 +1101,8 @@ export default defineConfig({
 
 This applies to `script-src`. When you also scope `script` resources or hashes to `script-src-elem` (using `kind: "element"`), `strict-dynamic` is inherited by `script-src-elem` so that dynamically injected `<script>` elements continue to work.
 
+Because browsers ignore `'self'` under `'strict-dynamic'`, Astro adds the hash of every script it bundles to `script-src` and renders a `<script type="importmap">` in the `<head>` that lists each script's [`integrity`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/script/type/importmap#integrity_metadata_map). This lets bundled scripts, the modules they import, and hydrated islands load. It requires browsers that support import map integrity metadata (Chrome 127, Firefox 138, Safari 18).
+
 ## Build Options
 
 
@@ -1147,7 +1150,7 @@ To prevent inconsistencies with trailing slash behaviour in dev, you can restric
 <p>
 
 **Type:** `string`<br />
-**Default:** `'./client'`
+**Default:** `'./client/'`
 </p>
 
 Controls the output directory of your client-side CSS and JavaScript when building a website with server-rendered pages.
@@ -1172,7 +1175,7 @@ export default defineConfig({
 <p>
 
 **Type:** `string`<br />
-**Default:** `'./server'`
+**Default:** `'./server/'`
 </p>
 
 Controls the output directory of server JavaScript when building to SSR.
@@ -1486,6 +1489,41 @@ export default defineConfig({
 </p>
 
 Set custom HTTP response headers to be sent in `astro dev` and `astro preview`.
+
+## Server Islands Options
+
+<p>
+
+**Type:** `object`<br />
+<Since v="7.5.0" />
+</p>
+
+Configures how Astro serves [server islands](/en/guides/server-islands/).
+
+### serverIslands.routePrefix
+
+<p>
+
+**Type:** `string`<br />
+**Default:** `'/_server-islands/'`
+</p>
+
+The URL path prefix used for server island requests. It must start and end with `/` and contain at least one path segment.
+
+By default, Astro serves server islands at URLs such as `/_server-islands/Avatar`. Set a custom prefix when your server or hosting platform routes requests by path to several apps on the same domain. A prefix unique to each app allows server island requests to reach the app that rendered the page.
+
+The following example loads server islands from URLs starting with `/app1/_internal-islands/`:
+
+```js
+// astro.config.mjs
+import { defineConfig } from 'astro/config';
+
+export default defineConfig({
+  serverIslands: {
+    routePrefix: '/app1/_internal-islands/',
+  },
+});
+```
 
 ## fetchFile
 
@@ -1888,7 +1926,7 @@ export default defineConfig({
 
 <p>
 
-**Type:** `Object`<br />
+**Type:** `{entrypoint: 'astro/assets/services/sharp' | string, config: Record<string, any>} | {build: ImageServiceConfig, runtime: ImageServiceConfig}`<br />
 **Default:** `{entrypoint: 'astro/assets/services/sharp', config?: {}}`<br />
 <Since v="2.1.0" />
 </p>
@@ -1922,6 +1960,26 @@ export default defineConfig({
   },
 });
 ```
+
+Since Astro v7.4, you can also configure different `build` and `runtime` services. The `build` service optimizes images on prerendered pages when you build your site, and is also used during development. The `runtime` service handles images on on-demand rendered pages and the [image endpoint](#imageendpoint) of your deployed site.
+
+The following example uses Sharp to optimize images on prerendered pages, and an image CDN for on-demand rendered pages:
+
+```js
+// astro.config.mjs
+import { defineConfig } from 'astro/config';
+
+export default defineConfig({
+  image: {
+    service: {
+      build: { entrypoint: 'astro/assets/services/sharp' },
+      runtime: { entrypoint: 'my-image-cdn-service' },
+    },
+  },
+});
+```
+
+Images on prerendered pages are always generated in Node during the build, so you can use Sharp as the `build` service even if your adapter prerenders pages in another runtime (e.g. Cloudflare's `workerd`).
 
 #### image.service.config.limitInputPixels
 
@@ -2031,6 +2089,8 @@ Defines a list of permitted image source domains for remote image optimization. 
 
 This option requires an array of individual domain names as strings. Wildcards are not permitted. Instead, use [`image.remotePatterns`](#imageremotepatterns) to define a list of allowed source URL patterns.
 
+Each domain allows `http` and `https` URLs from that host.
+
 ```js
 // astro.config.mjs
 import { defineConfig } from 'astro/config';
@@ -2074,6 +2134,8 @@ export default defineConfig({
   },
 });
 ```
+
+A pattern without a `protocol` allows `http` and `https`. Any other protocol must be set explicitly: to allow data URIs, add a pattern with `protocol: 'data'`. A pattern without a `port` allows any port, and a `port` also matches URLs that use that protocol's default port (e.g. `port: '443'` matches `https://example.com`).
 
 You can use wildcards to define the permitted `hostname` and `pathname` values as described below. Otherwise, only the exact values provided will be configured.
 

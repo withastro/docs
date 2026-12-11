@@ -143,6 +143,9 @@ export const sidebar = [
 			group('reference.processors', {
 				items: ['reference/markdown-processors/satteri', 'reference/markdown-processors/unified'],
 			}),
+			group('reference.imageServices', {
+				items: ['reference/image-services/napi-rs-image'],
+			}),
 			group('reference.other', {
 				items: [
 					'reference/integrations-reference',
@@ -167,7 +170,12 @@ export const sidebar = [
 					'reference/experimental-flags/chrome-devtools-workspace',
 					'reference/experimental-flags/svg-optimization',
 					'reference/experimental-flags/collection-storage',
+					'reference/experimental-flags/collection-storage-drivers',
+					'reference/experimental-flags/collection-metadata',
 					'reference/experimental-flags/incremental-build',
+					'reference/experimental-flags/parallel-prerender',
+					'reference/experimental-flags/redirect-page',
+					'reference/vite-plugin-astro',
 				],
 			}),
 			'reference/legacy-flags',
