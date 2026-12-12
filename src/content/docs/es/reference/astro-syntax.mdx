@@ -115,9 +115,9 @@ Al usar etiquetas dinámicas:
 
 - **Los nombres de las variables deben ir en mayúsculas.** Por ejemplo, usa `Elemento`, no `elemento`. De lo contrario, Astro intentará representar el nombre de la variable como una etiqueta HTML literal.
 
-- **No se admiten directivas de hidratación.** Cuando se usan las [directivas `client:*` de hidratación](/es/guides/framework-components/#hidratación-de-componentes-interactivos), Astro necesita saber qué componentes empaquetar para producción, y el patrón de etiquetas dinámicas impide que esto funcione.
+- **No se admiten directivas de cliente.** Cuando se usan las [directivas `client:*` de hidratación](/es/guides/framework-components/#hidratación-de-componentes-interactivos), Astro necesita saber qué componentes empaquetar para producción, y el patrón de etiquetas dinámicas impide que esto funcione.
 
-- **La [directiva define:vars](/es/reference/directives-reference/#definevars) no está soportada.** Si no puedes envolver los hijos con un elemento adicional (por ejemplo, `<div>`), entonces puedes añadir manualmente un ``style={`--myVar:${value}`}`` a tu Elemento.
+- **La [directiva `define:vars`](/es/reference/directives-reference/#definevars) no está soportada.** Si no puedes envolver los hijos con un elemento adicional (p. ej., `<div>`), entonces puedes añadir manualmente un ``style={`--myVar:${value}`}`` a tu Elemento.
 
 ### Fragmentos
 
@@ -140,9 +140,22 @@ La sintaxis de los componentes de Astro es un superconjunto de HTML. Se ha dise�
 
 En Astro, se puede usar el formato estándar `kebab-case` para todos los atributos HTML en lugar del `camelCase` usado en JSX. Esto funciona incluso para `class`, que no está soportado por React.
 
-```jsx del={1} ins={2} title="ejemplo.astro"
-<div className="box" dataValue="3" />
-<div class="box" data-value="3" />
+```astro title="src/pages/example.astro" del={7,12} ins={8,13}
+---
+---
+
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="refresh" content="60" />
+    <meta http-equiv="refresh" content="60" />
+    <title>Astro</title>
+  </head>
+  <body>
+    <p className="notice">Esta página se actualiza cada minuto.</p>
+    <p class="notice">Esta página se actualiza cada minuto.</p>
+  </body>
+</html>
 ```
 
 #### Elementos múltiples
@@ -159,7 +172,7 @@ Una plantilla de componente en Astro puede renderizar múltiples elementos sin n
 
 #### Comentarios
 
-En Astro, puedes utilizar comentarios HTML estándar o comentarios de estilo JavaScript.
+En Astro, puedes utilizar comentarios HTML estándar o comentarios de bloque de JavaScript dentro de llaves.
 
 ```astro title="ejemplo.astro"
 ---
@@ -169,14 +182,16 @@ En Astro, puedes utilizar comentarios HTML estándar o comentarios de estilo Jav
 ```
 
 :::caution
-Los comentarios HTML se incluirán en el DOM del navegador, mientras que los JS se omitirán. Para dejar mensajes TODO u otras explicaciones exclusivas de desarrollo, es posible que desees utilizar comentarios de estilo JavaScript en su lugar.
+Los comentarios HTML se incluirán en el DOM del navegador, mientras que los comentarios de JavaScript se omitirán. Para dejar mensajes TODO u otras explicaciones exclusivas de desarrollo, es posible que desees utilizar comentarios de JavaScript en su lugar.
 :::
 
 ## Utilidades de componentes
 
+Además de las propiedades del [contexto de renderizado](/es/reference/api-reference/), el objeto global `Astro` proporciona las siguientes utilidades a los componentes de Astro.
+
 ### `Astro.slots`
 
-`Astro.slots` contiene funciones de utilidad para modificar los elementos hijo ubicados en slots de un componente Astro.
+Contiene funciones de utilidad para comprobar y renderizar los elementos hijo ubicados en slots de un componente de Astro.
 
 #### `Astro.slots.has()`
 
@@ -185,11 +200,12 @@ Los comentarios HTML se incluirán en el DOM del navegador, mientras que los JS 
 **Tipo:** `(slotName: string) => boolean`
 </p>
 
-Puedes comprobar si existe contenido para un nombre de slot concreto con `Astro.slots.has()`. Esto puede resultar útil cuando quieras envolver el contenido de un slot, pero solo quieres renderizar los elementos de envoltura cuando se esté usando dicho slot.
+Comprueba si existe contenido para un nombre de slot concreto. Esto puede resultar útil cuando quieras envolver el contenido de un slot, pero solo quieres renderizar los elementos de envoltura cuando se esté usando dicho slot.
 
-```astro  title="src/pages/index.astro"
+```astro title="src/components/Post.astro" {6,11}
 ---
 ---
+
 <slot />
 
 {Astro.slots.has('more') && (
@@ -207,9 +223,9 @@ Puedes comprobar si existe contenido para un nombre de slot concreto con `Astro.
 **Tipo:** `(slotName: string, args?: any[]) => Promise<string>`
 </p>
 
-Puedes renderizar de forma asíncrona el contenido de un slot en una cadena de texto HTML utilizando `Astro.slots.render()`.
+Renderiza de forma asíncrona el contenido de un slot en una cadena de texto HTML.
 
-```astro
+```astro title="src/components/Post.astro" {2}
 ---
 const html = await Astro.slots.render('default');
 ---
@@ -222,7 +238,7 @@ const html = await Astro.slots.render('default');
 
 `Astro.slots.render()` admite, de forma opcional, un segundo argumento: una lista de parámetros que se pasarán a cualquier función hija. Esto puede resultar útil para componentes de utilidad personalizados.
 
-Por ejemplo, este componente `<Shout />` convierte su propiedad `message` a mayúsculas y la pasa al slot predeterminado:
+El siguiente ejemplo crea un componente `<Shout />` que convierte su propiedad `message` a mayúsculas y la pasa al slot predeterminado:
 
 ```astro title="src/components/Shout.astro" "await Astro.slots.render('default', [message])"
 ---
@@ -250,7 +266,10 @@ import Shout from '../components/Shout.astro';
 
 Las funciones callback se pueden pasar a slots con nombre dentro de una etiqueta de elemento HTML de envoltura mediante el atributo `slot`. Este elemento solo se utiliza para transferir la función callback a un slot con nombre y no se mostrará en la página.
 
-```astro
+```astro title="src/pages/index.astro" {5,7}
+---
+import Shout from "../components/Shout.astro";
+---
 <Shout message="¡ranuras!">
   <fragment slot="message">
     {(message: string) => <div>{message}</div>}
@@ -262,7 +281,9 @@ Usa un elemento HTML estándar como etiqueta contenedora o cualquier etiqueta en
 
 ### `Astro.self`
 
-`Astro.self` permite llamar a los componentes Astro de forma recursiva. Este comportamiento te permite renderizar un componente Astro desde su propio interior usando `<Astro.self>` en la plantilla del componente. Esto puede resultar útil para iterar sobre grandes almacenes de datos y estructuras de datos anidadas.
+Una referencia al componente de Astro actual, para llamarlo de forma recursiva. Usa `<Astro.self>` en la plantilla del componente para renderizar un componente de Astro desde su propio interior. Esto puede resultar útil para iterar sobre grandes almacenes de datos y estructuras de datos anidadas.
+
+El siguiente ejemplo crea un componente que puede renderizar listas anidadas de elementos de forma recursiva:
 
 ```astro title="src/components/NestedList.astro" {14}
 ---
@@ -287,14 +308,14 @@ const { items } = Astro.props;
 
 Este componente se podría usar así:
 
-```astro
+```astro title="src/components/Consumer.astro"
 ---
 import NestedList from './NestedList.astro';
 ---
 <NestedList items={['A', ['B', 'C'], 'D']} />
 ```
 
-Y se rendezaría en HTML así:
+Y renderizaría el siguiente HTML:
 
 ```html
 <ul class="lista-anidada">
