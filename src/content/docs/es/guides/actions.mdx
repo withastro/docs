@@ -8,9 +8,9 @@ import { Steps } from '@astrojs/starlight/components';
 import Since from '~/components/Since.astro';
 import ReadMore from '~/components/ReadMore.astro';
 
-<p><Since v="4.15" /></p>
+<p><Since v="4.15.0" /></p>
 
-Las Acciones de Astro te permiten definir y llamar funciones de backend con seguridad de tipos. Las acciones realizan la obtención de datos, el análisis de JSON y la validación de entradas por ti. Esto puede reducir considerablemente la cantidad de código repetitivo necesario en comparación con el uso de un [endpoint API](/es/guides/endpoints/).
+Las acciones de Astro te permiten definir y llamar funciones de backend con seguridad de tipos. Las acciones realizan la obtención de datos, el análisis de JSON y la validación de entradas por ti. Esto puede reducir considerablemente la cantidad de código repetitivo necesario en comparación con el uso de un [endpoint API](/es/guides/endpoints/).
 
 Usa acciones en lugar de endpoints API para una comunicación fluida entre el código del cliente y el servidor, y para:
 
@@ -150,7 +150,8 @@ export const user = {
 
 Luego, puedes importar este objeto `user` en tu archivo `src/actions/index.ts` y agregarlo como una clave de primer nivel al objeto `server`, junto con las demás acciones:
 
-```ts title="src/actions/index.ts" ins={1,5}
+```ts title="src/actions/index.ts" ins={2,6}
+import { defineAction } from 'astro:actions';
 import { user } from './user';
 
 export const server = {
@@ -168,9 +169,9 @@ Ahora, todas tus acciones de usuario se pueden llamar desde el objeto `actions.u
 
 Las acciones devuelven un objeto que contiene ya sea `data` con el valor retornado con seguridad de tipos de tu `handler()`, o un `error` con cualquier error del backend. Los errores pueden venir de fallos de validación en la propiedad `input` o de errores lanzados dentro del `handler()`.
 
-Las acciones devuelven un formato de datos personalizado que puede manejar `Date`, `Map`, `Set` y `URL` [usando la biblioteca Devalue](https://github.com/Rich-Harris/devalue). Por lo tanto, no puedes inspeccionar fácilmente la respuesta desde la red como con el JSON común. Para depurar, puedes inspeccionar el objeto `data` que devuelven las acciones.
+Las acciones devuelven un formato de datos personalizado que puede manejar `Date`, `Map`, `Set` y `URL` [usando la biblioteca devalue](https://github.com/Rich-Harris/devalue). Por lo tanto, no puedes inspeccionar fácilmente la respuesta desde la red como con el JSON común. Para depurar, puedes inspeccionar el objeto `data` que devuelven las acciones.
 
-<ReadMore>[Consulta la referencia de la API de `handler()`](/es/reference/modules/astro-actions/#propiedad-handler) para más detalles.</ReadMore>
+<ReadMore>Consulta la [referencia de la API de `handler()`](/es/reference/modules/astro-actions/#propiedad-handler) para más detalles.</ReadMore>
 
 ### Comprobando errores
 
@@ -188,7 +189,7 @@ if (error) {
 
 ### Accediendo a `data` directamente sin comprobar errores
 
-Para omitir el manejo de errores, por ejemplo mientras haces prototipos o usas una librería que capture los errores por ti, usa la propiedad `.orThrow()` en la llamada a tu acción para lanzar errores en lugar de devolver un `error`. Esto devolverá directamente el `data` de la acción.
+Para omitir el manejo de errores, por ejemplo mientras haces prototipos o usas una librería que capture los errores por ti, usa el método `.orThrow()` en la llamada a tu acción para lanzar errores en lugar de devolver un `error`. Esto devolverá directamente el `data` de la acción.
 
 Este ejemplo llama a una acción `likePost()` que devuelve el número actualizado de “likes” como un `number` desde el `handler` de la acción:
 
@@ -269,7 +270,7 @@ Al llamar a acciones desde el cliente, puedes integrarlas con una librería del 
 
 Este ejemplo navega a la página principal después de que una acción `logout` se ejecute correctamente:
 
-```tsx title=src/pages/LogoutButton.tsx {2,7-8}
+```tsx title="src/components/LogoutButton.tsx" {2,7-8}
 import { actions } from 'astro:actions';
 import { navigate } from 'astro:transitions/client';
 
@@ -310,7 +311,7 @@ Cuando tu acción está configurada para aceptar datos de formulario, puedes usa
 Además, Astro proporciona un manejo especial interno para tu conveniencia para validar los siguientes tipos de campos de entrada:
 
 - Las entradas de tipo `number` se pueden validar usando `z.number()`
-- Las entradas de tipo `checkbox` se pueden validar usando `z.coerce.boolean()`
+- Las entradas de tipo `checkbox` se pueden validar usando `z.boolean()`
 - Las entradas de tipo `file` se pueden validar usando `z.instanceof(File)`
 - Las entradas múltiples del mismo `name` se pueden validar usando `z.array(/* validador */)`
 - Todas las demás entradas se pueden validar usando `z.string()`
@@ -398,7 +399,7 @@ El siguiente ejemplo muestra un formulario validado para la suscripción a un ne
 
 3. Agrega un `<script>` al formulario HTML para enviar los datos del usuario. Este ejemplo sobrescribe el comportamiento predeterminado del formulario para llamar a `actions.newsletter()` y redirige a `/confirmation` usando la función `navigate()`:
 
-    ```astro title=src/components/Newsletter.astro ins={11-22} collapse={2-8}
+    ```astro title="src/components/Newsletter.astro" ins={11-22} collapse={2-8}
     <form>
       <label for="email">Correo Electrónico</label>
       <input id="email" required type="email" name="email" />
@@ -433,20 +434,33 @@ Puedes validar los campos del formulario antes de enviarlo usando [atributos nat
 
 Para obtener los errores de entrada, utiliza `isInputError()` para verificar si un error fue causado por datos inválidos. Los errores de entrada contienen un objeto `fields` con mensajes para cada campo que falló la validación. Puedes usar estos mensajes para indicarle al usuario que corrija su envío.
 
-El siguiente ejemplo verifica el error con `isInputError()`, luego comprueba si el error está en el campo de email y finalmente crea un mensaje con los errores. Puedes usar manipulación del DOM en JavaScript o tu framework de UI preferido para mostrar este mensaje a los usuarios.
+El siguiente ejemplo verifica el error con `isInputError()` y luego muestra los mensajes del campo de correo electrónico debajo de la entrada. También puedes usar tu framework de UI preferido para mostrar estos mensajes.
 
-```js /isInputError(?= )/ {5-12}
-import { actions, isInputError } from 'astro:actions';
+```astro title="src/components/Newsletter.astro" /isInputError(?= )/ {3-4,17-21}
+<form>
+  <label for="email">Correo electrónico</label>
+  <input id="email" required type="email" name="email" aria-describedby="email-error" />
+  <p id="email-error"></p>
+  <button>Registrarse</button>
+</form>
 
-const form = document.querySelector('form');
-const formData = new FormData(form);
-const { error } = await actions.newsletter(formData);
-if (isInputError(error)) {
-  // Manejar errores de entrada.
-  if (error.fields.email) {
-    const message = error.fields.email.join(', ');
-  }
-}
+<script>
+  import { actions, isInputError } from 'astro:actions';
+  import { navigate } from 'astro:transitions/client';
+
+  const form = document.querySelector('form');
+  const emailError = document.querySelector('#email-error');
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const formData = new FormData(form);
+    const { error } = await actions.newsletter(formData);
+    if (isInputError(error)) {
+      // Muestra los mensajes del campo de correo electrónico o limpia los anteriores.
+      emailError.textContent = error.fields.email?.join(', ') ?? '';
+    }
+    if (!error) navigate('/confirmation');
+  })
+</script>
 ```
 
 ## Llamar acciones desde una acción de formulario HTML
@@ -736,7 +750,7 @@ Astro recomienda autorizar las sesiones de usuario desde el manejador de accione
 
 Usa la función `getActionContext()` en tu middleware para obtener información sobre cualquier solicitud de acción entrante. Esto incluye el nombre de la acción y si esa acción fue llamada usando una función RPC del lado del cliente (por ejemplo, `actions.blog.like()`) o un formulario HTML.
 
-El siguiente ejemplo rechaza todas las solicitudes de acción que no tengan un token de sesión válido. Si la verificación falla, se devuelve una respuesta de "Forbidden". Nota: este método asegura que las acciones solo sean accesibles cuando hay una sesión presente, pero *no* es un sustituto para una autorización segura.
+El siguiente ejemplo rechaza todas las llamadas a acciones desde funciones del lado del cliente que no tengan un token de sesión válido. Si la verificación falla, se devuelve una respuesta de "Forbidden". Nota: este método solo comprueba que exista una cookie de sesión y *no* es un sustituto de una autorización segura.
 
 ```ts title="src/middleware.ts"
 import { defineMiddleware } from "astro:middleware";
@@ -751,8 +765,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       return new Response("Forbidden", { status: 403 });
     }
   }
-  
-  context.cookies.set("user-session", "session-token-value");
+
   return next();
 });
 ```
