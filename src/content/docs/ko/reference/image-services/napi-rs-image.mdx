@@ -1,0 +1,203 @@
+---
+title: '@astrojs/image-napi API 참조'
+sidebar:
+  label: '@astrojs/image-napi'
+i18nReady: true
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 4
+---
+import ReadMore from '~/components/ReadMore.astro';
+
+`@astrojs/image-napi` 패키지는 Rust로 작성된 이미지 처리 라이브러리인 [`@napi-rs/image`](https://image.napi.rs) 기반의 이미지 서비스를 제공합니다. Astro의 기본 Sharp 이미지 서비스 대신 사용할 수 있습니다.
+
+설정 방법은 이미지 가이드의 [`@astrojs/image-napi` 구성](/ko/guides/images/#astrojsimage-napi-구성)을 참조하세요.
+
+## `@astrojs/image-napi`에서 가져오기
+
+다음 헬퍼들은 `@astrojs/image-napi`에서 가져올 수 있습니다.
+
+```ts
+import {
+  napiImageService,
+  ChromaSubsampling,
+  CompressionType,
+  FastResizeFilter,
+  FilterType,
+} from "@astrojs/image-napi";
+```
+
+### `napiImageService()`
+
+<p>
+
+**타입:** <code>(config?: <a href="#옵션">NapiImageServiceConfig</a>) => ImageServiceConfig</code>
+</p>
+
+`@astrojs/image-napi` 이미지 서비스의 구성을 생성합니다. Astro 구성의 [`image.service`](/ko/reference/configuration-reference/#imageservice) 옵션에 전달하세요.
+
+```js title="astro.config.mjs" {2,5}
+import { defineConfig } from "astro/config";
+import { napiImageService } from "@astrojs/image-napi";
+
+export default defineConfig({
+  image: { service: napiImageService() },
+});
+```
+
+#### 옵션
+
+<p>
+
+**타입:** `NapiImageServiceConfig`
+</p>
+
+다음 옵션을 사용하여 모든 이미지에 적용되는 기본 설정을 구성할 수 있습니다. `<Image />`, `<Picture />` 또는 `getImage()`로 개별 이미지에 설정한 [`quality`](/ko/reference/modules/astro-assets/#quality)가 여전히 우선 적용됩니다.
+
+##### `options.limitInputPixels`
+
+<p>
+
+**타입:** `number | false`<br />
+**기본값:** `16383 * 16383`
+</p>
+
+서비스가 처리할 수 있는 원본 이미지의 최대 크기(픽셀 단위)입니다. 이 제한을 초과하는 이미지에 대해서는 Astro가 오류를 발생시킵니다.
+
+모든 크기의 이미지를 처리하려면 `false`로 설정하세요.
+
+##### `options.filter`
+
+<p>
+
+**타입:** `FastResizeFilter`<br />
+**기본값:** `FastResizeFilter.Lanczos3`
+</p>
+
+이미지 크기를 조정할 때 사용하는 필터입니다. 사용 가능한 필터는 `Box`, `Bilinear`, `Hamming`, `CatmullRom`, `Mitchell`, `Lanczos3`입니다.
+
+```js title="astro.config.mjs" {2,6}
+import { defineConfig } from "astro/config";
+import { napiImageService, FastResizeFilter } from "@astrojs/image-napi";
+
+export default defineConfig({
+  image: {
+    service: napiImageService({ filter: FastResizeFilter.Mitchell }),
+  },
+});
+```
+
+##### `options.jpeg`
+
+<p>
+
+**타입:** `{ quality?: number }`<br />
+**기본값:** `{ quality: 80 }`
+</p>
+
+JPEG 이미지의 기본 설정입니다. `quality`의 범위는 0에서 100까지입니다.
+
+##### `options.webp`
+
+<p>
+
+**타입:** `{ quality?: number; lossless?: boolean }`<br />
+**기본값:** `{ quality: 80 }`
+</p>
+
+WebP 이미지의 기본 설정입니다. `quality`의 범위는 0에서 100까지입니다.
+
+품질 손실 없이 WebP 이미지를 인코딩하려면 `lossless: true`로 설정하세요. 무손실 이미지는 개별 이미지에 설정된 `quality`를 포함하여 `quality` 설정을 무시합니다.
+
+##### `options.avif`
+
+<p>
+
+**타입:** `{ quality?: number; alphaQuality?: number; speed?: number; threads?: number; chromaSubsampling?: ChromaSubsampling }`<br />
+**기본값:** `{ quality: 50 }`
+</p>
+
+AVIF 이미지의 기본 설정입니다. Astro는 기본 `quality`를 설정하며, 생략된 다른 속성은 [`@napi-rs/image`의 기본값](https://image.napi.rs/docs/api#avifconfig)을 사용합니다.
+
+- `quality`: 이미지 품질(0~100).
+- `alphaQuality`: 이미지의 투명한 부분에 대한 품질(0~100).
+- `speed`: 인코딩 속도(1: 가장 느리고 파일 크기가 가장 작음 ~ 10: 가장 빠름).
+- `threads`: 각 이미지를 인코딩하는 데 사용할 스레드 수입니다. 사용 가능한 모든 코어를 사용하려면 `0`으로 설정하세요.
+- `chromaSubsampling`: 유지할 색상 세부 정보의 양으로, `ChromaSubsampling.Yuv444`(전체 색상 세부 정보), `Yuv422`, `Yuv420` 또는 `Yuv400`(회색조) 중 하나입니다.
+
+```js title="astro.config.mjs" {2,7-11}
+import { defineConfig } from "astro/config";
+import { napiImageService, ChromaSubsampling } from "@astrojs/image-napi";
+
+export default defineConfig({
+  image: {
+    service: napiImageService({
+      avif: {
+        quality: 60,
+        speed: 6,
+        chromaSubsampling: ChromaSubsampling.Yuv420,
+      },
+    }),
+  },
+});
+```
+
+##### `options.png`
+
+<p>
+
+**타입:** `{ compressionType?: CompressionType; filterType?: FilterType }`<br />
+**기본값:** `{}`
+</p>
+
+PNG 이미지의 기본 설정입니다. 생략된 속성은 [`@napi-rs/image`의 기본값](https://image.napi.rs/docs/api#pngencodeoptions)을 사용합니다.
+
+- `compressionType`: `CompressionType.Default`, `Fast`, `Best` 중 하나입니다.
+- `filterType`: `FilterType.NoFilter`, `Sub`, `Up`, `Avg`, `Paeth`, `Adaptive` 중 하나입니다.
+
+PNG 이미지는 항상 무손실이므로 `quality`를 무시합니다.
+
+### `ChromaSubsampling`
+
+<p>
+
+**타입:** `enum`
+</p>
+
+[`options.avif.chromaSubsampling`](#optionsavif)에서 허용하는 크로마 서브샘플링 모드입니다. 열거형 값에 대해 자세히 알아보려면 [`@napi-rs/image` 문서](https://image.napi.rs/docs/api#chromasubsampling)를 참조하세요.
+
+### `CompressionType`
+
+<p>
+
+**타입:** `enum`
+</p>
+
+[`options.png.compressionType`](#optionspng)에서 허용하는 PNG 압축 수준입니다. 열거형 값에 대해 자세히 알아보려면 [`@napi-rs/image` 문서](https://image.napi.rs/docs/api#compressiontype)를 참조하세요.
+
+### `FastResizeFilter`
+
+<p>
+
+**타입:** `enum`
+</p>
+
+[`options.filter`](#optionsfilter)에서 허용하는 크기 조정 필터입니다. 열거형 값에 대해 자세히 알아보려면 [`@napi-rs/image` 문서](https://image.napi.rs/docs/api#fastresizefilter)를 참조하세요.
+
+### `FilterType`
+
+<p>
+
+**타입:** `enum`
+</p>
+
+[`options.png.filterType`](#optionspng)에서 허용하는 PNG 필터 유형입니다. 열거형 값에 대해 자세히 알아보려면 [`@napi-rs/image` 문서](https://image.napi.rs/docs/api#filtertype)를 참조하세요.
+
+## 제한 사항
+
+`@astrojs/image-napi`에는 Astro의 기본 Sharp 이미지 서비스와 비교하여 다음과 같은 제한 사항이 있습니다.
+
+- 애니메이션 GIF를 포함한 GIF 이미지는 처리할 수 없습니다. 최적화되지 않은 상태로 사용되며, 빌드 중에 Astro가 경고를 기록합니다.
+- [`position`](/ko/reference/modules/astro-assets/#position) 속성은 `top`, `left`, `bottom right`와 같은 키워드 값만 지원합니다. 백분율 등의 다른 값은 `center`로 처리됩니다.
+
+<ReadMore>기본 Sharp 이미지 서비스의 옵션은 [`image.service`](/ko/reference/configuration-reference/#imageservice) 구성 참조를 확인하세요.</ReadMore>

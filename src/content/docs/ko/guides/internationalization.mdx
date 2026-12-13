@@ -176,7 +176,7 @@ export default defineConfig({
 
 이 옵션이 활성화되면 Astro는 사용자 정의 로직을 구현할 수 있도록 i18n 미들웨어를 **비활성화**합니다. 다른 `routing` 옵션 (예: `prefixDefaultLocale`)은 `routing: "manual"`으로 구성할 수 없습니다.
 
-여러분은 자신만의 라우팅 로직을 작성하거나 [Astro의 i18n 미들웨어를 수동으로 실행](#미들웨어-함수)할 책임이 있습니다.
+여러분은 자신만의 라우팅 로직을 작성하거나 [Astro의 i18n 미들웨어를 수동으로 실행](#middleware-함수)할 책임이 있습니다.
 
 ```js title="astro.config.mjs"
 import { defineConfig } from "astro/config"
@@ -203,9 +203,9 @@ export const onRequest = defineMiddleware((ctx, next) => {
 })
 ```
 
-#### 미들웨어 함수
+#### `middleware()` 함수
 
-[`middleware()`](/ko/reference/modules/astro-i18n/#middleware) 함수는 Astro의 i18n 미들웨어를 수동으로 생성합니다. 이를 통해 Astro의 i18n 라우팅을 완전히 교체하는 대신 확장할 수 있습니다.
+[`middleware()`](/ko/reference/modules/astro-i18n/#middleware) 함수를 사용하여 Astro의 i18n 라우팅을 확장할 수 있습니다. 이를 통해 Astro의 i18n 라우팅을 완전히 대체하지 않고도 사용자 지정 로직을 추가할 수 있습니다.
 
 순서를 결정하기 위해 [`sequence()`](/ko/reference/modules/astro-middleware/#sequence) 유틸리티를 사용하여 자체 미들웨어와 함께 [라우팅 옵션](#routing)과 함께 `middleware()`를 실행할 수 있습니다.
 
@@ -240,12 +240,13 @@ export const onRequest = sequence(
 
 <p><Since v="4.9.0" /></p>
 
-이 라우팅 옵션을 사용하면 `site`가 구성된 [`@astrojs/node`](/ko/guides/integrations-guide/node/) 또는 [`@astrojs/vercel`](/ko/guides/integrations-guide/vercel/) 어댑터를 사용하여 `server` 렌더링 프로젝트에 대해 언어별로 도메인을 사용자 정의할 수 있습니다.
+이 라우팅 옵션을 사용하면 `site`가 구성된 [`@astrojs/node`](/ko/guides/integrations-guide/node/), [`@astrojs/vercel`](/ko/guides/integrations-guide/vercel/) 또는 [`@astrojs/cloudflare`](/ko/guides/integrations-guide/cloudflare/) 어댑터를 사용하여 `server` 렌더링 프로젝트에 대해 언어별로 도메인을 사용자 정의할 수 있습니다.
 
 지원되는 `locales`를 맞춤 URL에 매핑하려면 `i18n.domains`를 추가하세요.
 
-```js title="astro.config.mjs" {3-7} ins={14-17}
+```js title="astro.config.mjs" {4-8} ins={15-18}
 import { defineConfig } from "astro/config"
+import node from "@astrojs/node"
 export default defineConfig({
   site: "https://example.com",
   output: "server", // 사전 렌더링된 페이지가 없는 경우 필수
@@ -269,7 +270,7 @@ export default defineConfig({
 })
 ```
 
-매핑되지 않은 모든 `locales`은 `prefixDefaultLocales` 구성을 따릅니다.
+매핑되지 않은 모든 `locales`은 `prefixDefaultLocale` 구성을 따릅니다.
 
 위 구성을 사용하면 다음과 같습니다.
 
@@ -279,6 +280,20 @@ export default defineConfig({
 - `/about.astro` 파일은 `https://example.com/about`의 URL을 생성합니다.
 
 위 URL은 `getAbsoluteLocaleUrl()` 및 `getAbsoluteLocaleUrlList()` 함수에서도 반환됩니다.
+
+### 제한 사항
+
+이 기능에는 몇 가지 제한사항이 있습니다.
+
+- `site` 옵션은 필수입니다.
+- `output` 옵션은 `"server"`로 설정되어야 합니다.
+- 사전 렌더링된 개별 페이지는 있을 수 없습니다.
+
+Astro는 이 기능을 지원하기 위해 다음 헤더를 사용합니다.
+- [`X-Forwarded-Host`](https://developer.mozilla.org/ko/docs/Web/HTTP/Headers/X-Forwarded-Host) 및 [`Host`](https://developer.mozilla.org/ko/docs/Web/HTTP/Headers/Host). Astro는 전자를 사용하고, 없을 경우 후자를 시도합니다.
+- 서버 요청의 [`X-Forwarded-Proto`](https://developer.mozilla.org/ko/docs/Web/HTTP/Headers/X-Forwarded-Proto) 및 [`URL#protocol`](https://developer.mozilla.org/ko/docs/Web/API/URL/protocol).
+
+서버 프록시/호스팅 플랫폼이 이 정보를 제공할 수 있는지 확인하세요. 이러한 헤더를 검색하지 못하면 404 (상태 코드) 페이지가 표시됩니다.
 
 ## 대체하기
 
@@ -338,20 +353,6 @@ export default defineConfig({
 ```
 
 [`astro:i18n` 가상 모듈](/ko/reference/modules/astro-i18n/)의 함수를 사용하여 구성 (예: `getRelativeLocaleUrl()`)에 따라 유효한 URL 경로를 계산하는 경우, [해당 `path`를 `locale` 값으로 사용](/ko/reference/modules/astro-i18n/#getlocalebypath)하세요.
-
-#### 제한 사항
-
-이 기능에는 몇 가지 제한사항이 있습니다.
-
-- `site` 옵션은 필수입니다.
-- `output` 옵션은 `"server"`로 설정되어야 합니다.
-- 사전 렌더링된 개별 페이지는 있을 수 없습니다.
-
-Astro는 이 기능을 지원하기 위해 다음 헤더를 사용합니다.
-- [`X-Forwarded-Host`](https://developer.mozilla.org/ko/docs/Web/HTTP/Headers/X-Forwarded-Host) 및 [`Host`](https://developer.mozilla.org/ko/docs/Web/HTTP/Headers/Host). Astro는 전자를 사용하고, 없을 경우 후자를 시도합니다.
-- 서버 요청의 [`X-Forwarded-Proto`](https://developer.mozilla.org/ko/docs/Web/HTTP/Headers/X-Forwarded-Proto) 및 [`URL#protocol`](https://developer.mozilla.org/ko/docs/Web/API/URL/protocol).
-
-서버 프록시/호스팅 플랫폼이 이 정보를 제공할 수 있는지 확인하세요. 이러한 헤더를 검색하지 못하면 404 (상태 코드) 페이지가 표시됩니다.
 
 ## 브라우저 언어 감지
 
