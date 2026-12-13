@@ -1,0 +1,161 @@
+---
+title: Velocity CMS & Astro
+description: Add content to your Astro project using Velocity CMS
+sidebar:
+  label: Velocity CMS
+type: cms
+logo: velocity-cms
+i18nReady: true
+---
+import { Steps } from '@astrojs/starlight/components';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+
+[Velocity CMS](https://deployvelocity.com/cms/) is an open-source (MIT) CMS that runs inside your Astro site. It adds an editor at `/admin` with a visual editor, pages built from your own components, a media library, forms with a built-in CRM, plugins, and an MCP server for AI agents. Content is stored in a SQLite, libSQL, or Cloudflare D1 database.
+
+## Integrating with Astro
+
+Velocity CMS runs within your Astro project as an integration. Your pages read its content on demand with [live content collections](/en/guides/content-collections/#live-content-collections) or its own helpers, and are kept in Astro's [route cache](/en/guides/caching/) until someone publishes a change, so updates appear without a rebuild.
+
+This guide uses the [Node.js adapter](/en/guides/integrations-guide/node/) and the local SQLite database Velocity CMS creates while developing.
+
+## Prerequisites
+
+- An existing Astro project (Astro 7 or later) configured [with an adapter](/en/guides/on-demand-rendering/).
+- Node.js v22.23.4 or higher.
+
+## Installing Velocity CMS
+
+Run the `init` command with your email address and name. It installs `@velocity-astro/cms-astro`, writes a secret to `.env` (and keeps it out of git), adds the `velocityCms()` integration to your Astro config, and makes you the site's first owner:
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```shell
+  npx velocity-cms init you@example.com "Your Name"
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```shell
+  pnpm dlx velocity-cms init you@example.com "Your Name"
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```shell
+  yarn dlx velocity-cms init you@example.com "Your Name"
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+The command prints a one-time link that signs you in to the editor. It can be run again safely: it only adds what is missing.
+
+Your Astro config will now include the integration:
+
+```js title="astro.config.mjs" ins={3, 8}
+import { defineConfig } from "astro/config";
+import node from "@astrojs/node";
+import velocityCms from "@velocity-astro/cms-astro";
+
+export default defineConfig({
+  site: "https://example.com",
+  adapter: node({ mode: "standalone" }),
+  integrations: [velocityCms()],
+});
+```
+
+## Creating a content type
+
+<Steps>
+1. Start Astro's dev server and open the sign-in link printed by `init`.
+
+    <PackageManagerTabs>
+      <Fragment slot="npm">
+      ```shell
+      npm run dev
+      ```
+      </Fragment>
+      <Fragment slot="pnpm">
+      ```shell
+      pnpm dev
+      ```
+      </Fragment>
+      <Fragment slot="yarn">
+      ```shell
+      yarn dev
+      ```
+      </Fragment>
+    </PackageManagerTabs>
+
+2. In the editor, open **Content types** and create a collection called `posts` with the address pattern `/blog/[slug]`. Add the fields `title` (text), `date` (date), `excerpt` (text), and `body` (rich text).
+
+3. Open **Posts**, write a post, and press **Publish**.
+</Steps>
+
+Content types can also be described in code and applied on every deploy, which is how templates ship with their content model. See [Converting a template](https://docs.deployvelocity.com/cms/converting-a-template/) for this approach.
+
+## Rendering Velocity CMS content
+
+### Displaying a list of posts
+
+Create a `src/live.config.ts` file that reads the `posts` content type with the Velocity CMS live loader:
+
+```ts title="src/live.config.ts"
+import { defineLiveCollection } from "astro:content";
+import { cmsLiveLoader } from "@velocity-astro/cms-astro";
+
+export const collections = {
+  posts: defineLiveCollection({ loader: cmsLiveLoader({ type: "posts" }) }),
+};
+```
+
+Then query the collection on a page. Pass the loader's cache hint to `Astro.cache` so the page is kept until a post is published:
+
+```astro title="src/pages/blog/index.astro"
+---
+import { getLiveCollection } from "astro:content";
+
+export const prerender = false;
+
+const { entries = [], error, cacheHint } = await getLiveCollection("posts");
+if (error) throw error;
+if (cacheHint) Astro.cache.set(cacheHint);
+---
+
+<h1>Blog</h1>
+<ul>
+  {entries.map((post) => (
+    <li><a href={`/blog/${post.data.slug}/`}>{post.data.title}</a></li>
+  ))}
+</ul>
+```
+
+### Displaying a single post
+
+`entryPage()` finds the entry whose address matches the page being rendered:
+
+```astro title="src/pages/blog/[slug].astro"
+---
+import { entryPage } from "@velocity-astro/cms-astro";
+
+export const prerender = false;
+
+const found = await entryPage(Astro, { types: ["posts"] });
+if (!found) return new Response(null, { status: 404 });
+const post = found.entry.data;
+---
+
+<h1>{post.title}</h1>
+<article set:html={post.body?.html ?? ""} />
+```
+
+Pages built from sections, menus, site settings, forms, and editing directly on the page are covered in the [Velocity CMS documentation](https://docs.deployvelocity.com/cms/).
+
+## Deploying Velocity CMS + Astro
+
+Velocity CMS deploys together with your site as a single Astro project. A deployed site needs the `VELOCITY_CMS_SECRET` environment variable, its address (`site` in your Astro config), and a database: a hosted libSQL database (`VELOCITY_CMS_DATABASE_URL` and `VELOCITY_CMS_DATABASE_TOKEN`), or a SQLite file on a server that keeps its disk. Node.js servers and Vercel are supported, and Cloudflare Workers with D1 and R2 is experimental (`npx velocity-cms deploy cloudflare`).
+
+See the [Velocity CMS install guide](https://docs.deployvelocity.com/cms/install/) for host-specific instructions, or visit Astro's [deployment guides](/en/guides/deploy/).
+
+## Official Resources
+
+- [Velocity CMS documentation](https://docs.deployvelocity.com/cms/)
+- [Velocity CMS on GitHub](https://github.com/Velocity-Astro/velocity-cms)
+- [Live demo](https://realestate.deployvelocity.com/demo/)
