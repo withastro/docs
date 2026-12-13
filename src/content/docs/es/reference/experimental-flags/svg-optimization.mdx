@@ -1,0 +1,242 @@
+---
+title: Optimización experimental de SVG
+sidebar:
+  label: Optimización de SVG
+i18nReady: true
+---
+
+import Since from '~/components/Since.astro'
+
+<p>
+
+**Tipo:** `SvgOptimizer`<br />
+**Por defecto:** `undefined`<br />
+<Since v="5.16.0" />
+</p>
+
+Esta funcionalidad experimental habilita la optimización automática de tus [componentes SVG](/es/guides/images/#componentes-svg) durante la compilación.
+
+Cuando está habilitada, los archivos SVG importados que uses como componentes se optimizarán para reducir su tamaño y mejorar el rendimiento manteniendo la calidad visual. Esto puede reducir significativamente el tamaño de tus recursos SVG eliminando metadatos innecesarios, comentarios y código redundante.
+
+Para habilitar esta funcionalidad, importa la función auxiliar `svgoOptimizer()` en tu configuración de Astro y asígnala al indicador experimental `svgOptimizer`:
+
+```js title="astro.config.mjs" ins={5}
+import { defineConfig, svgoOptimizer } from "astro/config";
+
+export default defineConfig({
+  experimental: {
+    svgOptimizer: svgoOptimizer()
+  }
+});
+```
+
+## Uso
+
+No es necesario cambiar la forma en que usas los componentes SVG para aprovechar esta funcionalidad. Con la optimización experimental de SVG habilitada, todos los archivos SVG importados como componentes se optimizarán automáticamente:
+
+```astro title="src/pages/index.astro"
+---
+import Logo from '../assets/logo.svg';
+---
+
+<Logo />
+```
+
+El SVG se optimizará durante el proceso de compilación, lo que dará lugar a archivos más pequeños en tu compilación de producción.
+
+Ten en cuenta que esta optimización se aplica a cada importación de componente SVG en tu proyecto. No es posible desactivarla de forma individual por componente.
+
+## SVGO
+
+Astro incluye un optimizador integrado basado en [SVGO](https://svgo.dev/):
+
+```js
+import { svgoOptimizer } from "astro/config"
+```
+
+### Configuración
+
+Puedes pasar un objeto con [opciones de configuración de SVGO](https://github.com/svg/svgo#configuration) para personalizar el comportamiento de la optimización:
+
+```js
+svgoOptimizer({
+  multipass: true,
+  floatPrecision: 2,
+  plugins: [
+    'preset-default',
+    'removeXMLNS',
+    {
+      name: "removeXlink",
+      params: {
+        includeLegacy: true
+      }
+    }
+  ]
+});
+```
+
+#### `plugins`
+
+**Tipo:** `Array<string | PluginConfig>`<br />
+**Por defecto:** `[]`
+
+Un array de [plugins de SVGO](https://svgo.dev/docs/plugins/) que se usarán para optimizar tus importaciones de componentes SVG.
+
+Esto puede incluir la colección de plugins [`preset-default`](https://svgo.dev/docs/preset-default/) de SVGO, plugins integrados individuales o [plugins personalizados](https://svgo.dev/docs/plugins-api/).
+
+Para usar la configuración predeterminada de un plugin, añade su nombre al array. Si necesitas más control, usa el parámetro `overrides` para personalizar plugins específicos dentro de `preset-default`, o pasa un objeto con el `name` del plugin para sobrescribir sus parámetros individuales.
+
+```js
+svgoOptimizer({
+  plugins: [
+    {
+      name: 'preset-default',
+      params: {
+        overrides: {
+          convertPathData: false,
+          convertTransform: {
+            degPrecision: 1,
+            transformPrecision: 3
+          },
+          inlineStyles: false
+        },
+      },
+    },
+    'removeXMLNS',
+    {
+      name: "removeXlink",
+      params: {
+        includeLegacy: true
+      }
+    }
+  ]
+});
+```
+
+#### Otras opciones de configuración
+
+Existen algunas [opciones de configuración de SVGO](https://github.com/svg/svgo/blob/66d503a48c6c95661726262a3068053c429b06a9/lib/types.ts#L335), en especial `floatPrecision` y `multipass`, que pueden pasarse directamente a tu objeto de configuración:
+
+```js
+svgoOptimizer({
+  multipass: true,
+  floatPrecision: 2,
+});
+```
+
+La opción `multipass` indica si el motor de optimización debe ejecutarse varias veces hasta no encontrar más optimizaciones. La opción `floatPrecision` establece el número de decimales que se conservan globalmente, pero puede sobrescribirse para un plugin concreto especificando un valor personalizado en su propiedad `params`.
+
+### Casos de uso comunes
+
+SVGO ofrece una extensa [lista de plugins predeterminada](https://svgo.dev/docs/preset-default/) con optimizaciones preconfiguradas. Aunque usar este ajuste preestablecido es más cómodo que añadir cada plugin por separado, es posible que necesites personalizarlo aún más. Por ejemplo, podría eliminar elementos o limpiar de forma demasiado agresiva para tu caso, especialmente al usar animaciones.
+
+### Conservar atributos específicos
+
+Es posible que quieras conservar ciertos atributos y elementos SVG, como `<style>`, que SVGO inserta en línea o elimina de forma predeterminada:
+
+```js
+svgoOptimizer({
+  plugins: [
+    {
+      name: 'preset-default',
+      params: {
+        overrides: {
+          inlineStyles: false, // Conserva los elementos style para el hash CSP
+          removeDesc: false // Mantiene el elemento independientemente de su contenido
+        }
+      }
+    }
+  ]
+});
+```
+
+### Eliminar elementos específicos
+
+Puedes configurar plugins para eliminar elementos no deseados específicos, como metadatos o capas ocultas. Ten en cuenta que muchos plugins ya están incluidos en `preset-default`, por lo que normalmente solo necesitas configurar su comportamiento:
+
+```js
+svgoOptimizer({
+  plugins: [
+    {
+      name: 'preset-default',
+      params: {
+        overrides: {
+          removeHiddenElems: {
+            isHidden: false,
+            displayNone: false
+          }
+        },
+      },
+    },
+    'removeRasterImages'
+  ]
+});
+```
+
+### Optimizar para inserción en línea en HTML5 moderno
+
+Los SVG en línea no requieren el atributo `xmlns` y pueden convertirse de forma segura a la especificación SVG 2. Para este propósito se recomiendan los plugins `removeXMLNS` y `removeXlink`:
+
+```js
+svgoOptimizer({
+  plugins: [
+    'preset-default',
+    'removeXMLNS',
+    {
+      name: "removeXlink",
+      params: {
+        includeLegacy: true
+      }
+    }
+  ]
+});
+```
+
+## Crear un optimizador de SVG
+
+<p>
+
+<Since v="6.2.0" />
+</p>
+
+El método recomendado para implementar un optimizador de SVG personalizado es exportar una función que devuelva el objeto `SvgOptimizer` y reciba la configuración como parámetro:
+
+```ts
+import type { SvgOptimizer } from "astro";
+import { optimize, type Options } from "./optimizer";
+
+export function mySvgOptimizer(options?: Options): SvgOptimizer {
+  return {
+    name: "my-optimizer",
+    optimize: (contents) => optimize(contents, options),
+  }
+}
+```
+
+### `name`
+
+<p>
+
+**Tipo:** `string`
+</p>
+
+Un nombre único para el optimizador, utilizado en los registros.
+
+### `optimize()`
+
+<p>
+
+**Tipo:** `(contents: string, path: string) => string | Promise<string>`
+</p>
+
+Procesa el contenido del SVG para una ruta de archivo dada. Los optimizadores pueden usar esta ruta para derivar valores por archivo. Por ejemplo, el plugin `prefixIds` de SVGO la usa para generar un prefijo de ID único para cada archivo.
+
+## Cómo funciona
+
+La optimización de SVG ocurre durante el proceso de compilación, no en tiempo de ejecución:
+
+- En **modo de desarrollo**, los archivos SVG no se optimizan para garantizar recompilaciones más rápidas y una experiencia de desarrollo más fluida.
+- En **compilaciones de producción**, todos los archivos SVG importados se optimizan una sola vez durante el proceso de compilación, lo que produce archivos más pequeños.
+- **No hay sobrecarga en tiempo de ejecución**: los SVG optimizados se sirven como recursos estáticos preprocesados.
+
+Aunque el proceso de optimización puede aumentar ligeramente el tiempo de compilación, el resultado son archivos más pequeños y cargas de página más rápidas para tus usuarios.

@@ -1,0 +1,294 @@
+---
+title: Referencia de la API de Sätteri
+sidebar:
+  label: 'Sätteri'
+i18nReady: true
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 3
+---
+import Since from '~/components/Since.astro';
+import ReadMore from '~/components/ReadMore.astro';
+
+<p><Since v="6.4.0" /></p>
+
+[Sätteri](https://satteri.bruits.org/) es el procesador de Markdown predeterminado en Astro. El paquete `@astrojs/markdown-satteri` es opcional y puede instalarse para habilitar funcionalidades y plugins específicos de Sätteri. También ofrece un conjunto de funciones auxiliares y tipos útiles al crear integraciones o plugins.
+
+Para ver funcionalidades y ejemplos de uso, consulta [procesadores de Markdown](/es/guides/markdown-content/#markdown-processors) en la guía de Markdown.
+
+## Importaciones desde `@astrojs/markdown-satteri`
+
+Las siguientes funciones auxiliares se importan desde `@astrojs/markdown-satteri`:
+
+```ts
+import {
+  createSatteriMarkdownProcessor,
+  isSatteriProcessor,
+  satteri,
+  satteriHeadingIdsPlugin,
+} from "@astrojs/markdown-satteri";
+```
+
+### `createSatteriMarkdownProcessor()`
+
+<p>
+
+**Tipo:** <code>(opts?: <a href="#satterimarkdownprocessoroptions">SatteriMarkdownProcessorOptions</a> | undefined) => Promise\<<a href="/es/reference/markdown-processors/unified/#markdownrenderer">MarkdownRenderer</a>\></code>
+</p>
+
+Crea un renderizador de Markdown independiente basado en Sätteri. Esto es útil cuando necesitas renderizar Markdown de forma independiente del [`markdown.processor` configurado](/es/reference/configuration-reference/#markdownprocessor) en el proyecto.
+
+```ts title="src/utils/markdown.ts"
+import { createSatteriMarkdownProcessor } from "@astrojs/markdown-satteri";
+
+const processor = await createSatteriMarkdownProcessor();
+const { code, metadata } = await processor.render("# Hello world");
+```
+
+### `isSatteriProcessor()`
+
+<p>
+
+**Tipo:** `(p: { name: string; }) => boolean`
+</p>
+
+Determina si el procesador indicado es Sätteri. Esto es útil cuando necesitas comprobar el tipo de un procesador antes de aplicar lógica específica de Sätteri.
+
+El siguiente ejemplo comprueba, dentro de una integración, si el procesador de Markdown configurado es Sätteri:
+
+```ts title="src/integrations/my-integration.ts" {9-11}
+import { isSatteriProcessor } from "@astrojs/markdown-satteri";
+import type { AstroIntegration } from "astro";
+
+export default function myIntegration(): AstroIntegration {
+  return {
+    name: "my-integration",
+    hooks: {
+      "astro:config:done": ({ config }) => {
+        if (isSatteriProcessor(config.markdown.processor)) {
+          // Aplica aquí la lógica específica de Sätteri
+        }
+      },
+    },
+  };
+}
+```
+
+### `satteri()`
+
+<p>
+
+**Tipo:** <code>(options?: <a href="#opciones">SatteriProcessorOptions</a>) => <a href="/es/reference/markdown-processors/unified/#markdownprocessor">MarkdownProcessor</a></code>
+</p>
+
+Crea un procesador de Markdown basado en Sätteri para renderizar archivos `.md` y `.mdx`. Pásalo a [`markdown.processor`](/es/reference/configuration-reference/#markdownprocessor) para personalizar el comportamiento de renderizado de Markdown.
+
+<ReadMore>Aprende más sobre [configurar un procesador de Markdown](/es/guides/markdown-content/#setting-up-a-markdown-processor) y [usar plugins de mdast y hast](/es/guides/markdown-content/#markdown-processor-plugins) en la guía de Markdown.</ReadMore>
+
+#### Opciones
+
+<p>
+
+**Tipo:** `SatteriProcessorOptions`
+</p>
+
+Puedes personalizar el comportamiento del procesador Sätteri con las siguientes opciones.
+
+##### `options.mdastPlugins`
+
+<p>
+
+**Tipo:** `MdastPluginList | undefined`<br />
+**Por defecto:** `[]`
+</p>
+
+Pasa [plugins de mdast de Sätteri](https://satteri.bruits.org/docs/plugins/#mdast-plugins) para personalizar cómo se compila tu Markdown.
+
+El siguiente ejemplo pasa el plugin [`satteri-emoji`](https://www.npmjs.com/package/satteri-emoji) al procesador Sätteri:
+
+```js title="astro.config.mjs" {2,7}
+import { satteri } from "@astrojs/markdown-satteri";
+import { satteriEmoji } from "satteri-emoji";
+
+export default {
+  markdown: {
+    processor: satteri({
+      mdastPlugins: [satteriEmoji],
+    }),
+  },
+};
+```
+
+##### `options.hastPlugins`
+
+<p>
+
+**Tipo:** `HastPluginList | undefined`<br />
+**Por defecto:** `[]`
+</p>
+
+Pasa [plugins de hast de Sätteri](https://satteri.bruits.org/docs/plugins/#hast-plugins) para personalizar cómo se genera tu HTML a partir del contenido en Markdown.
+
+El siguiente ejemplo pasa el plugin [`satteri-custom-header-id`](https://www.npmjs.com/package/satteri-custom-header-id) al procesador Sätteri:
+
+```js title="astro.config.mjs" {2,7}
+import { satteri } from "@astrojs/markdown-satteri";
+import { satteriCustomHeaderId } from "satteri-custom-header-id";
+
+export default {
+  markdown: {
+    processor: satteri({
+      hastPlugins: [satteriCustomHeaderId],
+    }),
+  },
+};
+```
+
+##### `options.features`
+
+<p>
+
+**Tipo:** [`SatteriFeatures`](https://satteri.bruits.org/docs/features/)<br />
+**Por defecto:** `{}`
+</p>
+
+Personaliza las [funcionalidades disponibles en Sätteri](https://satteri.bruits.org/docs/features/).
+
+Las siguientes propiedades usan un valor predeterminado diferente en Astro.
+
+###### `options.features.smartPunctuation`
+
+<p>
+
+**Tipo:** `boolean | object`<br />
+**Por defecto:** `true`
+</p>
+
+Indica si se debe usar la [puntuación inteligente](/es/guides/markdown-content/#smart-punctuation) para convertir comillas rectas en comillas tipográficas, guiones dobles en rayas y tres puntos en puntos suspensivos.
+
+Puedes desactivarla o proporcionar un objeto de configuración con las [propiedades compatibles con Sätteri](https://satteri.bruits.org/docs/features/#smart-punctuation) para personalizar su comportamiento.
+
+El siguiente ejemplo desactiva la compatibilidad con la puntuación inteligente:
+
+```js title="astro.config.mjs" {8}
+import { defineConfig } from "astro/config";
+import { satteri } from "@astrojs/markdown-satteri";
+
+export default defineConfig({
+  markdown: {
+    processor: satteri({
+      features: {
+        smartPunctuation: false,
+      },
+    }),
+  },
+});
+```
+
+<ReadMore>Aprende más sobre cómo configurar la [puntuación inteligente](/es/guides/markdown-content/#smart-punctuation) en la guía de Markdown.</ReadMore>
+
+### `satteriHeadingIdsPlugin()`
+
+<p>
+
+**Tipo:** `HastPluginEntry`
+</p>
+
+Genera y recopila los ID de encabezado para todos los encabezados del contenido Markdown. Esto hace que estén [disponibles al importar o renderizar contenido Markdown](/es/guides/markdown-content/#available-properties).
+
+<ReadMore>Consulta [ID de encabezados y plugins](/es/guides/markdown-content/#heading-ids-and-plugins) en la guía de Markdown para ver un ejemplo de uso.</ReadMore>
+
+## Tipos de `@astrojs/markdown-satteri`
+
+Los siguientes tipos se importan desde `@astrojs/markdown-satteri`:
+
+```ts
+import type {
+  SatteriAstroData,
+  SatteriMarkdownProcessorOptions,
+} from "@astrojs/markdown-satteri";
+```
+
+### `SatteriAstroData`
+
+<p>
+
+**Tipo:** <code>\{ frontmatter: Record\<string, any\>; headings: <a href="/es/reference/markdown-processors/unified/#markdownheading">MarkdownHeading</a>[]; localImagePaths: Set\<string\>; remoteImagePaths: Set\<string\>; \}</code><br />
+<Since v="0.3.1" pkg="@astrojs/markdown-satteri" />
+</p>
+
+Describe los datos específicos de Astro disponibles en un plugin de Sätteri a través de `ctx.data.astro`.
+
+#### `SatteriAstroData.frontmatter`
+
+<p>
+
+**Tipo:** `Record<string, any>`
+</p>
+
+Contiene las propiedades inyectadas por un plugin en el frontmatter del contenido Markdown o MDX.
+
+<ReadMore>Aprende más sobre cómo [modificar el frontmatter programáticamente](/es/guides/markdown-content/#modifying-frontmatter-programmatically) en la guía de Markdown.</ReadMore>
+
+#### `SatteriAstroData.headings`
+
+<p>
+
+**Tipo:** <code><a href="/es/reference/markdown-processors/unified/#markdownheading">MarkdownHeading</a>[]</code>
+</p>
+
+Una lista de los encabezados recopilados en el contenido Markdown.
+
+#### `SatteriAstroData.localImagePaths`
+
+<p>
+
+**Tipo:** `Set<string>`
+</p>
+
+Un array de rutas de imágenes locales referenciadas en el propio contenido Markdown.
+
+#### `SatteriAstroData.remoteImagePaths`
+
+<p>
+
+**Tipo:** `Set<string>`
+</p>
+
+Un array de rutas de imágenes remotas referenciadas en el propio contenido Markdown.
+
+### `SatteriMarkdownProcessorOptions`
+
+<p>
+
+**Tipo:** <code><a href="/es/reference/configuration-reference/#markdown-options">AstroMarkdownOptions</a> & \{ mdastPlugins?: MdastPluginList; hastPlugins?: HastPluginList; features?: SatteriFeatures; \}</code>
+</p>
+
+Describe la configuración del procesador de Markdown. Contiene todas las [opciones de `markdown`](/es/reference/configuration-reference/#markdown-options) más las siguientes.
+
+#### `SatteriMarkdownProcessorOptions.mdastPlugins`
+
+<p>
+
+**Tipo:** `MdastPluginList`
+</p>
+
+Una lista de [plugins de mdast de Sätteri](https://satteri.bruits.org/docs/plugins/#mdast-plugins) que se pasan al procesador.
+
+#### `SatteriMarkdownProcessorOptions.hastPlugins`
+
+<p>
+
+**Tipo:** `HastPluginList`
+</p>
+
+Una lista de [plugins de hast de Sätteri](https://satteri.bruits.org/docs/plugins/#hast-plugins) que se pasan al procesador.
+
+#### `SatteriMarkdownProcessorOptions.features`
+
+<p>
+
+**Tipo:** [`SatteriFeatures`](https://satteri.bruits.org/docs/features/)
+</p>
+
+Contiene la configuración de las funcionalidades que se habilitan o deshabilitan en el procesador Sätteri.
