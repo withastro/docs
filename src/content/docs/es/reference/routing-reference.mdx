@@ -1,0 +1,375 @@
+---
+title: Referencia de enrutamiento
+i18nReady: true
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 4
+---
+import Since from '~/components/Since.astro';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+import ReadMore from '~/components/ReadMore.astro';
+
+En Astro no existe una configuración de enrutamiento independiente.
+
+Cada [archivo de página compatible](/es/basics/astro-pages/#tipos-de-página-compatibles) ubicado dentro del directorio especial `src/pages/` crea una ruta. Cuando el nombre del archivo contiene un [parámetro](#params), una ruta puede crear varias páginas de forma dinámica; de lo contrario, crea una única página.
+
+De forma predeterminada, todas las rutas de páginas y los endpoints de Astro se generan y prerenderizan en el momento de la compilación. El [renderizado bajo demanda en el servidor](/es/guides/on-demand-rendering/) puede establecerse para rutas individuales o como comportamiento predeterminado.
+
+## `prerender`
+
+<p>
+
+**Tipo:** `boolean`<br />
+**Valor predeterminado:** `true` en modo estático (predeterminado); `false` con la configuración `output: 'server'`<br />
+<Since v="1.0.0" />
+</p>
+
+Un valor exportado desde cada ruta individual para determinar si se prerenderiza o no.
+
+De forma predeterminada, todas las páginas y endpoints se prerenderizan y se generan de forma estática en el momento de la compilación. Puedes excluir una o más rutas del prerenderizado, y puedes tener rutas estáticas y renderizadas bajo demanda en el mismo proyecto.
+
+### Sobrescritura por página
+
+Puedes sobrescribir el valor predeterminado para habilitar el [renderizado bajo demanda](/es/guides/on-demand-rendering/) en una ruta individual exportando `prerender` con el valor `false` desde ese archivo:
+
+```astro title="src/pages/rendered-on-demand.astro" {2}
+---
+export const prerender = false
+---
+<!-- contenido renderizado en el servidor -->
+<!-- el resto de mi sitio es estático -->
+```
+
+### Cambiar al modo `server`
+
+Puedes sobrescribir el valor predeterminado para todas las rutas configurando [`output: 'server'`](/es/reference/configuration-reference/#output). En este modo de salida, todas las páginas y endpoints se generarán de forma predeterminada en el servidor cuando se soliciten, en lugar de prerenderizarse.
+
+En modo `server`, habilita el prerenderizado de una ruta individual exportando `prerender` con el valor `true` desde ese archivo:
+
+```astro title="src/pages/static-about-page.astro" {3}
+---
+// con `output: 'server'` configurado
+export const prerender = true
+---
+<!-- Mi página estática "Acerca de" -->
+<!-- Todas las demás páginas se renderizan bajo demanda -->
+```
+
+## `partial`
+
+<p>
+
+**Tipo:** `boolean` <br />
+**Valor predeterminado:** `false` <br />
+<Since v="3.4.0" />
+</p>
+
+Un valor exportado desde una ruta individual para determinar si debe renderizarse como una página HTML completa.
+
+De forma predeterminada, todos los archivos ubicados dentro del directorio reservado `src/pages/` incluyen automáticamente la declaración `<!DOCTYPE html>` y contenido adicional de `<head>`, como los estilos y scripts con alcance de Astro.
+
+Puedes sobrescribir el valor predeterminado para designar el contenido como una [página parcial](/es/basics/astro-pages/#páginas-parciales) en una ruta individual exportando un valor para `partial` desde ese archivo:
+
+```astro title="src/pages/my-page-partial.astro" {2}
+---
+export const partial = true
+---
+<!-- HTML generado disponible en una URL -->
+<!-- Disponible para una biblioteca de renderizado -->
+```
+
+El `export const partial` debe poder identificarse de forma estática. Puede tener el valor de:
+
+- El booleano __`true`__.
+- Una variable de entorno que use import.meta.env, como `import.meta.env.USE_PARTIALS`.
+
+## `getStaticPaths()`
+
+<p>
+**Tipo:** `(options: GetStaticPathsOptions) => Promise<GetStaticPathsResult> | GetStaticPathsResult` <br />
+<Since v="1.0.0" />
+</p>
+
+Una función para generar múltiples rutas de página prerenderizadas a partir de un único componente de página `.astro` con uno o más [parámetros](#params) en su ruta de archivo. Úsala para rutas que se crearán en el momento de la compilación, lo que también se conoce como construcción de sitios estáticos.
+
+La función `getStaticPaths()` debe devolver un array de objetos para determinar qué rutas URL prerenderizará Astro. Cada objeto debe incluir un objeto `params` para especificar las rutas. El objeto puede contener opcionalmente un objeto `props` con [datos que se pasarán](#paso-de-datos-con-props) a cada plantilla de página.
+
+```astro title="src/pages/blog/[post].astro" "post"
+---
+// En modo 'server', activa el prerenderizado:
+// export const prerender = true
+
+export async function getStaticPaths() {
+  return [
+    // { params: { /* obligatorio */ }, props: { /* opcional */ } },
+    { params: { post: '1' } }, // [post] es el parámetro
+    { params: { post: '2' } }, // debe coincidir con el nombre del archivo
+    // ...
+  ];
+}
+---
+<!-- Tu plantilla HTML aquí. -->
+```
+
+`getStaticPaths()` también se puede usar en endpoints de archivos estáticos para el [enrutamiento dinámico](/es/guides/endpoints/#params-and-dynamic-routing).
+
+:::tip
+Cuando uses TypeScript, usa la utilidad de tipos [`GetStaticPaths`](/es/guides/typescript/#inferir-tipos-de-getstaticpaths) para garantizar un acceso con seguridad de tipos a tus `params` y `props`.
+:::
+
+:::caution
+La función `getStaticPaths()` se ejecuta una sola vez en su propio ámbito aislado, antes de que se cargue cualquier página. Por lo tanto, no puedes hacer referencia a nada de su ámbito padre, aparte de las importaciones de archivos. El compilador te avisará si incumples este requisito.
+:::
+
+### `params`
+
+La clave `params` de cada objeto del array devuelto por `getStaticPaths()` le indica a Astro qué rutas debe construir.
+
+Las claves de `params` deben coincidir con los parámetros definidos en la ruta de archivo de tu componente. El valor de cada objeto `params` debe coincidir con los parámetros usados en el nombre de la página. Los `params` se codifican en la URL, por lo que solo se admiten cadenas de texto como valores.
+
+Por ejemplo, `src/pages/posts/[id].astro` tiene un parámetro `id` en su nombre de archivo. La siguiente función `getStaticPaths()` en este componente `.astro` le indica a Astro que genere de forma estática `posts/1`, `posts/2` y `posts/3` en el momento de la compilación.
+
+```astro title="src/pages/posts/[id].astro"
+---
+export async function getStaticPaths() {
+  return [
+    { params: { id: '1' } },
+    { params: { id: '2' } },
+    { params: { id: '3' } }
+  ];
+}
+
+const { id } = Astro.params;
+---
+<h1>{id}</h1>
+```
+
+### Paso de datos con `props`
+
+Para pasar datos adicionales a cada página generada, puedes establecer un valor `props` en cada objeto del array devuelto por `getStaticPaths()`. A diferencia de `params`, los `props` no se codifican en la URL y, por lo tanto, no están limitados a cadenas de texto.
+
+Por ejemplo, si generas páginas con datos obtenidos de una API remota, puedes pasar el objeto de datos completo al componente de página dentro de `getStaticPaths()`. La plantilla de la página puede hacer referencia a los datos de cada publicación mediante `Astro.props`.
+
+```astro title="src/pages/posts/[id].astro" {9}
+---
+export async function getStaticPaths() {
+  const response = await fetch("...");
+  const data: any[] = await response.json();
+
+  return data.map((post) => {
+    return {
+      params: { id: post.id },
+      props: { post },
+    };
+  });
+}
+
+const { id } = Astro.params;
+const { post } = Astro.props;
+---
+
+<h1>{id}: {post.name}</h1>
+```
+
+### `routePattern`
+
+<p>
+
+**Tipo:** `string` <br />
+<Since v="5.14.0" />
+</p>
+
+Una propiedad disponible en las opciones de [`getStaticPaths()`](#getstaticpaths) para acceder al [`routePattern`](/es/reference/api-reference/#routepattern) actual como cadena de texto.
+
+Esto proporciona datos del [contexto de renderizado de Astro](/es/reference/api-reference/) que de otro modo no estarían disponibles dentro del ámbito de `getStaticPaths()` y puede ser útil para calcular los `params` y `props` de cada ruta de página.
+
+`routePattern` siempre refleja la definición original del segmento dinámico en la ruta de archivo (p. ej., `/[...locale]/[files]/[slug]`), a diferencia de `params`, que son valores explícitos para una página (p. ej., `/fr/fichiers/article-1/`).
+
+El siguiente ejemplo muestra cómo localizar los segmentos de tu ruta y devolver un array de rutas estáticas pasando `routePattern` a una función auxiliar personalizada `getLocalizedData()`. El objeto [params](/es/reference/routing-reference/#params) se establecerá con valores explícitos para cada segmento de la ruta: `locale`, `files` y `slug`. Luego, estos valores se usarán para generar las rutas y se pueden usar en la plantilla de tu página mediante `Astro.params`.
+
+
+```astro title="src/pages/[...locale]/[files]/[slug].astro" "routePattern" "getLocalizedData"
+---
+import type { GetStaticPathsOptions } from "astro";
+import { getLocalizedData } from "../../../utils/i18n";
+
+export async function getStaticPaths({ routePattern }: GetStaticPathsOptions) {
+  const response = await fetch("...");
+  const data: any[] = await response.json();
+
+  console.log(routePattern); // [...locale]/[files]/[slug]
+
+  // Llama a tu función auxiliar con `routePattern` para generar las rutas estáticas
+  return data.flatMap((file) => getLocalizedData(file, routePattern));
+}
+
+const { locale, files, slug } = Astro.params;
+---
+```
+
+### `paginate()`
+
+<p>
+
+<Since v="1.0.0" />
+</p>
+
+Una función que puede devolverse desde [`getStaticPaths()`](#getstaticpaths) para dividir una colección de elementos de contenido en páginas separadas.
+
+`paginate()` generará automáticamente el array necesario que se debe devolver desde `getStaticPaths()` para crear una URL por cada página de tu colección paginada. El número de página se pasará como un `param` y los datos de la página se pasarán como una propiedad `page`.
+
+El siguiente ejemplo obtiene y pasa 150 elementos a la función `paginate` y crea páginas estáticas prerenderizadas en el momento de la compilación que mostrarán 10 elementos por página:
+
+```astro title="src/pages/pokemon/[page].astro"
+---
+import type { GetStaticPathsOptions } from "astro";
+
+export async function getStaticPaths({ paginate }: GetStaticPathsOptions) {
+  // Carga tus datos con fetch(), getCollection(), etc.
+  const response = await fetch(`https://pokeapi.co/api/v2/pokemon?limit=150`);
+  const result = await response.json();
+  const allPokemon = result.results;
+
+  // Devuelve una colección paginada de rutas para todos los elementos
+  return paginate(allPokemon, {
+    pageSize: 10,
+    format: (url) => `${url}.html`,
+  });
+}
+
+const { page } = Astro.props;
+---
+```
+
+`paginate()` tiene los siguientes argumentos:
+- `data` - array que contiene los datos de la página pasados a la función `paginate()`
+- `options` - Objeto opcional con las siguientes propiedades:
+  - `pageSize` - El número de elementos que se muestran por página (`10` de forma predeterminada)
+  - `params` - Envía parámetros adicionales para crear rutas dinámicas
+  - `props` - Envía props adicionales para que estén disponibles en cada página
+  - `format` - **Agregado en v7.1.0.** Una función que permite manipular las URL calculadas antes de renderizarlas.
+
+`paginate()` asume un nombre de archivo `[page].astro` o `[...page].astro`. El parámetro `page` se convierte en el número de página en tu URL:
+
+- `/posts/[page].astro` generaría las URL `/posts/1`, `/posts/2`, `/posts/3`, etc.
+- `/posts/[...page].astro` generaría las URL `/posts`, `/posts/2`, `/posts/3`, etc.
+
+#### La propiedad `page` de paginación
+
+<p>
+
+**Tipo:** `Page<TData>`
+</p>
+
+La paginación pasará una propiedad `page` a cada página renderizada que representa una única página de datos de la colección paginada. Esto incluye los datos que has paginado (`page.data`) así como metadatos de la página (`page.url`, `page.start`, `page.end`, `page.total`, etc.). Estos metadatos son útiles para elementos como un botón de "Página siguiente" o un mensaje de "Mostrando 1-10 de 100".
+
+##### `page.data`
+
+<p>
+
+**Tipo:** `Array<TData>`
+</p>
+
+Array de datos devuelto por la función `paginate()` para la página actual.
+
+##### `page.start`
+
+<p>
+
+**Tipo:** `number`
+</p>
+
+Índice del primer elemento de la página actual, comenzando en `0`. (p. ej., si `pageSize: 25`, sería `0` en la página 1, `25` en la página 2, etc.)
+
+##### `page.end`
+
+<p>
+
+**Tipo:** `number`
+</p>
+
+Índice del último elemento de la página actual.
+
+##### `page.size`
+
+<p>
+
+**Tipo:** `number`<br />
+**Valor predeterminado:** `10`
+</p>
+
+El número total de elementos por página.
+
+##### `page.total`
+
+<p>
+
+**Tipo:** `number`
+</p>
+
+El número total de elementos en todas las páginas.
+
+##### `page.currentPage`
+
+<p>
+
+**Tipo:** `number`
+</p>
+
+El número de la página actual, comenzando en `1`.
+
+##### `page.lastPage`
+
+<p>
+
+**Tipo:** `number`
+</p>
+
+El número total de páginas.
+
+##### `page.url.current`
+
+<p>
+
+**Tipo:** `string`
+</p>
+
+Obtiene la URL de la página actual (útil para URL canónicas). Si se establece un valor para [`base`](/es/reference/configuration-reference/#base), la URL comienza con ese valor.
+
+##### `page.url.prev`
+
+<p>
+
+**Tipo:** `string | undefined`
+</p>
+
+Obtiene la URL de la página anterior (será `undefined` si estás en la página 1). Si se establece un valor para [`base`](/es/reference/configuration-reference/#base), antepón la ruta base a la URL.
+
+##### `page.url.next`
+
+<p>
+
+**Tipo:** `string | undefined`
+</p>
+
+Obtiene la URL de la página siguiente (será `undefined` si no hay más páginas). Si se establece un valor para [`base`](/es/reference/configuration-reference/#base), antepón la ruta base a la URL.
+
+##### `page.url.first`
+
+<p>
+
+**Tipo:** `string | undefined`<br />
+<Since v="4.12.0" />
+</p>
+
+Obtiene la URL de la primera página (será `undefined` si estás en la página 1). Si se establece un valor para [`base`](/es/reference/configuration-reference/#base), antepón la ruta base a la URL.
+
+##### `page.url.last`
+
+<p>
+
+**Tipo:** `string | undefined`<br />
+<Since v="4.12.0" />
+</p>
+
+Obtiene la URL de la última página (será `undefined` si no hay más páginas). Si se establece un valor para [`base`](/es/reference/configuration-reference/#base), antepón la ruta base a la URL.
