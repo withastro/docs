@@ -118,6 +118,93 @@ When `middlewareMode` is set to `'edge'`, an edge function will execute your mid
 
 For on-demand rendered pages, the `context.locals` object is serialized using JSON and sent in a header for the serverless function, which performs the rendering. As a security measure, the serverless function will refuse to serve requests with a `403 Forbidden` response unless they come from the generated edge function.
 
+<p><Since v="8.3.0" pkg="@astrojs/netlify" /></p>
+
+To configure the edge function, pass an object with `type: 'edge'` instead. It accepts `excludedPath`, which adds to the paths the adapter always excludes, `onError` and `rateLimit`. See [Netlify's edge function declarations](https://docs.netlify.com/build/edge-functions/declarations/) for what each one does:
+
+```js title="astro.config.mjs" ins={7-11}
+import { defineConfig } from 'astro/config';
+import netlify from '@astrojs/netlify';
+
+export default defineConfig({
+  // ...
+  adapter: netlify({
+    middlewareMode: {
+      type: 'edge',
+      onError: 'bypass',
+      excludedPath: ['/health'],
+    },
+  }),
+});
+```
+
+### Running on-demand rendered pages on Netlify Server
+
+<p><Since v="8.3.0" pkg="@astrojs/netlify" /></p>
+
+By default, on-demand rendered pages are served by a Netlify Function. To serve them with [Netlify Server](https://docs.netlify.com/build/server/) instead, set the `onDemandRendering` option to `'server'`:
+
+```js title="astro.config.mjs" ins={7}
+import { defineConfig } from 'astro/config';
+import netlify from '@astrojs/netlify';
+
+export default defineConfig({
+  output: 'server',
+  adapter: netlify({
+    onDemandRendering: 'server',
+  }),
+});
+```
+
+Netlify Server runs your site as a long-lived Node.js process, so module-level state, such as database connection pools and in-memory caches, is kept between requests.
+
+The adapter writes the server to `.netlify/v2/server/`. Your project must not have its own server entry file in `netlify/server/`, or the Netlify build fails.
+
+:::note
+Deploying with Netlify Server requires Netlify CLI 27.23.1 or later (Netlify Build 37.10.2 or later). Older versions don't detect the server, so the deploy has no on-demand rendering.
+:::
+
+To configure the server, pass an object with `type: 'server'`. Each setting takes precedence over the same setting in the `[server]` section of your `netlify.toml`:
+
+```js title="astro.config.mjs" ins={7-13}
+import { defineConfig } from 'astro/config';
+import netlify from '@astrojs/netlify';
+
+export default defineConfig({
+  output: 'server',
+  adapter: netlify({
+    onDemandRendering: {
+      type: 'server',
+      region: 'fra',
+      size: 'medium',
+      scale: { min: 1, max: 3 },
+      excludedPath: ['/legacy/*'],
+    },
+  }),
+});
+```
+
+- `region`: the region the server runs in, `'cmh'` (default) or `'fra'`.
+- `size`: the size of each instance, `'small'` (default), `'medium'` or `'large'`.
+- `scale`: the minimum and maximum number of instances. Netlify defaults to `min: 0` and your plan's highest `max`.
+- `excludedPath`: URL paths the server doesn't handle.
+
+See [the Netlify Server configuration docs](https://docs.netlify.com/build/server/configuration/) for more details.
+
+The Netlify Function that serves on-demand rendered pages by default can be configured the same way, with `type: 'functions'`. It accepts `excludedPath`, `memory` or `vcpu`, `rateLimit` and `region`:
+
+```js title="astro.config.mjs" ins={7}
+import { defineConfig } from 'astro/config';
+import netlify from '@astrojs/netlify';
+
+export default defineConfig({
+  output: 'server',
+  adapter: netlify({
+    onDemandRendering: { type: 'functions', memory: '2gb', region: 'fra' },
+  }),
+});
+```
+
 ### Accessing edge context from your site
 
 Netlify Edge Functions provide a [context object](https://docs.netlify.com/edge-functions/api/#netlify-specific-context-object) that includes metadata about the request such as a user’s IP, geolocation data, and cookies.
