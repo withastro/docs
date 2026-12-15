@@ -6,7 +6,7 @@ sidebar:
   label: SolidJS
 githubIntegrationURL: 'https://github.com/withastro/astro/tree/main/packages/integrations/solid/'
 category: renderer
-i18nReady: false
+i18nReady: true
 ---
 import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
 import Since from '~/components/Since.astro';
@@ -61,22 +61,22 @@ Astroには、公式インテグレーションのセットアップを自動化
   </Fragment>
 </PackageManagerTabs>
 
-ほとんどのパッケージマネージャーは、関連するピア依存関係もインストールします。Astroの起動時に`Cannot find package 'solid-js'`（または同様の）警告が表示される場合は、SolidJSをインストールする必要があります。
+ほとんどのパッケージマネージャーは、関連するピア依存関係もインストールします。Astroの起動時に`Cannot find package 'solid-js'`または`Cannot find package '@solidjs/web'`という警告が表示される場合は、SolidJSおよびそのWebレンダラーをインストールする必要があります。
 
 <PackageManagerTabs>
   <Fragment slot="npm">
   ```sh
-  npm install solid-js
+  npm install solid-js @solidjs/web
   ```
   </Fragment>
   <Fragment slot="pnpm">
   ```sh
-  pnpm add solid-js
+  pnpm add solid-js @solidjs/web
   ```
   </Fragment>
   <Fragment slot="yarn">
   ```sh
-  yarn add solid-js
+  yarn add solid-js @solidjs/web
   ```
   </Fragment>
 </PackageManagerTabs>
@@ -102,7 +102,7 @@ export default defineConfig({
   "exclude": ["dist"],
   "compilerOptions": {
     "jsx": "preserve",
-    "jsxImportSource": "solid-js"
+    "jsxImportSource": "@solidjs/web"
   }
 }
 ```
@@ -117,41 +117,46 @@ Astroで最初のSolidJSコンポーネントを使用するには、[UIフレ�
 
 ## 設定
 
-### `devtools`
+### `compiler`
 
 <p>
 
-**Type:** `boolean`<br />
-<Since pkg="@astrojs/solid-js" v="4.2.0" />
+**Type:** `"babel" | "native"`<br />
+**Default:** `"native"`<br />
+<Since pkg="@astrojs/solid-js" v="8.0.0" />
 </p>
 
-`solid()`インテグレーション設定に`devtools: true`を持つオブジェクトを渡し、プロジェクトの依存関係に`solid-devtools`を追加することで、開発中に[Solid DevTools](https://github.com/thetarnav/solid-devtools)を有効にできます。
-
-<PackageManagerTabs>
-  <Fragment slot="npm">
-  ```sh
-  npm install solid-devtools
-  ```
-  </Fragment>
-  <Fragment slot="pnpm">
-  ```sh
-  pnpm add solid-devtools
-  ```
-  </Fragment>
-  <Fragment slot="yarn">
-  ```sh
-  yarn add solid-devtools
-  ```
-  </Fragment>
-</PackageManagerTabs>
+Solid JSXをトランスフォームするコンパイラを選択します。各コンパイラとその要件については、Solidの[`compiler`ドキュメント](https://docs.solidjs.com/reference/vite-plugin-solid/options#compiler)を参照してください。
 
 ```js title="astro.config.mjs"
 import { defineConfig } from 'astro/config';
 import solid from '@astrojs/solid-js';
 
 export default defineConfig({
-  // ...
-  integrations: [solid({ devtools: true })],
+  integrations: [solid({ compiler: 'babel' })],
+});
+```
+
+### `serverFunctions`
+
+<p>
+
+**型:** `boolean | object`<br />
+<Since pkg="@astrojs/solid-js" v="8.0.0" />
+</p>
+
+`"use server"`ディレクティブを使用してSolidの実験的なサーバー関数を有効にします。この機能をデフォルト設定で有効にする場合は`true`に設定するか、動作をカスタマイズする場合はオプションオブジェクトを渡してください。サーバー関数では、実行時にリクエストを処理するための[アダプター](/ja/guides/on-demand-rendering/#サーバーアダプター)が必要です。利用可能なオプションについては、Solidの[`serverFunctions`ドキュメント](https://docs.solidjs.com/reference/vite-plugin-solid/options#serverfunctions)を参照してください。
+
+次の例では、Nodeアダプターを使用しているプロジェクトでサーバー関数を有効にしています。
+
+```js title="astro.config.mjs"
+import { defineConfig } from 'astro/config';
+import solid from '@astrojs/solid-js';
+import node from '@astrojs/node';
+
+export default defineConfig({
+  adapter: node({ mode: 'standalone' }),
+  integrations: [solid({ serverFunctions: true })],
 });
 ```
 
@@ -194,36 +199,36 @@ export default defineConfig({
 
 SolidJSコンポーネントは、他の[UIフレームワークコンポーネント](/ja/guides/framework-components/)と同じように使用します。
 
-### Suspense Boundaries
+### Loadingバウンダリ
 
-過剰な設定なしでSolidのResourceとLazy Componentsをサポートするために、サーバーのみのコンポーネントとハイドレーティングコンポーネントは、自動的にトップレベルのSuspense boundaryでラップされ、[`renderToStringAsync`][solid-render-to-string-async]関数を使用してサーバーでレンダリングされます。したがって、非同期コンポーネントの周りにトップレベルのSuspense boundaryを追加する必要はありません。
+サーバーのみおよびハイドレートされるSolidコンポーネントは、[`renderToStream`][solid-render-to-stream]を使用してサーバー上でレンダリングされます。Astroはそれらの非同期処理が完了するまで待機してから、生成されたHTMLをページに含めます。このインテグレーションは、コンポーネントをバウンダリで自動的にラップしません。
 
-たとえば、Solidの[`createResource`][solid-create-resource]を使用して、サーバーで非同期のリモートデータをフェッチできます。リモートデータは、Astroからの最初のサーバーでレンダリングされたHTMLに含まれます。
+たとえば、Solidの[`createMemo`][solid-create-memo]を使用してサーバー上で非同期のリモートデータをフェッチし、[`Loading`][solid-loading]バウンダリ内でそれを読み取ることができます。解決されたデータは、AstroからサーバーレンダリングされるHTMLに含まれます。
 
 ```tsx
 // CharacterName.tsx
+import { createMemo, Loading } from 'solid-js';
+
 function CharacterName() {
-  const [name] = createResource(() =>
+  const name = createMemo(() =>
     fetch('https://swapi.dev/api/people/1')
       .then((result) => result.json())
       .then((data) => data.name)
   );
 
   return (
-    <>
+    <Loading fallback={<p>キャラクターを読み込み中...</p>}>
       <h2>Name:</h2>
       {/* Luke Skywalker */}
       <div>{name()}</div>
-    </>
+    </Loading>
   );
 }
 ```
 
 同様に、Solidの[Lazy Components][solid-lazy-components]も解決され、そのHTMLは最初のサーバーでレンダリングされたページに含まれます。
 
-ハイドレートしない[`client:only`コンポーネント][astro-client-only]は、自動的にSuspense boundaryでラップされません。
-
-好みに応じて、Suspense boundaryを自由に追加してください。
+[`client:only`コンポーネント][astro-client-only]はサーバーレンダリングをスキップします。非同期データがブラウザで読み込まれる間にフォールバックを表示するには、`Loading`バウンダリを使用してください。
 
 [astro-integration]: /ja/guides/integrations/
 
@@ -231,8 +236,10 @@ function CharacterName() {
 
 [astro-client-only]: /ja/reference/directives-reference/#clientonly
 
-[solid-render-to-string-async]: https://docs.solidjs.com/reference/rendering/render-to-string-async
+[solid-render-to-stream]: https://docs.solidjs.com/reference/solid-web/rendering-ssr/render-to-stream
 
-[solid-create-resource]: https://docs.solidjs.com/reference/basic-reactivity/create-resource
+[solid-create-memo]: https://docs.solidjs.com/reference/solid-js/reactivity/create-memo
 
-[solid-lazy-components]: https://docs.solidjs.com/reference/component-apis/lazy
+[solid-loading]: https://docs.solidjs.com/reference/solid-js/components-jsx/loading
+
+[solid-lazy-components]: https://docs.solidjs.com/reference/solid-js/components-context/lazy
