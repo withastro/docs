@@ -74,6 +74,8 @@ Astro v7.0 upgrades to [Vite 8](https://vite.dev/blog/announcing-vite8) as the d
 
 If you are using Vite-specific plugins, configuration, or APIs, check the [Vite 8 migration guide](https://vite.dev/guide/migration) for their breaking changes and upgrade your project as needed.
 
+Vite 8 also minifies CSS differently, which can remove vendor prefixes from your production CSS. Learn how to update your project to [maintain support for older vendor prefixes](#changed-vendor-prefixes-in-production-css).
+
 Most Astro users should be able to upgrade without any changes to their project code. This is primarily a breaking change for Astro integrations and plugins that depend on Vite internals.
 
 ## Experimental flags removed
@@ -397,3 +399,31 @@ If you have an existing `src/fetch.ts` file that is not related to advanced rout
     ```
 
 * **Rename your file** to something else (e.g. `src/fetcher.ts`, `src/main.ts`), and update any imports that reference it.
+
+### Changed: vendor prefixes in production CSS
+
+In Astro v6.x, Vite minified your production CSS with [esbuild](https://esbuild.github.io/). This kept vendor-prefixed declarations (e.g. `-webkit-backdrop-filter`) in your built CSS.
+
+Astro v7.0 upgrades to Vite 8, which now uses [Lightning CSS](https://lightningcss.dev/) to minify CSS. Lightning CSS relies on [Vite's `build.cssTarget` option](https://vite.dev/config/build-options#build-csstarget) to determine which browsers your CSS should support. When this option is not set, Vite uses Astro's default build target (`esnext`), which targets the latest browser versions. This means that the minification step may remove some vendor prefixes required by older browsers.
+
+This only affects production builds. The development server does not minify your CSS.
+
+#### What should I do?
+
+If your site supports browsers that need vendor prefixes, set `vite.build.cssTarget` in your Astro config to the browsers you support.
+
+The following example uses [Vite's default browser targets](https://vite.dev/config/build-options#build-target):
+
+```js title="astro.config.mjs" ins={4-8}
+import { defineConfig } from 'astro/config';
+
+export default defineConfig({
+  vite: {
+    build: {
+      cssTarget: ['chrome111', 'edge111', 'firefox114', 'safari16.4', 'ios16.4'],
+    },
+  },
+});
+```
+
+<ReadMore>Learn more about [using PostCSS in Astro](/en/guides/styling/#postcss).</ReadMore>
