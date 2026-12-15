@@ -1,0 +1,91 @@
+---
+title: AstroサイトをGoogle Cloudにデプロイする
+description: Google CloudでAstroサイトをウェブにデプロイする方法。
+sidebar:
+  label: Google Cloud
+type: deploy
+logo: google-cloud
+supports: ['ssr', 'static']
+i18nReady: true
+---
+import { Steps } from '@astrojs/starlight/components';
+
+[Google Cloud](https://cloud.google.com/)は、ウェブアプリケーションホスティングプラットフォームで、Astroサイトのデプロイに利用できます。
+
+## デプロイ方法
+
+### Cloud Storage（静的サイトのみ）
+
+<Steps>
+1. [新しいGoogle Cloudプロジェクトを作成する](https://console.cloud.google.com/projectcreate)か、既存のプロジェクトを選択します。
+
+2. [Cloud Storage](https://cloud.google.com/storage)に新しいバケットを作成します。
+
+3. バケット名とその他の必須設定を入力します。
+
+4. `dist`フォルダーをアップロードするか、[Cloud Build](https://cloud.google.com/build)を使用してアップロードします。
+
+5. `allUsers`に`Storage Object Viewer`という権限を追加して、公開アクセスを有効にします。
+
+6. ウェブサイトの構成を編集し、エントリーポイントとして`index.html`、エラーページとして`404.html`を指定します。
+</Steps>
+
+### Cloud Run（SSRと静的サイト）
+
+Cloud Runは、インフラストラクチャを管理することなくコンテナを実行できるサーバーレスプラットフォームです。静的サイトとSSRサイトの両方のデプロイに利用できます。
+
+#### サービスの準備
+
+<Steps>
+1. [新しいGoogle Cloudプロジェクトを作成する](https://console.cloud.google.com/projectcreate)か、既存のプロジェクトを選択します。
+
+2. [Cloud Run API](https://console.cloud.google.com/apis/library/run.googleapis.com)が有効になっていることを確認します。
+
+3. 新しいCloud Runサービスを作成します。
+</Steps>
+
+#### Dockerfileの作成とコンテナのビルド
+
+AstroサイトをCloud Runにデプロイする前に、コンテナのビルドに使用するDockerfileを作成する必要があります。詳しくは、レシピ集の[AstroでDockerを使用する方法](/ja/recipes/docker/#creating-a-dockerfile)を参照してください。
+
+Dockerfileを作成したら、イメージをビルドしてGoogle Cloudにプッシュします。これにはいくつかの方法があります。
+
+**Dockerを使用してローカルでビルドする**：
+
+`docker build`コマンドでイメージをビルドし、`docker tag`でタグを付け、`docker push`でレジストリにプッシュします。Google Cloudの場合は[`Artifact Registry`](https://cloud.google.com/artifact-registry/docs/docker/pushing-and-pulling)が最も簡単ですが、[Docker Hub](https://hub.docker.com/)を使用することもできます。
+
+```bash
+# コンテナをビルドする
+docker build .
+
+docker tag SOURCE_IMAGE HOSTNAME/PROJECT-ID/TARGET-IMAGE:TAG
+
+# イメージをレジストリにプッシュする
+docker push HOSTNAME/PROJECT-ID/IMAGE:TAG
+```
+
+上記のコマンドの以下の値を、プロジェクトに合わせて変更してください。
+
+- `SOURCE_IMAGE`: ローカルのイメージ名またはイメージID。
+- `HOSTNAME`: レジストリのホスト（`gcr.io`、`eu.gcr.io`、`asia.gcr.io`、`us.gcr.io`、`docker.io`）。
+- `PROJECT`: Google CloudのプロジェクトID。
+- `TARGET-IMAGE`: レジストリに保存されるときのイメージ名。
+- `TAG`: イメージに関連付けられたバージョン。
+
+[詳しくは、Google Cloudのドキュメントを参照してください。](https://cloud.google.com/artifact-registry/docs/docker/pushing-and-pulling)
+
+**別のツールを使用する**：
+
+[GitHub Actions](https://github.com/marketplace/actions/push-to-gcr-github-action)のような、DockerをサポートするCI/CDツールを使用できます。
+
+**[Cloud Build](https://cloud.google.com/build)を使用してビルドする**：
+
+Dockerfileをローカルでビルドする代わりに、Google Cloud上でリモートにイメージをビルドさせることもできます。[Google Cloud Buildのドキュメント](https://cloud.google.com/build/docs/build-push-docker-image)を参照してください。
+
+#### コンテナのデプロイ
+
+デプロイは、ターミナルで[`gcloud`を使用](https://cloud.google.com/run/docs/deploying#service)して手動で行うか、[Cloud Build](https://cloud.google.com/build)やその他のCI/CDシステムを使用して自動で行えます。
+
+:::note[公開アクセスが必要ですか？]
+Cloud Runの権限設定で、`allUsers`グループに`Cloud Run Invoker`権限を追加することを忘れないでください。
+:::

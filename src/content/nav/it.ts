@@ -17,7 +17,7 @@ export default navDictionary({
 	'guides.migrate': 'Migra ad Astro',
 
 	reference: 'Riferimenti',
-	'reference.runtime': 'API Runtime',
+	'reference.runtime': 'Runtime API',
 	'reference.processors': 'Processori Markdown',
 	'reference.other': 'Altre API di sviluppo',
 	'reference.syntax': 'Sintassi dei template Astro',
