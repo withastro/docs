@@ -5,16 +5,20 @@ sidebar:
 i18nReady: true
 tableOfContents:
   minHeadingLevel: 2
-  maxHeadingLevel: 4
+  maxHeadingLevel: 3
 ---
 import ReadMore from '~/components/ReadMore.astro';
 import Since from '~/components/Since.astro';
 
 <p><Since v="7.0.0" /></p>
 
-The `astro/hono` module provides [advanced routing](/en/guides/routing/#advanced-routing) handlers built as Hono-compatible wrappers.
+The `astro/hono` module provides Hono middleware wrappers for the [advanced routing](/en/guides/routing/#advanced-routing) handlers exported by [`astro/fetch`](/en/reference/modules/astro-fetch/). These wrappers let you combine Astro's request handling with other Hono middleware in the same application.
+
+For usage examples, [see the advanced routing guide](/en/guides/routing/#using-with-hono).
 
 ## Imports from `astro/hono`
+
+The following APIs are imported from `astro/hono`:
 
 ```ts
 import {
@@ -22,6 +26,7 @@ import {
   astro,
   actions,
   cache,
+  getFetchState,
   i18n,
   middleware,
   notFound,
@@ -32,17 +37,92 @@ import {
 } from "astro/hono";
 ```
 
-The `astro/hono` module exports the same handler names as [`astro/fetch`](/en/reference/modules/astro-fetch/), but each returns a [Hono middleware function](https://hono.dev/docs/guides/middleware). This lets you mix Astro handlers with any Hono middleware from the ecosystem.
+[`FetchState`](/en/reference/modules/astro-fetch/#fetchstate) is re-exported unchanged from `astro/fetch`.
+
+### Handler functions
+
+<p>
+
+**Type:** <code>() => <a href="https://hono.dev/docs/guides/middleware">MiddlewareHandler</a></code>
+</p>
+
+Each handler function returns Hono middleware that wraps the same-named `astro/fetch` handler.
+
+<ReadMore>See the [astro/fetch](/en/reference/modules/astro-fetch/) reference for each handler's behavior.</ReadMore>
+
+### `getFetchState()`
+
+<p>
+
+**Type:** <code>(context: Context) => <a href="/en/reference/modules/astro-fetch/#fetchstate">FetchState</a></code><br />
+<Since v="7.0.0" />
+</p>
+
+Returns the [`FetchState`](/en/reference/modules/astro-fetch/#fetchstate) of the current request from a [Hono context](https://hono.dev/docs/api/context), and creates it on the first call. Use it to build Hono middleware that reads or updates Astro's per-request state.
+
+The following example logs the matched pathname before the page renders:
+
+```ts title="src/fetch.ts" "getFetchState"
+import { Hono } from 'hono';
+import { getFetchState, pages } from 'astro/hono';
+
+const app = new Hono();
+
+app.use(async (context, next) => {
+  const state = getFetchState(context);
+  console.log(`Rendering ${state.pathname}`);
+  await next();
+});
+
+app.use(pages());
+
+export default app;
+```
 
 ## Handler order
 
-Handlers pass the request to the next handler by calling `next()`, or end the chain by returning a response without calling `next()`. Handlers mounted after one that ends the chain do not run for that request:
+Use `astro()` by itself to run Astro's complete request pipeline. It always returns a response without calling `next()`, so mount custom Hono middleware before it.
 
-- `astro()` and `pages()` always return a response and never call `next()`. Mount them last. Handlers that post-process the response, such as `i18n()`, must be mounted before them.
-- `trailingSlash()` and `redirects()` return a redirect response when the request needs one, and otherwise call `next()`.
-- `actions()` returns the response for action RPC requests, and otherwise calls `next()`. Mount `middleware()` before `actions()` if your middleware needs to run for RPC requests.
-- `cache()` can return a cached response without calling `next()` when a runtime cache provider has a cache hit.
+When composing individual Astro handlers, their order determines which handlers can receive or post-process the response.
+
+The following example reproduces Astro's default pipeline using individual Hono handlers:
+
+```ts title="src/fetch.ts"
+import { Hono } from 'hono';
+import {
+  actions,
+  cache,
+  i18n,
+  middleware,
+  notFound,
+  pages,
+  redirects,
+  sessions,
+  trailingSlash,
+} from 'astro/hono';
+
+const app = new Hono();
+
+app.use(trailingSlash());
+app.use(notFound());
+app.use(sessions());
+app.use(redirects());
+app.use(cache());
+app.use(middleware());
+app.use(actions());
+app.use(i18n());
+app.use(pages());
+
+export default app;
+```
+
+Handlers mounted after one that returns a response without calling `next()` do not run for that request. A handler that calls `next()` can process the response after downstream handlers complete.
+
+- `astro()` runs the complete pipeline and ends the chain. Use it instead of the individual Astro handlers.
+- `pages()` always returns a response and ends the chain. Mount it last.
+- `trailingSlash()`, `notFound()`, and `redirects()` return a response when they handle the request, and otherwise call `next()`.
+- `actions()` returns an RPC action response, and otherwise calls `next()`.
+- `cache()` can return a cached response. Otherwise, it calls `next()` and processes the downstream response.
 - `middleware()` calls `next()` only when your middleware calls `next()`. If your middleware returns its own response, the chain ends.
-- `sessions()` and `i18n()` always call `next()`.
-
-<ReadMore>Learn how to [use Hono](/en/guides/routing/#using-with-hono) with Astro in the advanced routing guide.</ReadMore>
+- `sessions()` calls `next()`, then finalizes the session.
+- `i18n()` calls `next()`, then post-processes the downstream response. Mount it before `pages()`.

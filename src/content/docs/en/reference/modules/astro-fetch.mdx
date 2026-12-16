@@ -5,16 +5,22 @@ sidebar:
 i18nReady: true
 tableOfContents:
   minHeadingLevel: 2
-  maxHeadingLevel: 4
+  maxHeadingLevel: 3
 ---
 import ReadMore from '~/components/ReadMore.astro';
 import Since from '~/components/Since.astro';
 
 <p><Since v="7.0.0" /></p>
 
-The `astro/fetch` module provides [advanced routing](/en/guides/routing/#advanced-routing) handlers built on top of the standard Fetch API.
+The `astro/fetch` module provides handler functions for composing a custom [advanced routing](/en/guides/routing/#advanced-routing) pipeline with standard `Request` and `Response` objects. These handlers let you choose which parts of Astro's request handling run and in what order.
+
+The handlers share request data through a [`FetchState`](#fetchstate) instance. Those that inspect the request pathname return an empty `400` response when the pathname is encoded too many times or contains invalid URL encoding.
+
+For usage examples, [see the advanced routing guide](/en/guides/routing/#composing-individual-handlers).
 
 ## Imports from `astro/fetch`
+
+The following APIs are imported from `astro/fetch`:
 
 ```ts
 import {
@@ -34,26 +40,24 @@ import {
 
 ### `FetchState`
 
-The per-request state object. Create one at the start of your `fetch` method:
+Stores the data shared by advanced routing handlers for a request. Create one from the incoming `Request` at the start of your `fetch` method:
 
 ```ts {5} title="src/fetch.ts"
-import { FetchState } from "astro/fetch";
+import { FetchState, astro } from "astro/fetch";
 
 export default {
   async fetch(request: Request): Promise<Response> {
     const state = new FetchState(request);
-    // Your advanced routing logic...
+    return astro(state);
   },
 };
 ```
 
-`FetchState` tracks the matched route, cookies, session providers, and other per-request data. All handler functions require it as their first argument.
+Pass the same `FetchState` instance to each handler in the pipeline.
 
 <ReadMore>Learn how to [compose handlers](/en/guides/routing/#composing-individual-handlers) with `FetchState` in the advanced routing guide.</ReadMore>
 
-#### Properties
-
-##### `state.request`
+#### `state.request`
 
 <p>
 
@@ -62,7 +66,7 @@ export default {
 
 The incoming [Request](https://developer.mozilla.org/en-US/docs/Web/API/Request) object.
 
-##### `state.url`
+#### `state.url`
 
 <p>
 
@@ -71,7 +75,7 @@ The incoming [Request](https://developer.mozilla.org/en-US/docs/Web/API/Request)
 
 A normalized [URL](https://developer.mozilla.org/en-US/docs/Web/API/URL) derived from the request.
 
-##### `state.pathname`
+#### `state.pathname`
 
 <p>
 
@@ -80,7 +84,7 @@ A normalized [URL](https://developer.mozilla.org/en-US/docs/Web/API/URL) derived
 
 The base-stripped, decoded pathname of the request (e.g. `/about` or `/blog/my-post`).
 
-##### `state.routeData`
+#### `state.routeData`
 
 <p>
 
@@ -89,7 +93,7 @@ The base-stripped, decoded pathname of the request (e.g. `/about` or `/blog/my-p
 
 The matched route for this request, if any. This is resolved automatically when the `FetchState` is created.
 
-##### `state.cookies`
+#### `state.cookies`
 
 <p>
 
@@ -98,16 +102,16 @@ The matched route for this request, if any. This is resolved automatically when 
 
 An [`AstroCookies`](/en/reference/api-reference/#cookies) instance for reading and setting cookies on this request.
 
-##### `state.locals`
+#### `state.locals`
 
 <p>
 
 **Type:** `App.Locals`
 </p>
 
-A request-scoped object for storing custom data. This is the same [`locals`](/en/reference/api-reference/#locals) object available in [middleware](/en/guides/middleware/) and [API routes](/en/guides/endpoints/#server-endpoints-api-routes).
+A request-scoped object for storing custom data. This is the same [`locals`](/en/reference/api-reference/#locals) object available in [middleware](/en/guides/middleware/) and [endpoints](/en/guides/endpoints/).
 
-##### `state.params`
+#### `state.params`
 
 <p>
 
@@ -116,7 +120,7 @@ A request-scoped object for storing custom data. This is the same [`locals`](/en
 
 Route parameters derived from the matched route and pathname (e.g. `{ slug: 'my-post' }` for a `[slug].astro` route).
 
-##### `state.status`
+#### `state.status`
 
 <p>
 
@@ -126,15 +130,16 @@ Route parameters derived from the matched route and pathname (e.g. `{ slug: 'my-
 
 The HTTP status code for the response. You can set this before rendering to control the response status (e.g. `state.status = 404`).
 
-##### `state.response`
+#### `state.response`
 
 <p>
 
-**Type:** `Response | undefined`<br />
-**Default:** `undefined`
+**Type:** `Response | undefined`
 </p>
 
-The `Response` produced by handlers after rendering completes. This is set automatically by [`pages()`](#pages) and [`middleware()`](#middleware), allowing you to inspect or use the response later in the pipeline:
+The `Response` produced by [`pages()`](#pages) or [`middleware()`](#middleware) after rendering completes.
+
+The following example accesses the rendered response from `state.response` after middleware runs:
 
 ```ts {6} title="src/fetch.ts"
 import { FetchState, middleware, pages } from "astro/fetch";
@@ -149,19 +154,19 @@ export default {
 };
 ```
 
-#### Methods
-
-##### `state.rewrite()`
+#### `state.rewrite()`
 
 <p>
 
 **Type:** <code>(payload: <a href="/en/reference/modules/astro-middleware/#rewritepayload">RewritePayload</a>) => Promise\<Response\></code>
 </p>
 
-Triggers a [rewrite](/en/guides/routing/#rewrites) to a different route. The `payload` can be a pathname string (`'/other-page'`), a URL, or a `Request`:
+Rewrites the request to another route and returns its response. The `payload` can be a pathname string (e.g. `'/other-page'`), a URL, or a `Request`.
+
+The following example rewrites a request to `/other-page`:
 
 ```ts {6} title="src/fetch.ts"
-import { FetchState, middleware, pages } from "astro/fetch";
+import { FetchState } from "astro/fetch";
 
 export default {
   async fetch(request: Request): Promise<Response> {
@@ -179,7 +184,11 @@ export default {
 **Type:** <code>(state: <a href="#fetchstate">FetchState</a>) => Promise\<Response\></code>
 </p>
 
-The all-in-one handler that runs the full Astro pipeline (sessions, cache, redirects, trailing-slash, actions, middleware, pages, and i18n) in the default order. Use this when you want to add logic before or after Astro without changing the internal pipeline order:
+The all-in-one handler that runs the full Astro pipeline in the default order: [`trailingSlash()`](#trailingslash), [`notFound()`](#notfound), [`sessions()`](#sessions), [`cache()`](#cache), [`redirects()`](#redirects), [`actions()`](#actions), [`middleware()`](#middleware), [`pages()`](#pages), and [`i18n()`](#i18n).
+
+Use this when you want to add logic before or after Astro without changing the default handler order.
+
+The following example adds custom logic before and after the Astro pipeline:
 
 ```ts title="src/fetch.ts"
 import { FetchState, astro } from 'astro/fetch';
@@ -202,17 +211,20 @@ export default {
 **Type:** <code>(state: <a href="#fetchstate">FetchState</a>) => Promise\<Response | undefined\> | undefined</code>
 </p>
 
-Handles [Astro Actions](/en/guides/actions/) (RPC and form submissions). Returns a `Response` for RPC actions, or `undefined` for form actions and non-action requests. Check the return value to decide whether to continue rendering:
+Runs the [action](/en/guides/actions/) for the request, if any. Returns a `Response` for an RPC action, or `undefined` for a form action or a request without an action so page rendering can continue.
+
+The following example returns the response of an RPC action, or renders the page otherwise:
 
 ```ts {6,7} title="src/fetch.ts"
-import { actions, FetchState } from "astro/fetch";
+import { FetchState, actions, middleware, pages } from "astro/fetch";
 
 export default {
   async fetch(request: Request): Promise<Response> {
     const state = new FetchState(request);
     const actionResponse = await actions(state);
     if (actionResponse) return actionResponse;
-    // otherwise continue to page rendering...
+    // Otherwise, continue to page rendering
+    return middleware(state, (s) => pages(s));
   },
 };
 ```
@@ -224,7 +236,7 @@ export default {
 **Type:** <code>(state: <a href="#fetchstate">FetchState</a>, next: () => Promise\<Response\>) => Promise\<Response\></code>
 </p>
 
-Wraps a render callback with [cache](/en/guides/caching/) provider logic. Handles runtime caching, CDN-based providers, and the no-cache case.
+Wraps `next()` with your configured [cache provider](/en/guides/caching/). Depending on the provider, this can return a cached response or add cache headers to the rendered response. Without a cache provider, it returns the response from `next()` unchanged.
 
 ### `i18n()`
 
@@ -233,7 +245,9 @@ Wraps a render callback with [cache](/en/guides/caching/) provider logic. Handle
 **Type:** <code>(state: <a href="#fetchstate">FetchState</a>, response: Response) => Promise\<Response\></code>
 </p>
 
-Post-processes a response against your [i18n configuration](/en/guides/internationalization/). Handles locale redirects, 404s for invalid locales, and fallback routing. Call this after rendering:
+Applies your configured [i18n routing](/en/guides/internationalization/) to a rendered response. Without an i18n configuration, or with the `manual` routing strategy, it returns the response unchanged.
+
+The following example applies i18n routing after rendering the page:
 
 ```ts {7} title="src/fetch.ts"
 import { FetchState, i18n, middleware, pages } from "astro/fetch";
@@ -254,7 +268,9 @@ export default {
 **Type:** <code>(state: <a href="#fetchstate">FetchState</a>, next: (state: FetchState) => Promise\<Response\>) => Promise\<Response\></code>
 </p>
 
-Runs Astro's middleware chain (from `src/middleware.ts`). The `next` callback is called at the bottom of the chain to produce the response, typically by calling `pages()`:
+Runs the middleware from `src/middleware.ts`. When the chain reaches its end, it calls `next()` to produce the response. If your middleware throws an error, this renders the 500 error page.
+
+The following example renders the page through your middleware:
 
 ```ts {6} title="src/fetch.ts"
 import { FetchState, middleware, pages } from "astro/fetch";
@@ -276,9 +292,11 @@ export default {
 <Since v="7.4.0" />
 </p>
 
-Renders your [custom 404 page](/en/basics/astro-pages/#custom-404-error-page), including a prerendered `404.astro`, when no route matches. This returns `undefined` for a matching route or an empty `400` response for an over-encoded request path. The caller can then decide whether to continue processing.
+Renders your project's [404 page](/en/basics/astro-pages/#custom-404-error-page) when no route matches, or returns `undefined` when a route matches.
 
-[`astro()`](#astro) already includes this handling. When you compose individual handlers instead, add `notFound()` before [`middleware()`](#middleware) and [`pages()`](#pages) to render the 404 page for unmatched routes:
+[`astro()`](#astro) already includes this handling. When you compose individual handlers, call `notFound()` before [`middleware()`](#middleware) and [`pages()`](#pages).
+
+The following example renders the 404 page for unmatched routes, and the matched page otherwise:
 
 ```ts {6,7} title="src/fetch.ts"
 import { FetchState, middleware, notFound, pages } from 'astro/fetch';
@@ -300,7 +318,7 @@ export default {
 **Type:** <code>(state: <a href="#fetchstate">FetchState</a>) => Promise\<Response\></code>
 </p>
 
-Dispatches the request to the matched Astro route (page, endpoint, or fallback). This is the core rendering handler, and most custom pipelines will include it.
+Renders the page or endpoint that matches the request. This is the core rendering handler, so most custom pipelines include it. If rendering throws an error, this renders the 500 error page.
 
 Add [`notFound()`](#notfound) before `pages()` to render your custom 404 page for unmatched routes.
 
@@ -311,7 +329,7 @@ Add [`notFound()`](#notfound) before `pages()` to render your custom 404 page fo
 **Type:** <code>(state: <a href="#fetchstate">FetchState</a>) => Promise\<Response\> | undefined</code>
 </p>
 
-Handles redirect routes defined in your [Astro config](/en/reference/configuration-reference/#redirects). Returns a redirect `Response` if the matched route is a redirect, or `undefined` if the caller should continue processing.
+Returns a redirect `Response` when the matched route is a [redirect defined in your Astro config](/en/reference/configuration-reference/#redirects), or `undefined` otherwise.
 
 ### `sessions()`
 
@@ -320,21 +338,21 @@ Handles redirect routes defined in your [Astro config](/en/reference/configurati
 **Type:** <code>(state: <a href="#fetchstate">FetchState</a>) => Promise\<void\> | void</code>
 </p>
 
-Registers the [session](/en/guides/sessions/) provider. Sessions are created lazily when your code accesses `ctx.session` and persisted automatically at the end of the request. Call this early in the pipeline (before middleware runs):
+Registers your configured [session](/en/guides/sessions/) so it is available to handlers that run later in the pipeline. Call this before [`middleware()`](#middleware). If sessions are not configured, this does nothing.
 
-```ts {6} title="src/fetch.ts"
-import { FetchState, sessions } from "astro/fetch";
+The following example registers the session provider before the rest of the pipeline:
+
+```ts {6,7} title="src/fetch.ts"
+import { FetchState, middleware, pages, sessions } from "astro/fetch";
 
 export default {
   async fetch(request: Request): Promise<Response> {
     const state = new FetchState(request);
     await sessions(state);
-    // ...render pipeline...
+    return middleware(state, (s) => pages(s));
   },
 };
 ```
-
-This handler registers no provider when no session driver is configured, or when [sessions are disabled](/en/guides/sessions/#disabling-sessions). In both cases, `ctx.session` will be `undefined`.
 
 ### `trailingSlash()`
 
@@ -343,4 +361,4 @@ This handler registers no provider when no session driver is configured, or when
 **Type:** <code>(state: <a href="#fetchstate">FetchState</a>) => Response | undefined</code>
 </p>
 
-Checks if the request pathname needs [trailing-slash](/en/reference/configuration-reference/#trailingslash) normalization and returns a redirect `Response` if so. Returns `undefined` when no redirect is needed.
+Normalizes the request pathname according to your [`trailingSlash`](/en/reference/configuration-reference/#trailingslash) configuration and collapses duplicate trailing slashes. Returns a redirect `Response` when the pathname needs to change, or `undefined` otherwise.
