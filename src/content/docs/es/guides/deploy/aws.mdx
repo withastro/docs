@@ -14,210 +14,69 @@ import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
 
 [AWS](https://aws.amazon.com/) es una plataforma integral de alojamiento de aplicaciones web que puede utilizarse para desplegar un sitio de Astro.
 
-Desplegar tu proyecto en AWS requiere usar la [consola de AWS](https://aws.amazon.com/console/). (La mayoría de estas acciones también se pueden realizar mediante la [CLI de AWS](https://aws.amazon.com/cli/)). Esta guía te guiará paso a paso para desplegar tu sitio en AWS utilizando [AWS Amplify](https://aws.amazon.com/amplify/), [alojamiento de sitios web estáticos en S3](https://aws.amazon.com/s3/) y [CloudFront](https://aws.amazon.com/cloudfront/).
+## AWS Amplify
 
-## AWS Amplify 
+[AWS Amplify](https://aws.amazon.com/amplify/) compila y aloja aplicaciones web, y puede añadir un backend con base de datos e inicio de sesión. Tu proyecto de Astro es un sitio estático por defecto y se despliega en Amplify sin necesidad de un adaptador. Para renderizar páginas bajo demanda, añade el adaptador de Amplify.
 
-AWS Amplify es un conjunto de herramientas y funciones diseñadas específicamente para permitir a los desarrolladores web frontend y móviles construir aplicaciones full-stack en AWS de forma rápida y sencilla. Puedes desplegar tu proyecto de Astro como un sitio estático o como un sitio renderizado en el servidor.
-
-### Sitio estático
-
-Tu proyecto de Astro es un sitio estático por defecto.
+Antes de empezar, asegúrate de tener credenciales de AWS para tu cuenta de AWS y la [CLI de AWS](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) en su versión 2.43.0 o posterior.
 
 <Steps>
-1. Crea un nuevo proyecto en Amplify Hosting.
-
-2. Conecta tu repositorio a Amplify.
-
-3. Modifica tu configuración de compilación para que coincida con el proceso de compilación de tu proyecto.
+1. Si tu sitio renderiza páginas bajo demanda, instala el [adaptador de Amplify para Astro](https://docs.aws.amazon.com/amplify/latest/userguide/astro-support.html) y añádelo a tu archivo `astro.config.*`. Omite este paso si tienes un sitio estático.
 
     <PackageManagerTabs>
-    <Fragment slot="pnpm">
-    ```yaml
-    version: 1
-    frontend:
-      phases:
-        preBuild:
-          commands:
-            - npm i -g pnpm
-            - pnpm config set store-dir .pnpm-store
-            - pnpm i
-        build:
-          commands:
-            - pnpm run build
-      artifacts:
-        baseDirectory: /dist
-        files:
-          - '**/*'
-      cache:
-        paths:
-          - .pnpm-store/**/*
-    ```
-    </Fragment>
-    <Fragment slot="npm">
-    ```yaml
-    version: 1
-    frontend:
-      phases:
-        preBuild:
-          commands:
-            - npm ci
-        build:
-          commands:
-            - npm run build
-      artifacts:
-        baseDirectory: /dist
-        files:
-          - '**/*'
-      cache:
-        paths:
-          - node_modules/**/*
-    ```
-    </Fragment>
-    <Fragment slot="yarn">
-    ```yaml
-    version: 1
-    frontend:
-      phases:
-        preBuild:
-          commands:
-            - yarn install
-        build:
-          commands:
-            - yarn build
-      artifacts:
-        baseDirectory: /dist
-        files:
-          - '**/*'
-      cache:
-        paths:
-          - node_modules/**/*
-    ```
-    </Fragment>
+      <Fragment slot="pnpm">
+      ```shell
+      pnpm add @aws-amplifygen3/adapter-astro
+      ```
+      </Fragment>
+      <Fragment slot="npm">
+      ```shell
+      npm install @aws-amplifygen3/adapter-astro
+      ```
+      </Fragment>
+      <Fragment slot="yarn">
+      ```shell
+      yarn add @aws-amplifygen3/adapter-astro
+      ```
+      </Fragment>
     </PackageManagerTabs>
+
+    ```js title="astro.config.mjs" ins={2, 5}
+    import { defineConfig } from 'astro/config';
+    import amplify from '@aws-amplifygen3/adapter-astro';
+
+    export default defineConfig({
+      adapter: amplify(),
+    });
+    ```
+
+    Luego elige qué páginas se [renderizan bajo demanda](/es/guides/on-demand-rendering/). Las páginas que siguen prerenderizadas se despliegan como archivos estáticos.
+
+2. En la carpeta de tu proyecto, crea la aplicación de Amplify. Reemplaza `my-app` con el nombre de tu aplicación.
+
+    ```shell
+    aws amplifygen3 create --name my-app
+    ```
+
+    Esto crea la aplicación en tu cuenta de AWS y genera un archivo `amplify.jsonc` con tu configuración de compilación. Haz commit de `amplify.jsonc` en tu repositorio.
+
+3. Despliega en el entorno `preview`.
+
+    ```shell
+    aws amplifygen3 deploy
+    ```
+
+    Cuando termine el despliegue, imprimirá tu URL de vista previa.
+
+4. Cuando tu sitio funcione en la vista previa, despliega en `production`.
+
+    ```shell
+    aws amplifygen3 deploy --env production
+    ```
 </Steps>
-
-Amplify desplegará automáticamente tu sitio web y lo actualizará cada vez que envíes un commit a tu repositorio.
-
-### Adaptador para renderizado bajo demanda
-
-Para desplegar tu proyecto como un sitio renderizado en el servidor, necesitarás usar el [adaptador de AWS Amplify mantenido por la comunidad](https://github.com/alexnguyennz/astro-aws-amplify) y realizar algunos cambios en tu configuración.
-
-Primero, instala el adaptador de Amplify.
-
-<PackageManagerTabs>
-  <Fragment slot="pnpm">
-  ```shell
-  pnpm add astro-aws-amplify
-  ```
-  </Fragment>
-  <Fragment slot="npm">
-  ```shell
-  npm install astro-aws-amplify
-  ```
-  </Fragment>
-  <Fragment slot="yarn">
-  ```shell
-  yarn add astro-aws-amplify
-  ```
-  </Fragment>
-</PackageManagerTabs>
-
-Luego, en tu archivo `astro.config.*`, añade el adaptador y establece el output en `server`.
-
-```js title="astro.config.mjs" ins={2, 6, 7}
-import { defineConfig } from 'astro/config';
-import awsAmplify from 'astro-aws-amplify';
-
-export default defineConfig({
-  // ...
-  output: "server",
-  adapter: awsAmplify(),
-});
-```
-
-Una vez instalado el adaptador, puedes configurar tu proyecto de Amplify.
-
-<Steps>
-1. Crea un nuevo proyecto en Amplify Hosting.
-
-2. Conecta tu repositorio a Amplify.
-
-3. Modifica tu configuración de compilación para adaptarla al proceso de compilación del adaptador, ya sea editando los ajustes de compilación en la consola de AWS o añadiendo un archivo `amplify.yaml` en la raíz de tu proyecto.
-
-    <PackageManagerTabs>
-    <Fragment slot="pnpm">
-    ```yaml
-    version: 1
-    frontend:
-      phases:
-        preBuild:
-          commands:
-            - npm i -g pnpm
-            - pnpm config set store-dir .pnpm-store
-            - pnpm i
-        build:
-          commands:
-            - pnpm run build
-            - mv node_modules ./.amplify-hosting/compute/default
-      artifacts:
-        baseDirectory: .amplify-hosting
-        files:
-          - '**/*'
-      cache:
-        paths:
-          - .pnpm-store/**/*
-    ```
-    </Fragment>
-    <Fragment slot="npm">
-    ```yaml
-    version: 1
-    frontend:
-      phases:
-        preBuild:
-          commands:
-            - npm ci --cache .npm --prefer-offline
-        build:
-          commands:
-            - npm run build
-            - mv node_modules ./.amplify-hosting/compute/default
-      artifacts:
-        baseDirectory: .amplify-hosting
-        files:
-          - '**/*'
-      cache:
-        paths:
-          - .npm/**/*
-    ```
-    </Fragment>
-    <Fragment slot="yarn">
-    ```yaml
-    version: 1
-    frontend:
-      phases:
-        preBuild:
-          commands:
-            - yarn install
-        build:
-          commands:
-            - yarn build
-            - mv node_modules ./.amplify-hosting/compute/default
-      artifacts:
-        baseDirectory: .amplify-hosting
-        files:
-          - '**/*'
-      cache:
-        paths:
-          - node_modules/**/*
-    ```
-    </Fragment>
-    </PackageManagerTabs>
-</Steps>
-
-Amplify desplegará automáticamente tu sitio web y lo actualizará cada vez que envíes un commit a tu repositorio.
 
 <ReadMore>
-  Consulta la [guía de despliegue de Astro de AWS](https://docs.aws.amazon.com/amplify/latest/userguide/get-started-astro.html) para obtener más información.
+  Consulta la [guía de Astro de Amplify](https://docs.aws.amazon.com/amplify/latest/userguide/astro-support.html) y el [sitio web de AWS Amplify](https://aws.amazon.com/amplify/) para obtener más información. Para desplegar con un agente de programación con IA, consulta [Desplegar con agentes de programación con IA](https://docs.aws.amazon.com/amplify/latest/userguide/deploy-with-ai-agents.html) en la documentación de AWS Amplify.
 </ReadMore>
 
 ## Alojamiento de sitios web estáticos en S3
