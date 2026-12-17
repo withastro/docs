@@ -359,46 +359,53 @@ This `<Image />` component will generate the following HTML output on a prerende
       /_astro/my_image.hash6.webp 1280w,
       /_astro/my_image.hash7.webp 1600w"
   alt="A description of my image."
-  sizes="(min-width: 800px) 800px, 100vw"
   loading="lazy"
   decoding="async"
-  fetchpriority="auto"
+  sizes="(min-width: 800px) 800px, 100vw"
+  data-astro-image="constrained"
+  data-astro-image-fit="cover"
+  data-astro-image-pos="center"
   width="800"
   height="600"
-  style="--fit: cover; --pos: center;"
-  data-astro-image="constrained"
->
+/>
 ```
 
 #### Responsive image styles
 
 Setting [`image.responsiveStyles: true`](/en/reference/configuration-reference/#imageresponsivestyles) applies a small number of global styles to ensure that your images resize correctly. In most cases, you will want to enable these as a default; your images will not be responsive without additional styles.
 
-However, if you prefer to handle responsive image styling yourself, or need to [override these defaults when using Tailwind 4](#responsive-images-with-tailwind-4), leave the default `false` value configured.
+However, if you prefer to handle responsive image styling yourself, leave the default `false` value configured.
 
 The global styles applied by Astro will depend on the layout type, and are designed to produce the best result for the generated `srcset` and `sizes` attributes. These are the default styles:
 
 ```css title="Responsive Image Styles"
-:where([data-astro-image]) {
-	object-fit: var(--fit);
-	object-position: var(--pos);
-}
-:where([data-astro-image='full-width']) {
-	width: 100%;
-}
-:where([data-astro-image='constrained']) {
-	max-width: 100%;
+@layer astro.images {
+  :where([data-astro-image]) {
+    height: auto;
+  }
+  :where([data-astro-image="full-width"]) {
+    width: 100%;
+  }
+  :where([data-astro-image="constrained"]) {
+    max-width: 100%;
+  }
+  [data-astro-image-fit="cover"] {
+    object-fit: cover;
+  }
+  [data-astro-image-pos="center"] {
+    object-position: center;
+  }
+  /* One rule for each other `fit` and `position` value */
 }
 ```
 
-The styles use the [`:where()` pseudo-class](https://developer.mozilla.org/en-US/docs/Web/CSS/:where), which has a [specificity](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_cascade/Specificity) of 0, meaning that it is easy to override with your own styles. Any CSS selector will have a higher specificity than `:where()`, so you can easily override the styles by adding your own styles to target the image.
+Astro uses [cascade layers](https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Styling_basics/Cascade_layers) to wrap responsive image styles. This means you can easily override them by adding your own styles that target the image. Styles defined outside of a layer always take precedence over layered styles.
 
-You can override the `object-fit` and `object-position` styles on a per-image basis by setting the `fit` and `position` props on the `<Image />` or `<Picture />` component.
+You can also override the `object-fit` and `object-position` styles on a per-image basis by setting the `fit` and `position` props on the `<Image />` or `<Picture />` component.
 
 #### Responsive images with Tailwind 4
 
-Tailwind 4 is compatible with Astro's default responsive styles. However, Tailwind uses [cascade layers](https://developer.mozilla.org/en-US/docs/Web/CSS/@layer), meaning that its rules are always lower specificity than rules that don't use layers, including Astro's responsive styles. Therefore, Astro's styling will take precedence over Tailwind styling. To use Tailwind rules instead of Astro's default styling, do not enable [Astro's default responsive styles](/en/reference/configuration-reference/#imageresponsivestyles).
-
+Tailwind 4 is compatible with Astro's default responsive styles. Both use [cascade layers](https://developer.mozilla.org/en-US/docs/Web/CSS/@layer), and Astro's `astro.images` layer comes before Tailwind's layers. Therefore, Tailwind utility classes take precedence over Astro's responsive styles.
 
 ### SVG components
 
@@ -483,7 +490,7 @@ const { alt, src, ...attrs } = Astro.props;
 
 ## Display unprocessed images with the HTML `<img>` tag
 
-The [Astro template syntax](/en/reference/astro-syntax/) also supports writing an `<img>` tag directly, with full control over its final output. These images will not be processed and optimized. It accepts all HTML `<img>` tag properties, and the only required property is `src`. However, it is strongly recommended to include [the `alt` property for accessibility](#alt-text).
+The [Astro template syntax](/en/reference/astro-syntax/) also supports writing an `<img>` tag directly, with full control over its final output. These images will not be processed and optimized. It accepts all HTML `<img>` tag attributes, and the only required attribute is `src`. However, it is strongly recommended to include [the `alt` attribute for accessibility](#alt-text).
 
 ### Images in `src/`
 
