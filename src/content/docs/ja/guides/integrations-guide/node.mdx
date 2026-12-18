@@ -185,72 +185,116 @@ export default defineConfig({
 });
 ```
 
-
 ## 使い方
 
 まず、[ビルドを実行します](/ja/guides/deploy/#building-your-site-locally)。選択した`mode`（上記参照）に応じて、以下の適切な手順に従ってください。
 
 ### ミドルウェア
 
-サーバーのエントリポイントは、デフォルトで`./dist/server/entry.mjs`にビルドされます。このモジュールは、Nodeの`request`および`response`オブジェクトをサポートする任意のフレームワークで使用できる`handler`関数をエクスポートします。
+[ミドルウェアモード](#mode)では、[`handler()`関数](#handler)をエクスポートするサーバーエントリーポイントがビルドされます。これにより、オンデマンドルートをレンダリングするために、既存のNode.jsサーバー（ExpressやFastifyなど）へAstroプロジェクトを組み込むことができます。
 
-たとえば、Expressでは次のようになります。
+ハンドラーは、それ以外のすべてのリクエストを既存のサーバーへ転送します。そのため、サーバー側で[設定されたクライアントディレクトリ](/ja/reference/configuration-reference/#buildclient)内にあるファイル（プリレンダリングされたページや画像など）を配信する必要があります。また、どのルートにも一致しないリクエストを処理するか、[`next()`を渡さずにハンドラーを呼び出す](#handler)ことでカスタム404ページをレンダリングする必要があります。
 
-```js title="run-server.mjs"
-import express from 'express';
-import { handler as ssrHandler } from './dist/server/entry.mjs';
+次の例では、クライアントファイルを配信し、それ以外のすべてのリクエストに対してハンドラーをミドルウェアとして使用するサーバーを示しています。
 
-const app = express();
-// これをastro.config.mjsの`base`オプションに基づいて変更します。
-// それらは一致する必要があります。デフォルト値は「/」です。
-const base = '/';
-app.use(base, express.static('dist/client/'));
-app.use(ssrHandler);
+<Tabs syncKey="node-server">
+  <TabItem label="Express">
+  ```js title="run-server.mjs"
+  import express from 'express';
+  import { handler as ssrHandler } from './dist/server/entry.mjs';
 
-app.listen(8080);
-```
+  const app = express();
+  // Astroの設定のbase オプションと同じ値を使用してください。
+  const base = '/';
+  app.use(base, express.static('dist/client/'));
+  app.use(ssrHandler);
 
-または、Fastify（>4）では次のようになります。
+  app.listen(8080);
+  ```
+  </TabItem>
+  <TabItem label="Fastify">
+  ```js title="run-server.mjs"
+  import Fastify from 'fastify';
+  import fastifyMiddie from '@fastify/middie';
+  import fastifyStatic from '@fastify/static';
+  import { fileURLToPath } from 'node:url';
+  import { handler as ssrHandler } from './dist/server/entry.mjs';
 
-```js title="run-server.mjs"
-import Fastify from 'fastify';
-import fastifyMiddie from '@fastify/middie';
-import fastifyStatic from '@fastify/static';
-import { fileURLToPath } from 'node:url';
-import { handler as ssrHandler } from './dist/server/entry.mjs';
+  const app = Fastify({ logger: true });
 
-const app = Fastify({ logger: true });
+  await app
+    .register(fastifyStatic, {
+      root: fileURLToPath(new URL('./dist/client', import.meta.url)),
+    })
+    .register(fastifyMiddie);
+  app.use(ssrHandler);
 
-await app
-  .register(fastifyStatic, {
-    root: fileURLToPath(new URL('./dist/client', import.meta.url)),
-  })
-  .register(fastifyMiddie);
-app.use(ssrHandler);
+  app.listen({ port: 8080 });
+  ```
+  </TabItem>
+</Tabs>
 
-app.listen({ port: 8080 });
-```
+#### `handler()`
 
-さらに、`Astro.locals`またはAstroミドルウェアでアクセスするオブジェクトを渡すこともできます。
+<p>
 
-```js title="run-server.mjs"
-import express from 'express';
-import { handler as ssrHandler } from './dist/server/entry.mjs';
+**型:** `(req: IncomingMessage, res: ServerResponse, next?: (err?: unknown) => void, locals?: object) => void | Promise<void>`
+</p>
 
-const app = express();
-app.use(express.static('dist/client/'));
-app.use((req, res, next) => {
-  const locals = {
-    title: 'New title',
-  };
+リクエストに一致するプロジェクトのルートをレンダリングし、レスポンスを書き込む関数です。第1引数および第2引数として、リクエストのNode.js [`IncomingMessage`](https://nodejs.org/api/http.html#class-httpincomingmessage)および[`ServerResponse`](https://nodejs.org/api/http.html#class-httpserverresponse)を受け取ります。
 
-  ssrHandler(req, res, next, locals);
-});
+第3引数として、オプションで`next()`関数を渡すことができます。これにより、Astroプロジェクト内のどのルートにも一致しないリクエストを既存のサーバー側で処理できるようになります。この引数を省略した場合、ハンドラーは代わりに[カスタム404ページ](/ja/basics/astro-pages/#カスタム404エラーページ)をレンダリングします。
 
-app.listen(8080);
-```
+オプションの第4引数は、ルートや[Astroミドルウェア](/ja/guides/middleware/)内で[`Astro.locals`または`context.locals`](/ja/reference/api-reference/#locals)として利用できるオブジェクトです。
 
-ミドルウェアモードではファイルを提供しないことに注意してください。HTTPフレームワークを設定して、ファイルを提供するようにする必要があります。デフォルトでは、クライアントアセットは`./dist/client/`に書き込まれます。
+次の例では、`next()`を転送し、`locals`オブジェクトをハンドラーに渡しています。
+
+<Tabs syncKey="node-server">
+  <TabItem label="Express">
+  ```js title="run-server.mjs" "next" {7-9,11}
+  import express from 'express';
+  import { handler as ssrHandler } from './dist/server/entry.mjs';
+
+  const app = express();
+  app.use(express.static('dist/client/'));
+  app.use((req, res, next) => {
+    const locals = {
+      title: '新規タイトル',
+    };
+
+    ssrHandler(req, res, next, locals);
+  });
+
+  app.listen(8080);
+  ```
+  </TabItem>
+  <TabItem label="Fastify">
+  ```js title="run-server.mjs" "next" {15-17,19}
+  import Fastify from 'fastify';
+  import fastifyMiddie from '@fastify/middie';
+  import fastifyStatic from '@fastify/static';
+  import { fileURLToPath } from 'node:url';
+  import { handler as ssrHandler } from './dist/server/entry.mjs';
+
+  const app = Fastify({ logger: true });
+
+  await app
+    .register(fastifyStatic, {
+      root: fileURLToPath(new URL('./dist/client', import.meta.url)),
+    })
+    .register(fastifyMiddie);
+  app.use((req, res, next) => {
+    const locals = {
+      title: '新規タイトル',
+    };
+
+    ssrHandler(req, res, next, locals);
+  });
+
+  app.listen({ port: 8080 });
+  ```
+  </TabItem>
+</Tabs>
 
 ### スタンドアロン
 
@@ -261,6 +305,10 @@ node ./dist/server/entry.mjs
 ```
 
 スタンドアロンモードの場合、サーバーはページとAPIルートに加えてファイルの提供を処理します。
+
+<p><Since v="10.1.0" pkg="@astrojs/node" /></p>
+
+ビルドし直すことなく、`dist/`ディレクトリを別の場所に移動してサーバーを実行できます。移動する際は、サーバーが実行時の依存関係を読み込めるように、`node_modules/`ディレクトリも同じ階層に移動する必要があります。
 
 #### カスタムホストとポート
 
