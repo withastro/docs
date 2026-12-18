@@ -1,0 +1,460 @@
+---
+title: Referencia de la API del punto de entrada del servidor para adaptadores
+sidebar:
+  label: 'astro/app'
+i18nReady: true
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 3
+---
+import ReadMore from '~/components/ReadMore.astro';
+import Since from '~/components/Since.astro';
+
+Este módulo ayuda a los autores de adaptadores a [crear un punto de entrada del servidor](/es/reference/adapter-reference/#building-a-server-entrypoint) a la vez que admite páginas renderizadas en modo de desarrollo o que han sido precompiladas mediante `astro build`.
+
+`astro/app` se usa internamente en los [adaptadores de servidor oficiales de Astro](/es/guides/on-demand-rendering/#adaptadores-de-servidor), y también está disponible públicamente para que puedas crear un adaptador personalizado para tu runtime específico o plataforma de despliegue.
+
+:::tip[Publicar tu adaptador]
+Usa las palabras clave adecuadas cuando [publiques tu adaptador en npm](/es/guides/integrations/#categorías) para que aparezca listado en nuestro [directorio de integraciones](https://astro.build/integrations/).
+:::
+
+Astro utiliza los objetos estándar [`Request`](https://developer.mozilla.org/es/docs/Web/API/Request) y [`Response`](https://developer.mozilla.org/es/docs/Web/API/Response). Las plataformas de alojamiento que utilicen una API diferente para solicitudes y respuestas deben convertirlas a estos tipos en su adaptador. Por ejemplo, Astro expone [funciones auxiliares para trabajar con Node.js](#importaciones-desde-astroappnode).
+
+## Importaciones desde `astro/app/entrypoint`
+
+Las siguientes funciones auxiliares se importan desde el directorio `entrypoint` del módulo `app`:
+
+```js
+import {
+  createApp
+} from "astro/app/entrypoint";
+```
+
+### `createApp()`
+
+<p>
+
+**Tipo:** <code>(options?: \{ streaming: boolean \}) => <a href="#la-instancia-de-app">App</a></code><br />
+<Since v="6.0.0" />
+</p>
+
+Devuelve una [instancia de `App`](#la-instancia-de-app) que incluye métodos para trabajar con objetos estándar `Request` y `Response` al [crear el punto de entrada del servidor de un adaptador](/es/reference/adapter-reference/#building-a-server-entrypoint).
+
+```js
+import { createApp } from "astro/app/entrypoint";
+
+const app = createApp();
+
+addEventListener("fetch", (event) => {
+  if (event instanceof FetchEvent) {
+    event.respondWith(app.render(event.request));
+  }
+});
+```
+
+#### Opciones
+
+La función `createApp()` acepta las siguientes opciones.
+
+##### `options.streaming`
+
+<p>
+
+**Tipo:** `boolean`<br />
+**Por defecto:** `true`
+</p>
+
+Define si la transmisión de HTML está habilitada. En la mayoría de los casos, no se recomienda desactivar la transmisión, ya que mejora el rendimiento y suele ofrecer una mejor experiencia a quienes visitan el sitio.
+
+La transmisión de HTML divide un documento en fragmentos para enviarlos por la red y renderizarlos en la página en orden. Normalmente, esto hace que los visitantes vean tu HTML lo más rápido posible, pero factores como las condiciones de la red y la espera de obtención de datos pueden bloquear el renderizado de la página.
+
+Sin embargo, cuando necesites desactivar la transmisión de HTML (p. ej., si tu servicio de alojamiento solo admite el almacenamiento en caché de HTML sin transmisión a nivel de la CDN), puedes desactivar el comportamiento predeterminado pasando `streaming: false` a `createApp()`:
+
+```ts
+import { createApp } from 'astro/app/entrypoint'
+
+const app = createApp({ streaming: false })
+```
+
+#### La instancia de `App`
+
+La función `createApp()` devuelve una instancia de clase con los siguientes métodos.
+
+##### `app.render()`
+
+<p>
+
+**Tipo:** <code>(request: Request, options?: <a href="#renderoptions">RenderOptions</a>) => Promise\<Response\></code>
+</p>
+
+Llama a la página de Astro que coincide con el objeto [`Request`](https://developer.mozilla.org/es/docs/Web/API/Request), la renderiza y devuelve una promesa de un objeto [`Response`](https://developer.mozilla.org/es/docs/Web/API/Response). Esto también funciona para [rutas de API](/es/guides/endpoints/#server-endpoints-api-routes) que no renderizan páginas.
+
+```ts {6}
+import { createApp } from "astro/app/entrypoint";
+
+const app = createApp();
+
+export const handle = async (request: Request) => {
+  const response = await app.render(request);
+  return response;
+};
+```
+
+##### `app.match()`
+
+<p>
+
+**Tipo:** <code>(request: Request, allowPrerenderedRoutes = false) => <a href="/es/reference/integrations-reference/#routedata">RouteData</a> | undefined</code>
+</p>
+
+Determina si una solicitud coincide con las reglas de enrutamiento de la aplicación de Astro.
+
+```ts {6,11}
+import { createApp } from "astro/app/entrypoint";
+
+const app = createApp();
+
+export const handle = async (request: Request) => {
+  if (app.match(request)) {
+    const response = await app.render(request);
+    return response;
+  } else {
+    return new Response("Not Found", { status: 404 });
+  }
+};
+```
+
+Por lo general, puedes llamar a `app.render(request)` sin usar `.match` porque Astro gestiona los errores 404 si proporcionas un archivo `404.astro`. Usa `app.match(request)` si quieres gestionar los errores 404 de una manera diferente.
+
+De forma predeterminada, las rutas prerenderizadas no se devuelven, aunque coincidan. Puedes cambiar este comportamiento pasando `true` como segundo argumento.
+
+##### `app.adapterLogger`
+
+<p>
+
+**Tipo:** [AstroIntegrationLogger](/es/reference/integrations-reference/#astrointegrationlogger)<br />
+<Since v="v6.2.0" />
+</p>
+
+Devuelve una [instancia del logger de Astro](/es/reference/integrations-reference/#astrointegrationlogger) disponible en el entorno de ejecución del adaptador.
+
+```ts {9}
+import { createApp } from "astro/app/entrypoint";
+
+const app = createApp();
+
+export const handle = async () => {
+  try {
+    /* Alguna lógica que puede lanzar un error */
+  } catch {
+    app.adapterLogger.error("Your custom error message using Astro logger.");
+  }
+};
+```
+
+##### `app.getAllowedDomains()`
+
+<p>
+
+**Tipo:** <code>() => Partial\<<a href="/es/reference/modules/astro-assets/#remotepattern">RemotePattern</a>\>[] | undefined</code><br />
+<Since v="5.14.2" />
+</p>
+
+Devuelve una lista de patrones de host permitidos para las solicitudes entrantes al usar el renderizado bajo demanda [según lo configurado en `security.allowedDomains`](/es/reference/configuration-reference/#securityalloweddomains).
+
+##### `app.removeBase()`
+
+<p>
+
+**Tipo:** `(pathname: string) => string`<br />
+<Since v="1.6.4" />
+</p>
+
+Elimina la base de la ruta proporcionada. Esto resulta útil cuando necesitas buscar recursos en el sistema de archivos.
+
+##### `app.setCookieHeaders()`
+
+<p>
+
+**Tipo:** `(response: Response) => Generator<string, string[], any>`<br />
+<Since v="1.4.0" />
+</p>
+
+Devuelve un generador que produce cada valor de cabecera de cookie de un objeto `Response`. Se utiliza para gestionar correctamente varias cookies que puedan haberse establecido durante el procesamiento de la solicitud.
+
+El siguiente ejemplo añade una cabecera `Set-Cookie` por cada cabecera obtenida de una respuesta:
+
+```ts {7-9}
+import { createApp } from "astro/app/entrypoint";
+
+const app = createApp();
+
+export const handle = async (request: Request) => {
+  const response = await app.render(request);
+  for (const setCookieHeader of app.setCookieHeaders(response)) {
+    response.headers.append("Set-Cookie", setCookieHeader);
+  }
+  return response;
+};
+```
+
+## Importaciones desde `astro/app/node`
+
+Las siguientes funciones auxiliares se importan desde el directorio `node` del módulo `app`:
+
+```js
+import {
+  createRequest,
+  writeResponse
+} from "astro/app/node";
+```
+
+Este módulo se usa junto con [los métodos proporcionados por `createApp()`](#createapp) para convertir un [`IncomingMessage` de Node.js](https://nodejs.org/api/http.html#class-httpincomingmessage) en un objeto `Request` estándar de la web y transmitir un objeto `Response` estándar de la web hacia un [`ServerResponse` de Node.js](https://nodejs.org/api/http.html#class-httpserverresponse).
+
+### `createRequest()`
+
+<p>
+
+**Tipo:** <code>(req: NodeRequest, options?: \{ skipBody?: boolean; allowedDomains?: Partial\<<a href="/es/reference/modules/astro-assets/#remotepattern">RemotePattern</a>\>[]; \}) => Request</code><br />
+<Since v="6.0.0" />
+</p>
+
+Convierte un `IncomingMessage` de Node.js en un objeto `Request` estándar. Se puede pasar un objeto opcional como segundo argumento para controlar con mayor precisión cómo se crea la solicitud. Esto resulta útil si quieres ignorar el cuerpo (por defecto es `false`) o pasar el valor configurado de [`allowedDomains`](/es/reference/configuration-reference/#securityalloweddomains) a la solicitud.
+
+El siguiente ejemplo crea un objeto `Request` y lo pasa a [`app.render()`](#apprender):
+
+```js {2,8}
+import { createApp } from "astro/app/entrypoint";
+import { createRequest } from "astro/app/node";
+import { createServer } from "node:http";
+
+const app = createApp();
+
+const server = createServer(async (req, res) => {
+  const request = createRequest(req);
+  const response = await app.render(request);
+});
+```
+
+### `writeResponse()`
+
+<p>
+
+**Tipo:** `(source: Response, destination: ServerResponse) => Promise<ServerResponse<IncomingMessage> | undefined>`<br />
+<Since v="6.0.0" />
+</p>
+
+Transmite un objeto `Response` estándar de la web a una respuesta del servidor de Node.js. Esta función recibe un objeto `Response` y el objeto `ServerResponse` inicial antes de devolver una promesa de un objeto `ServerResponse`.
+
+El siguiente ejemplo crea un objeto `Request`, lo pasa a [`app.render()`](#apprender) y escribe la respuesta:
+
+```js {10} /(?<=\s)writeResponse(?=\s)/
+import { createApp } from "astro/app/entrypoint";
+import { createRequest, writeResponse } from "astro/app/node";
+import { createServer } from "node:http";
+
+const app = createApp();
+
+const server = createServer(async (req, res) => {
+  const request = createRequest(req);
+  const response = await app.render(request);
+  await writeResponse(response, res);
+});
+```
+
+## Tipos de `astro/app`
+
+Los siguientes tipos se importan desde el módulo `app`:
+
+```ts
+import type {
+  RenderOptions,
+} from "astro/app";
+```
+
+### `RenderOptions`
+
+<p>
+
+**Tipo:** `{addCookieHeader?: boolean; clientAddress?: string; locals?: object; prerenderedErrorPageFetch?: (url: ErrorPagePath) => Promise<Response>; waitUntil?: (promise: Promise<unknown>) => void; routeData?: RouteData;}`
+</p>
+
+Describe las opciones para controlar el renderizado de las rutas.
+
+#### `RenderOptions.addCookieHeader`
+
+<p>
+
+**Tipo:** `boolean`<br />
+**Por defecto:** `false`
+</p>
+
+Indica si se deben añadir automáticamente a las cabeceras de la respuesta todas las cookies escritas mediante [`Astro.cookie.set()`](/es/reference/api-reference/#cookiesset).
+
+Cuando se establece en `true`, se añadirán a la cabecera `Set-Cookie` de la respuesta como pares clave-valor separados por comas. Puedes usar la API estándar `response.headers.getSetCookie()` para leerlas individualmente.
+
+```ts {6}
+import { createApp } from "astro/app/entrypoint";
+
+const app = createApp();
+
+export const handle = async (request: Request) => {
+  const response = await app.render(request, { addCookieHeader: true });
+  return response;
+};
+```
+
+#### `RenderOptions.clientAddress`
+
+<p>
+
+**Tipo:** `string`<br />
+**Por defecto:** `request[Symbol.for("astro.clientAddress")]`
+</p>
+
+La dirección IP del cliente que estará disponible como [`Astro.clientAddress`](/es/reference/api-reference/#clientaddress) en las páginas y como `ctx.clientAddress` en las rutas de API y el middleware.
+
+El siguiente ejemplo lee la cabecera `x-forwarded-for` y la pasa como `clientAddress`. Este valor queda disponible para el usuario como `Astro.clientAddress`.
+
+```ts "clientAddress"
+import { createApp } from "astro/app/entrypoint";
+
+const app = createApp();
+
+export const handle = async (request: Request) => {
+  const clientAddress = request.headers.get("x-forwarded-for") ?? undefined;
+  const response = await app.render(request, { clientAddress });
+  return response;
+};
+```
+
+#### `RenderOptions.locals`
+
+<p>
+
+**Tipo:** `object`
+</p>
+
+El [objeto `context.locals`](/es/reference/api-reference/#locals) utilizado para almacenar y acceder a información durante el ciclo de vida de una solicitud.
+
+El siguiente ejemplo lee una cabecera llamada `x-private-header`, intenta analizarla como un objeto y la pasa a `locals`, que luego puede pasarse a cualquier [función de middleware](/es/guides/middleware/).
+
+```ts "locals"
+import { createApp } from "astro/app/entrypoint";
+
+const app = createApp();
+
+export const handle = async (request: Request) => {
+  const privateHeader = request.headers.get("x-private-header");
+  let locals = {};
+  try {
+    if (privateHeader) {
+      locals = JSON.parse(privateHeader);
+    }
+  } finally {
+    const response = await app.render(request, { locals });
+    return response;
+  }
+};
+```
+
+#### `RenderOptions.prerenderedErrorPageFetch()`
+
+<p>
+
+**Tipo:** `(url: ErrorPagePath) => Promise<Response>`<br />
+**Por defecto:** `fetch`<br />
+<Since v="5.6.0" />
+</p>
+
+Una función que te permite proporcionar implementaciones personalizadas para obtener páginas de error prerenderizadas.
+
+Se utiliza para sobrescribir el comportamiento predeterminado de `fetch()`, por ejemplo, cuando `fetch()` no está disponible o cuando no puedes llamar al servidor desde sí mismo.
+
+El siguiente ejemplo lee `500.html` y `404.html` desde el disco en lugar de realizar una llamada HTTP:
+
+```ts "prerenderedErrorPageFetch"
+import { createApp } from "astro/app/entrypoint";
+import fs from "node:fs";
+
+const app = createApp();
+
+export const handle = async (request: Request) => {
+  return app.render(request, {
+    prerenderedErrorPageFetch: async (url: string): Promise<Response> => {
+      if (url.includes("/500")) {
+        const content = await fs.promises.readFile("500.html", "utf-8");
+        return new Response(content, {
+          status: 500,
+          headers: { "Content-Type": "text/html" },
+        });
+      }
+
+      const content = await fs.promises.readFile("404.html", "utf-8");
+      return new Response(content, {
+        status: 404,
+        headers: { "Content-Type": "text/html" },
+      });
+    },
+  });
+};
+```
+
+Si no se proporciona, Astro recurrirá a su comportamiento predeterminado para obtener las páginas de error.
+
+#### `RenderOptions.waitUntil()`
+
+<p>
+
+**Tipo:** `(promise: Promise<unknown>) => void`<br />
+<Since v="6.2.0" />
+</p>
+
+Un hook de runtime opcional para trabajo en segundo plano después de enviar la respuesta.
+
+Los adaptadores pueden pasarlo para permitir que los proveedores de caché del runtime programen tareas como escrituras en caché o `stale-while-revalidate` sin bloquear el envío de la respuesta.
+
+El siguiente ejemplo reenvía la implementación de `waitUntil()` de un runtime a [`app.render()`](#apprender) en el [punto de entrada del servidor de un adaptador](/es/reference/adapter-reference/#building-a-server-entrypoint):
+
+```ts {12}
+import { createApp } from "astro/app/entrypoint";
+
+// Context lo proporciona el runtime. Este es un ejemplo mínimo de qué aspecto puede tener.
+type Context = {
+  waitUntil(promise: Promise<any>): void;
+};
+
+const app = createApp();
+
+export async function handler(request: Request, context: Context) {
+  return app.render(request, {
+    waitUntil: context.waitUntil.bind(context),
+  });
+}
+```
+
+#### `RenderOptions.routeData`
+
+<p>
+
+**Tipo:** [`RouteData`](/es/reference/integrations-reference/#routedata)<br />
+**Por defecto:** `app.match(request)`
+</p>
+
+Define la información sobre una ruta. Esto es útil cuando ya conoces la ruta que debes renderizar. Hacerlo omitirá la llamada interna a [`app.match()`](#appmatch) para determinar la ruta a renderizar.
+
+```ts "routeData"
+import { createApp } from "astro/app/entrypoint";
+
+const app = createApp();
+
+export async function handler(request: Request) {
+  const routeData = app.match(request);
+  if (routeData) {
+    return app.render(request, { routeData });
+  } else {
+    /* respuesta 404 específica del adaptador */
+    return new Response("Not Found", { status: 404 });
+  }
+}
+```
