@@ -31,7 +31,7 @@ import DontEditWarning from '~/components/DontEditWarning.astro'
 `;
 }
 
-const CONFIG_INTRO = `The following reference covers all supported configuration options in Astro. To learn more about configuring Astro, read our guide on [Configuring Astro](/en/guides/configuring-astro/).
+const CONFIG_INTRO = `The following reference covers all supported configuration options in Astro. To learn more about configuring Astro, read our [configuration overview guide](/en/guides/configuring-astro/).
 
 \`\`\`js
 // astro.config.mjs
