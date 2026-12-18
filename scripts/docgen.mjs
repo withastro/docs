@@ -41,6 +41,7 @@ export default defineConfig({
   // your configuration options here...
 })
 \`\`\`
+
 `;
 
 const FOOTER = ``;
@@ -113,7 +114,7 @@ export async function run() {
 		throw new Error(`Missing @docs JSDoc comment with a description for @name ${LEGACY_NAME}`);
 	}
 
-	configResult = formatLinks(configResult, 'configuration-reference');
+	configResult = `${formatLinks(configResult, 'configuration-reference').trimEnd()}\n`;
 	legacyResult = formatLinks(legacyIntro + legacyResult, 'legacy-flags');
 
 	console.timeEnd(task);
@@ -145,18 +146,15 @@ export async function run() {
  * @param {string} heading
  */
 function renderComment(comment, heading) {
-	return [
-		heading,
+	const sections = [
 		getDeprecatedAside(comment.deprecated),
 		getCommentProperties(comment),
 		comment.description?.trim() || undefined,
 		comment.see
 			? `**See Also:**\n${comment.see.map((/** @type {any} */ s) => `- ${s}`.trim()).join('\n')}`
 			: undefined,
-		`\n`,
-	]
-		.filter((l) => l !== undefined)
-		.join('\n');
+	].filter((l) => l !== undefined);
+	return `${heading}\n${sections.map((s) => `${s.trim()}\n\n`).join('')}`;
 }
 
 /**
