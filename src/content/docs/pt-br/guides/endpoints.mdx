@@ -1,0 +1,253 @@
+---
+title: Endpoints
+description: Aprenda a criar endpoints que servem qualquer tipo de dado
+i18nReady: true
+---
+import RecipeLinks from "~/components/RecipeLinks.astro";
+
+O Astro permite que você crie endpoints personalizados para servir qualquer tipo de dado. Você pode usá-los para gerar imagens, expor um documento RSS ou como rotas de API para construir uma API completa para o seu site.
+
+Em sites gerados estaticamente, seus endpoints personalizados são chamados em tempo de build para produzir arquivos estáticos. Se você optar pela [renderização sob demanda](/pt-br/guides/on-demand-rendering/), os endpoints personalizados se tornam endpoints de servidor ativos, chamados a cada requisição. Endpoints estáticos e de servidor são definidos de forma parecida, mas os endpoints de servidor oferecem recursos adicionais.
+
+## Endpoints de arquivos estáticos
+
+Para criar um endpoint personalizado, adicione um arquivo `.js` ou `.ts` ao diretório `src/pages/`. A extensão `.js` ou `.ts` será removida durante o processo de build, então o nome do arquivo deve incluir a extensão do dado que você quer criar. Por exemplo, `src/pages/data.json.ts` vai gerar um endpoint `/data.json`.
+
+Endpoints exportam uma função `GET` (opcionalmente `async`) que recebe um [objeto de contexto](/pt-br/reference/api-reference/) com propriedades semelhantes às do global `Astro`. Aqui, ela retorna um objeto [`Response`](https://developer.mozilla.org/pt-BR/docs/Web/API/Response) com `name` e `url`, e o Astro vai chamá-la em tempo de build e usar o conteúdo do corpo para gerar o arquivo.
+
+```ts title="src/pages/builtwith.json.ts"
+// Gera: /builtwith.json
+export function GET({ params, request }) {
+  return new Response(
+    JSON.stringify({
+      name: "Astro",
+      url: "https://astro.build/",
+    }),
+  );
+}
+```
+
+Desde o Astro v3.0, o objeto `Response` retornado não precisa mais incluir a propriedade `encoding`. Por exemplo, para produzir uma imagem binária `.png`:
+
+```ts title="src/pages/astro-logo.png.ts" {6}
+export async function GET({ params, request }) {
+  const response = await fetch(
+    "https://docs.astro.build/assets/full-logo-light.png",
+  );
+  
+  return new Response(await response.arrayBuffer());
+}
+```
+
+Você também pode ter segurança de tipos nas suas funções de endpoint usando o tipo `APIRoute` com o operador `satisfies`:
+
+```ts
+import type { APIRoute } from "astro";
+
+export const GET = (async ({ params, request }) => { /* ... */ }) satisfies APIRoute;
+```
+
+Observe que endpoints cujas URLs incluem uma extensão de arquivo (por exemplo, `src/pages/sitemap.xml.ts`) só podem ser acessados sem a barra final (por exemplo, `/sitemap.xml`), independentemente da sua configuração de [`build.trailingSlash`](/pt-br/reference/configuration-reference/#trailingslash).
+
+### `params` e roteamento dinâmico
+
+Endpoints oferecem os mesmos recursos de [roteamento dinâmico](/pt-br/guides/routing/#dynamic-routes) que as páginas. Dê ao seu arquivo um nome de parâmetro entre colchetes e exporte uma [função `getStaticPaths()`](/pt-br/reference/routing-reference/#getstaticpaths). Depois, você pode acessar o parâmetro usando a propriedade `params` passada para a função do endpoint:
+
+```ts title="src/pages/api/[id].json.ts"
+import type { APIRoute } from "astro";
+
+const nomesDeUsuario = ["Sarah", "Chris", "Yan", "Elian"];
+
+export const GET = (({ params, request }) => {
+  const id = Number(params.id);
+  
+  return new Response(
+    JSON.stringify({
+      name: nomesDeUsuario[id],
+    }),
+  );
+}) satisfies APIRoute;
+
+export function getStaticPaths() {
+  return [
+    { params: { id: "0" } },
+    { params: { id: "1" } },
+    { params: { id: "2" } },
+    { params: { id: "3" } },
+  ];
+}
+```
+
+Isso vai gerar quatro endpoints JSON em tempo de build: `/api/0.json`, `/api/1.json`, `/api/2.json` e `/api/3.json`.
+
+O roteamento dinâmico com endpoints funciona da mesma forma que com páginas. Na pré-renderização, você pode [passar props para o endpoint usando `getStaticPaths()`](/pt-br/reference/routing-reference/#data-passing-with-props). Porém, com a renderização sob demanda, como o endpoint é uma função e não um componente, não é possível passar props.
+
+### `request`
+
+Todos os endpoints recebem uma propriedade `request`, mas na pré-renderização você só tem acesso a `request.url`. Ela retorna a URL completa do endpoint atual e funciona da mesma forma que [Astro.request.url](/pt-br/reference/api-reference/#request) funciona para páginas.
+
+```ts title="src/pages/request-path.json.ts"
+import type { APIRoute } from "astro";
+
+export const GET = (({ params, request }) => {
+  return new Response(
+    JSON.stringify({
+      path: new URL(request.url).pathname,
+    }),
+  );
+}) satisfies APIRoute;
+```
+
+## Endpoints de servidor (rotas de API)
+
+Tudo o que foi descrito na seção de endpoints de arquivos estáticos também pode ser usado com a renderização sob demanda. Os arquivos podem exportar uma função `GET` que recebe um [objeto de contexto](/pt-br/reference/api-reference/) com propriedades semelhantes às do global `Astro`.
+
+Mas, diferente de um endpoint estático, quando você ativa a renderização sob demanda para uma rota, o endpoint é construído no momento em que é requisitado. Isso libera recursos que não estão disponíveis em tempo de build e permite construir endpoints que escutam requisições e executam código com segurança no servidor, em tempo de execução.
+
+Suas rotas são renderizadas sob demanda por padrão no modo `server`. No modo `static`, você precisa desativar a pré-renderização de cada endpoint personalizado com `export const prerender = false`.
+
+<RecipeLinks slugs={["pt-br/recipes/call-endpoints" ]}/>
+
+:::note
+Certifique-se de [ativar um modo de renderização sob demanda](/pt-br/guides/on-demand-rendering/) antes de testar estes exemplos e de desativar a pré-renderização no modo `static`.
+:::
+
+Endpoints de servidor podem acessar `params` sem exportar `getStaticPaths` e podem retornar um objeto `Response`, o que permite definir códigos de status e cabeçalhos:
+
+```ts title="src/pages/[id].json.ts"
+import type { APIRoute } from "astro";
+import { obterProduto } from "../db";
+
+export const GET = (async ({ params }) => {
+  const id = params.id;
+  const produto = await obterProduto(id);
+
+  if (!produto) {
+    return new Response(null, {
+      status: 404,
+      statusText: "Não encontrado",
+    });
+  }
+
+  return new Response(JSON.stringify(produto), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json",
+    },
+  });
+}) satisfies APIRoute;
+```
+
+Isso vai responder a qualquer requisição que corresponda à rota dinâmica. Por exemplo, ao navegar para `/helmet.json`, `params.id` será definido como `helmet`. Se `helmet` existir no banco de dados fictício de produtos, o endpoint vai usar um objeto `Response` para responder com JSON e retornar um [código de status HTTP](https://developer.mozilla.org/en-US/docs/Web/API/Response/status) de sucesso. Caso contrário, ele vai usar um objeto `Response` para responder com um `404`.
+
+Com a renderização sob demanda, alguns provedores exigem o cabeçalho `Content-Type` para retornar uma imagem. Nesse caso, use um objeto `Response` para especificar uma propriedade `headers`. Por exemplo, para produzir uma imagem binária `.png`:
+
+```ts title="src/pages/astro-logo.png.ts"
+import type { APIRoute } from "astro";
+
+export const GET = (async ({ params, request }) => {
+  const response = await fetch(
+    "https://docs.astro.build/assets/full-logo-light.png",
+  );
+  const buffer = Buffer.from(await response.arrayBuffer()); // requer `@types/node` nas suas dependências para segurança de tipos
+
+  return new Response(buffer, {
+    headers: { "Content-Type": "image/png" },
+  });
+}) satisfies APIRoute;
+```
+
+### Métodos HTTP
+
+Além da função `GET`, você pode exportar uma função com o nome de qualquer [método HTTP](https://developer.mozilla.org/pt-BR/docs/Web/HTTP/Methods). Quando chega uma requisição, o Astro verifica o método e chama a função correspondente.
+
+Você também pode exportar uma função `ALL` para atender qualquer método que não tenha uma função exportada correspondente. Se chegar uma requisição sem método correspondente, o Astro vai mostrar a [página 404](/pt-br/basics/astro-pages/#página-de-erro-404-personalizada) do seu site.
+
+```ts title="src/pages/methods.json.ts"
+import type { APIRoute } from "astro";
+
+export const GET = (({ params, request }) => {
+  return new Response(
+    JSON.stringify({
+      message: "Isto foi um GET!",
+    }),
+  );
+}) satisfies APIRoute;
+
+export const POST = (({ request }) => {
+  return new Response(
+    JSON.stringify({
+      message: "Isto foi um POST!",
+    }),
+  );
+}) satisfies APIRoute;
+
+export const DELETE = (({ request }) => {
+  return new Response(
+    JSON.stringify({
+      message: "Isto foi um DELETE!",
+    }),
+  );
+}) satisfies APIRoute;
+
+export const ALL = (({ request }) => {
+  return new Response(
+    JSON.stringify({
+      message: `Isto foi um ${request.method}!`,
+    }),
+  );
+}) satisfies APIRoute;
+```
+
+Se você definir uma função `GET` mas nenhuma função `HEAD`, o Astro vai tratar automaticamente as requisições `HEAD` chamando a função `GET` e removendo o corpo da resposta.
+
+<RecipeLinks slugs={["pt-br/recipes/captcha", "pt-br/recipes/build-forms-api" ]}/>
+
+### `request`
+
+Com a renderização sob demanda, a propriedade `request` retorna um objeto [`Request`](https://developer.mozilla.org/pt-BR/docs/Web/API/Request) totalmente utilizável que se refere à requisição atual. Isso permite aceitar dados e verificar cabeçalhos:
+
+```ts title="src/pages/test-post.json.ts"
+import type { APIRoute } from "astro";
+
+export const POST = (async ({ request }) => {
+  if (request.headers.get("Content-Type") === "application/json") {
+    const corpo = await request.json();
+    const nome = corpo.name;
+    
+    return new Response(
+      JSON.stringify({
+        message: "Seu nome era: " + nome,
+      }),
+      {
+        status: 200,
+      },
+    );
+  }
+  
+  return new Response(null, { status: 400 });
+}) satisfies APIRoute;
+```
+
+### Redirecionamentos
+
+O contexto do endpoint exporta um utilitário `redirect()` semelhante a `Astro.redirect`:
+
+```ts title="src/pages/links/[id].ts" {15}
+import type { APIRoute } from "astro";
+import { obterUrlDoLink } from "../db";
+
+export const GET = (async ({ params, redirect }) => {
+  const { id } = params;
+  const link = await obterUrlDoLink(id);
+
+  if (!link) {
+    return new Response(null, {
+      status: 404,
+      statusText: "Não encontrado",
+    });
+  }
+
+  return redirect(link, 307);
+}) satisfies APIRoute;
+```
