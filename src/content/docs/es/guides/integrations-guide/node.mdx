@@ -1,0 +1,383 @@
+---
+type: integration
+title: '@astrojs/node'
+description: Aprende a usar el adaptador @astrojs/node para desplegar tu proyecto de Astro.
+sidebar:
+  label: Node
+githubIntegrationURL: 'https://github.com/withastro/astro/tree/main/packages/integrations/node/'
+category: adapter
+i18nReady: true
+---
+
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro'
+import Since from '~/components/Since.astro';
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Este adaptador permite a Astro desplegar tus [rutas y características renderizadas bajo demanda](/es/guides/on-demand-rendering/) en entornos de Node, incluidas las [islas de servidor](/es/guides/server-islands/), las [acciones](/es/guides/actions/) y las [sesiones](/es/guides/sessions/).
+
+Si usas Astro como generador de sitios estáticos, no necesitas un adaptador.
+
+## ¿Por qué Astro Node.js?
+
+[Node.js](https://nodejs.org/en/) es un entorno de ejecución de JavaScript para código del lado del servidor. `@astrojs/node` puede usarse tanto en modo independiente (`standalone`) como en modo middleware para otros servidores HTTP, como [Express](https://expressjs.com/).
+
+## Instalación
+
+Astro incluye un comando `astro add` para automatizar la configuración de integraciones oficiales. Si lo prefieres, puedes [instalar integraciones manualmente](#instalación-manual).
+
+Añade el adaptador de Node para habilitar el renderizado bajo demanda en tu proyecto de Astro con el comando `astro add`.
+Esto instalará `@astrojs/node` y realizará los cambios adecuados en tu archivo `astro.config.*` en un solo paso.
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```sh
+  npx astro add node
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```sh
+  pnpm astro add node
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```sh
+  yarn astro add node
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+Ahora puedes habilitar el [renderizado bajo demanda por página](/es/guides/on-demand-rendering/#habilitar-el-renderizado-bajo-demanda) o establecer tu configuración de salida de compilación en `output: 'server'` para [renderizar en el servidor todas tus páginas por defecto](/es/guides/on-demand-rendering/#modo-server).
+
+### Instalación manual
+
+Primero, añade el adaptador de Node a las dependencias de tu proyecto usando tu gestor de paquetes preferido.
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```sh
+  npm install @astrojs/node
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```sh
+  pnpm add @astrojs/node
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```sh
+  yarn add @astrojs/node
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+Luego, añade el adaptador a tu archivo `astro.config.*`:
+
+```js title="astro.config.mjs" ins={2,5-7}
+import { defineConfig } from 'astro/config';
+import node from '@astrojs/node';
+
+export default defineConfig({
+  adapter: node({
+    mode: 'standalone',
+  }),
+});
+```
+
+## Configuración
+
+`@astrojs/node` se puede configurar pasando opciones a la función del adaptador. Están disponibles las siguientes opciones:
+
+### `mode`
+<p>
+**Tipo:** `'middleware' | 'standalone'` <br />
+</p>
+
+Controla si el adaptador compila en modo `middleware` o `standalone`.
+
+* El modo `middleware` permite usar el resultado compilado como middleware para otro servidor de Node.js, como Express.js o Fastify.
+* El modo `standalone` compila un servidor que se inicia automáticamente cuando se ejecuta el módulo de entrada. Esto te permite desplegar tu compilación en un alojamiento más fácilmente sin necesidad de código adicional.
+
+```js title="astro.config.mjs" {6}
+import { defineConfig } from 'astro/config';
+import node from '@astrojs/node';
+
+export default defineConfig({
+  adapter: node({
+    mode: 'middleware',
+  }),
+});
+```
+
+### `staticHeaders`
+
+<p>
+  **Tipo:** `boolean` <br />
+  **Por defecto:** `false`<br />
+  <Since v="10.0.0"  pkg="@astrojs/node"/>
+</p>
+
+Si está habilitada, el adaptador servirá los encabezados de las páginas prerrenderizadas mediante el objeto `Response` cuando los proporcionen características de Astro, como la Política de Seguridad de Contenido (CSP).
+
+Por ejemplo, cuando la [Política de Seguridad de Contenido](/es/reference/configuration-reference/#securitycsp) está habilitada, `staticHeaders` se puede usar para añadir los encabezados CSP al objeto `Response` en lugar de crear un elemento `<meta>`:
+
+```js title="astro.config.mjs" {10}
+import { defineConfig } from 'astro/config';
+import node from '@astrojs/node';
+
+export default defineConfig({
+  security: {
+    csp: true
+  },
+  adapter: node({
+    mode: 'standalone',
+    staticHeaders: true,
+  })
+});
+```
+
+### `experimentalDisableStreaming`
+
+<p>
+**Tipo:** `boolean` <br />
+**Por defecto:** `false`<br />
+<Since v="9.3.0" pkg="@astrojs/node" />
+</p>
+
+Deshabilita la [transmisión de HTML](/es/guides/on-demand-rendering/#transmisión-de-html) predeterminada de Astro para las páginas renderizadas bajo demanda.
+
+La transmisión de HTML mejora el rendimiento y, por lo general, ofrece una mejor experiencia a los visitantes. En la mayoría de los casos, no se recomienda deshabilitarla.
+
+Sin embargo, cuando necesites deshabilitar la transmisión de HTML (p. ej., si tu proveedor de alojamiento solo admite caché de HTML sin transmisión a nivel de CDN), puedes desactivar el comportamiento predeterminado:
+
+```js title="astro.config.mjs" {7}
+import { defineConfig } from 'astro/config';
+import node from '@astrojs/node';
+
+export default defineConfig({
+  adapter: node({
+    mode: 'standalone',
+    experimentalDisableStreaming: true,
+  }),
+});
+```
+
+### `bodySizeLimit`
+
+<p>
+**Tipo:** `number` <br />
+**Por defecto:** `1073741824` (1 GB)<br />
+<Since pkg="@astrojs/node" v="10.0.0" />
+</p>
+
+Establece el tamaño máximo permitido en bytes para el cuerpo de la solicitud. Cuando el cuerpo de una solicitud entrante supera este límite, se lanza un error al consumirlo.
+
+Establécelo en `Infinity` o `0` para deshabilitar el límite por completo. Esto puede resultar útil si necesitas aceptar cuerpos de solicitud muy grandes, como para la subida de videos.
+
+```js title="astro.config.mjs" {7}
+import { defineConfig } from 'astro/config';
+import node from '@astrojs/node';
+
+export default defineConfig({
+  adapter: node({
+    mode: 'standalone',
+    bodySizeLimit: 5 * 1024 * 1024 * 1024, // 5 GB
+  }),
+});
+```
+
+## Uso
+
+Primero, [realiza una compilación](/es/guides/deploy/#construir-tu-sitio-de-forma-local). Según el `mode` que hayas seleccionado (ver arriba), sigue los pasos correspondientes a continuación:
+
+### Middleware
+
+El [modo middleware](#mode) compila un punto de entrada de servidor que exporta una [función `handler()`](#handler). Esto te permite integrar un proyecto de Astro en un servidor de Node.js existente (p. ej., Express o Fastify) para renderizar tus rutas bajo demanda.
+
+El handler reenvía todas las demás solicitudes a tu servidor. Esto significa que tu servidor debe enviar los archivos ubicados en tu [directorio de cliente configurado](/es/reference/configuration-reference/#buildclient) (p. ej., páginas prerrenderizadas o imágenes). También debes gestionar las solicitudes que no coincidan con ninguna ruta o [llamar al handler sin `next()`](#handler) para renderizar tu página 404 personalizada.
+
+El siguiente ejemplo muestra un servidor que sirve los archivos de cliente y usa el handler como middleware para todas las demás solicitudes:
+
+<Tabs syncKey="node-server">
+  <TabItem label="Express">
+  ```js title="run-server.mjs"
+  import express from 'express';
+  import { handler as ssrHandler } from './dist/server/entry.mjs';
+
+  const app = express();
+  // Usa el mismo valor que la opción `base` en tu configuración de Astro.
+  const base = '/';
+  app.use(base, express.static('dist/client/'));
+  app.use(ssrHandler);
+
+  app.listen(8080);
+  ```
+  </TabItem>
+  <TabItem label="Fastify">
+  ```js title="run-server.mjs"
+  import Fastify from 'fastify';
+  import fastifyMiddie from '@fastify/middie';
+  import fastifyStatic from '@fastify/static';
+  import { fileURLToPath } from 'node:url';
+  import { handler as ssrHandler } from './dist/server/entry.mjs';
+
+  const app = Fastify({ logger: true });
+
+  await app
+    .register(fastifyStatic, {
+      root: fileURLToPath(new URL('./dist/client', import.meta.url)),
+    })
+    .register(fastifyMiddie);
+  app.use(ssrHandler);
+
+  app.listen({ port: 8080 });
+  ```
+  </TabItem>
+</Tabs>
+
+#### `handler()`
+
+<p>
+
+**Tipo:** `(req: IncomingMessage, res: ServerResponse, next?: (err?: unknown) => void, locals?: object) => void | Promise<void>`
+</p>
+
+Una función que renderiza la ruta de tu proyecto que coincide con la solicitud y escribe la respuesta. Recibe los objetos [`IncomingMessage`](https://nodejs.org/api/http.html#class-httpincomingmessage) y [`ServerResponse`](https://nodejs.org/api/http.html#class-httpserverresponse) de Node.js correspondientes a la solicitud como sus dos primeros argumentos.
+
+Opcionalmente, puedes proporcionar una función `next()` como tercer argumento. Esto permite que tu servidor gestione las solicitudes que no coincidan con ninguna ruta de tu proyecto de Astro. Sin ella, el handler renderizará en su lugar tu [página 404 personalizada](/es/basics/astro-pages/#página-de-error-404-personalizada).
+
+El cuarto argumento opcional es un objeto disponible como [`Astro.locals` o `context.locals`](/es/reference/api-reference/#locals) en tus rutas y en el [middleware de Astro](/es/guides/middleware/).
+
+El siguiente ejemplo reenvía `next()` y proporciona un objeto `locals` al handler:
+
+<Tabs syncKey="node-server">
+  <TabItem label="Express">
+  ```js title="run-server.mjs" "next" {7-9,11}
+  import express from 'express';
+  import { handler as ssrHandler } from './dist/server/entry.mjs';
+
+  const app = express();
+  app.use(express.static('dist/client/'));
+  app.use((req, res, next) => {
+    const locals = {
+      title: 'New title',
+    };
+
+    ssrHandler(req, res, next, locals);
+  });
+
+  app.listen(8080);
+  ```
+  </TabItem>
+  <TabItem label="Fastify">
+  ```js title="run-server.mjs" "next" {15-17,19}
+  import Fastify from 'fastify';
+  import fastifyMiddie from '@fastify/middie';
+  import fastifyStatic from '@fastify/static';
+  import { fileURLToPath } from 'node:url';
+  import { handler as ssrHandler } from './dist/server/entry.mjs';
+
+  const app = Fastify({ logger: true });
+
+  await app
+    .register(fastifyStatic, {
+      root: fileURLToPath(new URL('./dist/client', import.meta.url)),
+    })
+    .register(fastifyMiddie);
+  app.use((req, res, next) => {
+    const locals = {
+      title: 'New title',
+    };
+
+    ssrHandler(req, res, next, locals);
+  });
+
+  app.listen({ port: 8080 });
+  ```
+  </TabItem>
+</Tabs>
+
+### Standalone
+
+En el modo `standalone`, se inicia un servidor cuando se ejecuta el punto de entrada del servidor. Por defecto, se compila en `./dist/server/entry.mjs`. Puedes ejecutarlo con:
+
+```sh
+node ./dist/server/entry.mjs
+```
+
+En el modo `standalone`, el servidor se encarga de servir los archivos además de las rutas de página y de API.
+
+<p><Since v="10.1.0" pkg="@astrojs/node" /></p>
+
+Puedes mover el directorio `dist/` a otra ubicación y ejecutar el servidor sin volver a compilarlo. Para moverlo, también debes mover el directorio `node_modules/` junto a él para que el servidor pueda cargar sus dependencias en tiempo de ejecución.
+
+#### Host y puerto personalizados
+
+Puedes sobrescribir el host y el puerto en los que se ejecuta el servidor independiente pasándolos como variables de entorno en tiempo de ejecución:
+
+```sh
+HOST=0.0.0.0 PORT=4321 node ./dist/server/entry.mjs
+```
+
+#### HTTPS
+
+Por defecto, el servidor independiente usa HTTP. Esto funciona bien si tienes un servidor proxy delante que gestiona HTTPS. Si necesitas que el propio servidor independiente ejecute HTTPS, debes proporcionar tu clave y certificado SSL.
+
+Puedes pasar la ruta de tu clave y certificado mediante las variables de entorno `SERVER_CERT_PATH` y `SERVER_KEY_PATH`. Así es como puedes pasarlas en bash:
+
+```bash
+SERVER_KEY_PATH=./private/key.pem SERVER_CERT_PATH=./private/cert.pem node ./dist/server/entry.mjs
+```
+
+#### Recursos
+
+En el modo `standalone`, los recursos de tu carpeta `dist/client/` se sirven a través del servidor independiente. Puede que estés desplegando estos recursos en una CDN, en cuyo caso el servidor nunca llegará a servirlos realmente. Sin embargo, en algunos casos, como sitios de intranet, está bien servir los recursos estáticos directamente desde el servidor de aplicaciones.
+
+Los recursos de la carpeta `dist/client/_astro/` son los que ha compilado Astro. Todos estos recursos llevan un hash en su nombre y, por lo tanto, pueden tener encabezados de caché de larga duración. Internamente, el adaptador añade este encabezado para dichos recursos:
+
+```
+Cache-Control: public, max-age=31536000, immutable
+```
+
+## Sesiones
+
+La [API de sesiones](/es/guides/sessions/) de Astro te permite almacenar fácilmente datos de usuario entre solicitudes. Esto puede usarse para cosas como datos y preferencias de usuario, carritos de compra y credenciales de autenticación. A diferencia del almacenamiento en cookies, no hay límites de tamaño para los datos y pueden restaurarse en diferentes dispositivos.
+
+Astro usa el sistema de archivos local para el almacenamiento de sesiones cuando se utiliza el adaptador de Node. Si prefieres usar un controlador de almacenamiento de sesiones diferente, puedes especificarlo en tu configuración de Astro. Consulta la [referencia de configuración de `session`](/es/reference/configuration-reference/#sessiondriver) para obtener más detalles.
+
+Si tu proyecto no utiliza sesiones, puedes configurar [`session: false`](/es/guides/sessions/#deshabilitar-sesiones) en tu configuración de Astro. El adaptador no configurará el controlador de sesiones del sistema de archivos y el runtime de sesiones se excluirá del paquete de tu servidor.
+
+## Variables de entorno
+
+Cuando usas los secretos de [`astro:env`](/es/guides/environment-variables/#variables-de-entorno-con-seguridad-de-tipos) o `process.env` en tiempo de ejecución, ni Astro ni el adaptador cargan las variables de entorno por ti.
+
+Algunos proveedores de alojamiento pueden exponer las variables de entorno que configuras en su panel de control durante la compilación y en tiempo de ejecución. Consulta la documentación de tu proveedor para configurar y usar variables de entorno dentro de esa plataforma específica.
+
+Cuando alojas tu sitio por tu cuenta, puedes cargar las variables de entorno mediante comandos de la CLI o archivos de configuración según corresponda:
+
+<Tabs>
+  <TabItem label="En línea">
+  ```shell
+  DB_HOST=... DB_PASSWORD=... node ./dist/server/entry.mjs
+  ```
+  </TabItem>
+  <TabItem label="dotenvx">
+  ```shell
+  npx @dotenvx/dotenvx run -- node ./dist/server/entry.mjs
+  ```
+  </TabItem>
+  <TabItem label="Docker">
+  ```docker title="Dockerfile"
+  FROM node:lts AS runtime
+  WORKDIR /app
+
+  COPY . .
+
+  RUN npm install
+  RUN npm run build
+
+  ENV DB_HOST=...
+  ENV DB_PASSWORD=...
+  CMD node ./dist/server/entry.mjs
+  ```
+  </TabItem>
+</Tabs>
