@@ -185,6 +185,33 @@ export default defineConfig({
 });
 ```
 
+### `experimentalWebSocketMaxPayload`
+
+<p>
+**Type:** `number` <br />
+**Default:** `1048576` (1 MiB)<br />
+<Since pkg="@astrojs/node" v="11.2.0" />
+</p>
+
+Sets the maximum size in bytes of a single message received over a [WebSocket connection](#websockets). When a message exceeds this limit, the connection is closed with code `1009` (Message Too Big).
+
+This option only applies when the [experimental WebSocket feature](/en/reference/experimental-flags/websocket/) is enabled.
+
+```js title="astro.config.mjs" {7}
+import { defineConfig } from 'astro/config';
+import node from '@astrojs/node';
+
+export default defineConfig({
+  adapter: node({
+    mode: 'standalone',
+    experimentalWebSocketMaxPayload: 4 * 1024 * 1024, // 4 MiB
+  }),
+  experimental: {
+    websocket: true,
+  },
+});
+```
+
 ## Usage
 
 First, [performing a build](/en/guides/deploy/#building-your-site-locally). Depending on which `mode` selected (see above) follow the appropriate steps below:
@@ -337,6 +364,33 @@ Assets in the `dist/client/_astro/` folder are the ones that Astro has built. Th
 ```
 Cache-Control: public, max-age=31536000, immutable
 ```
+
+## WebSockets
+
+<p>
+<Since pkg="@astrojs/node" v="11.2.0" />
+</p>
+
+When the [experimental WebSocket feature](/en/reference/experimental-flags/websocket/) is enabled, the Node adapter accepts WebSocket connections in on-demand rendered endpoints.
+
+In `standalone` mode and with `astro preview`, WebSocket connections work without any extra setup.
+
+In `middleware` mode, WebSocket connections do not go through your server's request handler. Attach the `upgradeHandler` exported by the server entrypoint to your server's `upgrade` event:
+
+```js title="run-server.mjs" {3,9}
+import http from 'node:http';
+import express from 'express';
+import { handler, upgradeHandler } from './dist/server/entry.mjs';
+
+const app = express();
+app.use(handler);
+
+const server = http.createServer(app);
+server.on('upgrade', upgradeHandler);
+server.listen(8080);
+```
+
+Messages larger than 1 MiB close the connection. Use the [`experimentalWebSocketMaxPayload`](#experimentalwebsocketmaxpayload) option to change this limit. When a socket event listener throws an error, Astro logs it and closes only that connection, with code `1011`.
 
 ## Sessions
 
