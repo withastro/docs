@@ -1,0 +1,595 @@
+---
+title: Referencia de la API del enrutador de transiciones de vista
+sidebar:
+  label: 'astro:transitions'
+i18nReady: true
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 6
+---
+import Since from '~/components/Since.astro';
+import ReadMore from '~/components/ReadMore.astro';
+
+<p><Since v="3.0.0" /></p>
+
+Estos módulos proporcionan funciones para controlar e interactuar con la API de View Transitions y el enrutador en el cliente.
+
+:::note
+Esta API es compatible con el componente `<ClientRouter />` incluido en `astro:transitions`, pero no puede usarse con el enrutamiento MPA nativo del navegador.
+:::
+
+Para ver funcionalidades y ejemplos de uso, [consulta nuestra guía de transiciones de vista](/es/guides/view-transitions/).
+
+## Importaciones desde `astro:transitions`
+
+```ts
+import {
+  ClientRouter,
+  fade,
+  slide,
+} from 'astro:transitions';
+```
+
+### `<ClientRouter />`
+
+<p><Since v="5.0.0" /></p>
+
+Activa las transiciones de vista en páginas individuales importando y añadiendo el componente de enrutamiento `<ClientRouter />` dentro de `<head>` en cada página deseada.
+
+```astro title="src/pages/index.astro" ins={2,7}
+---
+import { ClientRouter } from 'astro:transitions';
+---
+<html lang="es">
+  <head>
+    <title>Mi página de inicio</title>
+    <ClientRouter />
+  </head>
+  <body>
+    <h1>¡Bienvenido a mi sitio web!</h1>
+  </body>
+</html>
+```
+
+Lee más sobre cómo [controlar el enrutador](/es/guides/view-transitions/#controlar-el-enrutador) y [añadir directivas de transición](/es/guides/view-transitions/#directivas-de-transición) a elementos de página y componentes.
+
+El componente `<ClientRouter />` acepta las siguientes props:
+
+<h4>`fallback`</h4>
+
+<p>
+
+**Tipo:** [`Fallback`](#fallback)<br />
+**Por defecto:** `animate`
+</p>
+
+Define la estrategia de respaldo que se usará en los navegadores que no admiten la [API de View Transitions](https://developer.mozilla.org/en-US/docs/Web/API/View_Transition_API).
+
+### `fade`
+
+<p>
+
+**Tipo:** `(opts: { duration?: string | number }) => TransitionDirectionalAnimations`
+<Since v="3.0.0" />
+</p>
+
+Función utilitaria para personalizar la duración de la animación integrada `fade`.
+
+```astro {2} /fade\\(.+\\)/
+---
+import { fade } from 'astro:transitions';
+---
+
+<!-- Transición fade con la duración predeterminada -->
+<div transition:animate="fade" />
+
+<!-- Transición fade con una duración de 400 milisegundos -->
+<div transition:animate={fade({ duration: '0.4s' })} />
+```
+
+### `slide`
+
+<p>
+
+**Tipo:** `(opts: { duration?: string | number }) => TransitionDirectionalAnimations`
+<Since v="3.0.0" />
+</p>
+
+Función utilitaria para personalizar la duración de la animación integrada `slide`.
+
+```astro {2} /slide\\(.+\\)/
+---
+import { slide } from 'astro:transitions';
+---
+
+<!-- Transición slide con la duración predeterminada -->
+<div transition:animate="slide" />
+
+<!-- Transición slide con una duración de 400 milisegundos -->
+<div transition:animate={slide({ duration: '0.4s' })} />
+```
+
+## Importaciones desde `astro:transitions/client`
+
+```ts
+import {
+  navigate,
+  supportsViewTransitions,
+  swapFunctions,
+  transitionEnabledOnThisPage,
+} from 'astro:transitions/client';
+```
+
+### `navigate()`
+
+<p>
+
+**Tipo:** `(href: string, options?: Options) => Promise<void>`<br />
+<Since v="3.2.0" />
+</p>
+
+Ejecuta una navegación hacia el `href` indicado utilizando la API de View Transitions.
+
+La firma de esta función se basa en la [función `navigate` de la API Navigation del navegador](https://developer.mozilla.org/en-US/docs/Web/API/Navigation/navigate). Aunque se basa en la API Navigation, esta función está implementada sobre la [API History](https://developer.mozilla.org/es/docs/Web/API/History_API) para permitir la navegación sin recargar la página.
+
+`navigate()` no sanea el parámetro `href`. [Sanea los datos introducidos por el usuario](/es/guides/view-transitions/#navegación-con-datos-introducidos-por-el-usuario) si los usas para determinar la URL a la que navegar.
+
+#### Opción `history`
+
+<p>
+
+**Tipo:** `'auto' | 'push' | 'replace'`<br />
+**Por defecto:** `'auto'`<br />
+<Since v="3.2.0" />
+</p>
+
+Define cómo debe añadirse esta navegación al historial del navegador.
+
+- `'push'`: el enrutador usará `history.pushState` para crear una nueva entrada en el historial del navegador.
+- `'replace'`: el enrutador usará `history.replaceState` para actualizar la URL sin añadir una nueva entrada a la navegación.
+- `'auto'` (predeterminado): el enrutador intentará usar `history.pushState`, pero si no se puede realizar la transición hacia la URL, la URL actual permanecerá sin cambios en el historial del navegador.
+
+Esta opción sigue la [opción `history`](https://developer.mozilla.org/en-US/docs/Web/API/Navigation/navigate#history) de la API Navigation del navegador, pero simplificada para los casos que pueden darse en un proyecto de Astro.
+
+#### Opción `formData`
+
+<p>
+
+**Tipo:** `FormData`<br />
+<Since v="3.5.0" />
+</p>
+
+Un objeto `FormData` para solicitudes `POST`.
+
+Cuando se proporciona esta opción, las solicitudes a la página de destino de la navegación se enviarán como una solicitud `POST` con el objeto de datos del formulario como contenido.
+
+Al enviar un formulario HTML con las transiciones de vista habilitadas, se usará este método en lugar de la navegación predeterminada con recarga de página. Llamar a este método permite desencadenar el mismo comportamiento de forma programática.
+
+#### Opción `info`
+
+<p>
+
+**Tipo:** `any`<br />
+<Since v="3.6.0" />
+</p>
+
+Datos arbitrarios que se incluirán en los eventos `astro:before-preparation` y `astro:before-swap` provocados por esta navegación.
+
+Esta opción imita la [opción `info`](https://developer.mozilla.org/en-US/docs/Web/API/Navigation/navigate#info) de la API Navigation del navegador.
+
+#### Opción `state`
+
+<p>
+
+**Tipo:** `any`<br />
+<Since v="3.6.0" />
+</p>
+
+Datos arbitrarios que se asociarán al objeto `NavigationHistoryEntry` creado por esta navegación. Estos datos pueden recuperarse después usando la [función `history.getState`](https://developer.mozilla.org/en-US/docs/Web/API/NavigationHistoryEntry/getState) de la API History.
+
+Esta opción imita la [opción `state`](https://developer.mozilla.org/en-US/docs/Web/API/Navigation/navigate#state) de la API Navigation del navegador.
+
+#### Opción `sourceElement`
+
+<p>
+
+**Tipo:** `Element`<br />
+<Since v="3.6.0" />
+</p>
+
+El elemento que desencadenó esta navegación, si lo hay. Este elemento estará disponible en los siguientes eventos:
+- [`astro:before-preparation`](#evento-astrobefore-preparation)
+- [`astro:before-swap`](#evento-astrobefore-swap)
+
+### `supportsViewTransitions`
+
+<p>
+
+**Tipo:** `boolean`<br />
+<Since v="3.2.0" />
+</p>
+
+Indica si las transiciones de vista son compatibles y están habilitadas en el navegador actual.
+
+### `transitionEnabledOnThisPage()`
+
+<p>
+
+**Tipo:** `() => boolean`<br />
+<Since v="3.2.0" />
+</p>
+
+Indica si la página actual tiene habilitadas las transiciones de vista para la navegación en el cliente. Esto puede usarse para crear componentes que se comporten de forma diferente cuando se utilizan en páginas con transiciones de vista.
+
+### `swapFunctions`
+
+<p>
+
+**Tipo:** `object`<br />
+<Since v="4.15.0" />
+</p>
+
+Un objeto que contiene las funciones utilitarias usadas para construir la función de intercambio predeterminada de Astro.
+Pueden resultar útiles al [crear una función de intercambio personalizada](/es/guides/view-transitions/#crear-una-función-de-intercambio-personalizada).
+
+`swapFunctions` proporciona los siguientes métodos:
+
+#### `deselectScripts()`
+
+<p>
+
+**Tipo:** `(newDocument: Document) => void`
+</p>
+
+Marca los scripts del nuevo documento que no deben ejecutarse. Esos scripts ya están en el documento actual y no están marcados para volver a ejecutarse mediante [`data-astro-rerun`](/es/guides/view-transitions/#data-astro-rerun).
+
+#### `swapRootAttributes()`
+
+<p>
+
+**Tipo:** `(newDocument: Document) => void`
+</p>
+
+Intercambia los atributos entre las raíces de los documentos, como el atributo `lang`. Esto también incluye atributos internos inyectados por Astro como `data-astro-transition`, que pone la dirección de la transición a disposición de las reglas CSS generadas por Astro.
+
+Al crear una función de intercambio personalizada, es importante llamar a esta función para no romper las animaciones de las transiciones de vista.
+
+#### `swapHeadElements()`
+
+<p>
+
+**Tipo:** `(newDocument: Document) => void`
+</p>
+
+Elimina del `<head>` del documento actual todos los elementos que no persisten en el nuevo documento. Luego añade todos los elementos nuevos del `<head>` del nuevo documento al `<head>` del documento actual.
+
+#### `saveFocus()`
+
+<p>
+
+**Tipo:** `() => () => void`
+</p>
+
+Guarda el elemento que tiene el foco en la página actual y devuelve una función que, al llamarse, devuelve el foco a ese elemento si este persistió.
+
+
+#### `swapBodyElement()`
+
+<p>
+
+**Tipo:** `(newBody: Element, oldBody: Element) => void`
+</p>
+
+Reemplaza el cuerpo antiguo por el nuevo cuerpo. Luego recorre todos los elementos del cuerpo antiguo que deben persistir y tienen un elemento coincidente en el nuevo cuerpo, y vuelve a colocar el elemento antiguo en su lugar.
+
+## Tipos de `astro:transitions/client`
+
+```ts
+import type {
+  Direction,
+  Fallback,
+  NavigationTypeString,
+  Options,
+  TransitionBeforePreparationEvent,
+  TransitionBeforeSwapEvent,
+} from 'astro:transitions/client';
+```
+
+### `Direction`
+
+<p>
+
+**Tipo:** `'forward' | 'back'`<br />
+<Since v="3.2.0" />
+</p>
+
+Una unión de direcciones de animación:
+- `forward`: navegar a la siguiente página del historial o a una página nueva.
+- `back`: navegar a la página anterior del historial.
+
+### `Fallback`
+
+<p>
+
+**Tipo:** `'none' | 'animate' | 'swap'`<br />
+<Since v="3.2.0" />
+</p>
+
+Una unión de estrategias de respaldo para usar en navegadores que no admiten transiciones de vista:
+- `animate`: Astro simulará las transiciones de vista usando atributos personalizados antes de actualizar el contenido de la página.
+- `swap`: Astro no intentará animar la página. En su lugar, la página antigua será reemplazada inmediatamente por la nueva.
+- `none`: Astro no realizará ninguna transición de página animada. En su lugar, obtendrás una navegación de página completa en navegadores no compatibles.
+
+<ReadMore>Aprende más sobre [controlar la estrategia de respaldo](/es/guides/view-transitions/#control-de-respaldo) con `ClientRouter`.</ReadMore>
+
+### `NavigationTypeString`
+
+<p>
+
+**Tipo:** `'push' | 'replace' | 'traverse'`<br />
+<Since v="3.6.0" />
+</p>
+
+Una unión de eventos de navegación del historial admitidos.
+
+### `TransitionBeforePreparationEvent`
+
+<p>
+
+**Tipo:** `Event`<br />
+<Since v="3.6.0" />
+</p>
+
+Representa un [evento `astro:before-preparation`](#evento-astrobefore-preparation). Esto puede ser útil para tipar el evento recibido por un listener:
+
+```astro title="src/pages/index.astro" "TransitionBeforePreparationEvent"
+---
+---
+
+<script>
+  import type { TransitionBeforePreparationEvent } from "astro:transitions/client";
+
+  function listener(event: TransitionBeforePreparationEvent) {
+    /* haz algo */
+  }
+
+  document.addEventListener("astro:before-preparation", listener);
+</script>
+```
+
+### `TransitionBeforeSwapEvent`
+
+<p>
+
+**Tipo:** `Event`<br />
+<Since v="3.6.0" />
+</p>
+
+Representa un [evento `astro:before-swap`](#evento-astrobefore-swap). Esto puede ser útil para tipar el evento recibido por un listener:
+
+```astro title="src/pages/index.astro" "TransitionBeforeSwapEvent"
+---
+---
+
+<script>
+  import type { TransitionBeforeSwapEvent } from "astro:transitions/client";
+
+  function listener(event: TransitionBeforeSwapEvent) {
+    /* haz algo */
+  }
+
+  document.addEventListener("astro:before-swap", listener);
+</script>
+```
+
+## Eventos del ciclo de vida
+
+### Evento `astro:before-preparation`
+
+<p>
+
+**Tipo:** [`TransitionBeforePreparationEvent`](#transitionbeforepreparationevent)<br />
+<Since v="3.6.0" />
+</p>
+
+Un evento emitido al comienzo de una navegación con el enrutador de transiciones de vista. Este evento ocurre antes de que se realice cualquier solicitud y de que cambie cualquier estado del navegador.
+
+Este evento tiene los siguientes atributos:
+- [`info`](#info)
+- [`sourceElement`](#sourceelement)
+- [`navigationType`](#navigationtype)
+- [`direction`](#direction-1)
+- [`from`](#from)
+- [`to`](#to)
+- [`formData`](#formdata)
+- [`loader()`](#loader)
+
+<ReadMore>Lee más sobre cómo usar este evento en la [guía de transiciones de vista](/es/guides/view-transitions/#astrobefore-preparation).</ReadMore>
+
+### Evento `astro:after-preparation`
+
+<p>
+
+**Tipo:** `Event`<br />
+<Since v="3.6.0" />
+</p>
+
+Un evento emitido después de que se carga la siguiente página en una navegación con el enrutador de transiciones de vista.
+
+Este evento no tiene atributos.
+
+<ReadMore>Lee más sobre cómo usar este evento en la [guía de transiciones de vista](/es/guides/view-transitions/#astroafter-preparation).</ReadMore>
+
+### Evento `astro:before-swap`
+
+<p>
+
+**Tipo:** [`TransitionBeforeSwapEvent`](#transitionbeforeswapevent)<br />
+<Since v="3.6.0" />
+</p>
+
+Un evento emitido después de que la siguiente página se analiza, se prepara y se vincula a un documento como preparación para la transición, pero antes de que se intercambie cualquier contenido entre los documentos.
+
+Este evento no se puede cancelar. Llamar a `preventDefault()` no tiene ningún efecto.
+
+Este evento tiene los siguientes atributos:
+- [`info`](#info)
+- [`sourceElement`](#sourceelement)
+- [`navigationType`](#navigationtype)
+- [`direction`](#direction-1)
+- [`from`](#from)
+- [`to`](#to)
+- [`viewTransition`](#viewtransition)
+- [`swap()`](#swap)
+
+<ReadMore>Lee más sobre cómo usar este evento en la [guía de transiciones de vista](/es/guides/view-transitions/#astrobefore-swap).</ReadMore>
+
+### Evento `astro:after-swap`
+
+<p>
+
+**Tipo:** `Event`
+</p>
+
+Un evento emitido después de que se ha intercambiado el contenido de la página, pero antes de que termine la transición de vista.
+
+La entrada del historial y la posición de desplazamiento ya se han actualizado cuando se dispara este evento.
+
+### Evento `astro:page-load`
+
+<p>
+
+**Tipo:** `Event`
+</p>
+
+Un evento emitido después de que una página termina de cargarse, ya sea desde una navegación con transiciones de vista o de forma nativa en el navegador.
+
+Cuando las transiciones de vista están habilitadas en la página, el código que normalmente se ejecutaría en `DOMContentLoaded` debe cambiarse para ejecutarse en este evento.
+
+### Atributos de los eventos del ciclo de vida
+
+<p><Since v="3.6.0" /></p>
+
+Los siguientes atributos son comunes a los eventos [`astro:before-preparation`](#evento-astrobefore-preparation) y [`astro:before-swap`](#evento-astrobefore-swap), salvo algunos que solo están disponibles en uno u otro.
+
+#### `info`
+
+<p>
+
+**Tipo:** `any`
+</p>
+
+Datos arbitrarios definidos durante la navegación.
+
+Es el valor literal pasado en la [opción `info`](#opción-info) de la [función `navigate()`](#navigate).
+
+#### `sourceElement`
+
+<p>
+
+**Tipo:** `Element | undefined`
+</p>
+
+El elemento que desencadenó la navegación. Puede ser, por ejemplo, un elemento `<a>` sobre el que se hizo clic.
+
+Al usar la [función `navigate()`](#navigate), será el elemento especificado en la llamada.
+
+#### `newDocument`
+
+<p>
+
+**Tipo:** `Document`
+</p>
+
+El documento de la siguiente página en la navegación. El contenido de este documento reemplazará al contenido del documento actual.
+
+#### `navigationType`
+
+<p>
+
+**Tipo:** [`NavigationTypeString`](#navigationtypestring)
+</p>
+
+El tipo de navegación en el historial que está ocurriendo.
+- `push`: se está creando un nuevo `NavigationHistoryEntry` para la nueva página.
+- `replace`: el `NavigationHistoryEntry` actual se está reemplazando por una entrada para la nueva página.
+- `traverse`: no se crea ningún `NavigationHistoryEntry`. La posición en el historial está cambiando. La dirección del recorrido se indica en el [atributo `direction`](#direction-1).
+
+#### `direction`
+
+<p>
+
+**Tipo:** `string`
+</p>
+
+La dirección de la transición:
+* En un [evento `astro:before-preparation`](#evento-astrobefore-preparation), se puede usar para definir direcciones personalizadas. La propiedad es de escritura y acepta cualquier cadena de texto.
+* En un [evento `astro:before-swap`](#evento-astrobefore-swap), se puede usar para obtener la dirección de la transición. La propiedad es de solo lectura y su valor puede ser una [`Direction`](#direction) predefinida o cualquier cadena de texto que haya establecido un listener del evento `astro:before-preparation`.
+
+#### `from`
+
+<p>
+
+**Tipo:** `URL`
+</p>
+
+La URL de la página que inicia la navegación.
+
+#### `to`
+
+<p>
+
+**Tipo:** `URL`
+</p>
+
+La URL de la página hacia la que se navega. Esta propiedad se puede modificar; el valor al final del ciclo de vida se usará en el `NavigationHistoryEntry` de la siguiente página.
+
+#### `formData`
+
+<p>
+
+**Tipo:** `FormData | undefined`<br />
+**Disponible en:** [evento `astro:before-preparation`](#evento-astrobefore-preparation)
+</p>
+
+Cuando se establece, se enviará una solicitud `POST` a la [URL `to`](#to) con el objeto `FormData` proporcionado como contenido, en lugar de la solicitud `GET` normal.
+
+Al enviar un formulario HTML con transiciones de vista habilitadas, este campo se establece automáticamente con los datos del formulario. Al usar la [función `navigate()`](#navigate), este valor es el mismo que se pasó en las opciones.
+
+#### `loader()`
+
+<p>
+
+**Tipo:** `() => Promise<void>`<br />
+**Disponible en:** [evento `astro:before-preparation`](#evento-astrobefore-preparation)
+</p>
+
+Implementación de la siguiente fase de la navegación (cargar la siguiente página). Esta implementación se puede sobrescribir para añadir comportamiento adicional.
+
+#### `viewTransition`
+
+<p>
+
+**Tipo:** [`ViewTransition`](https://developer.mozilla.org/en-US/docs/Web/API/ViewTransition)<br />
+**Disponible en:** [evento `astro:before-swap`](#evento-astrobefore-swap)
+</p>
+
+El objeto de transición de vista usado en esta navegación. En los navegadores que no admiten la [API de View Transitions](https://developer.mozilla.org/en-US/docs/Web/API/View_Transitions_API), es un objeto que implementa la misma API por comodidad, pero sin la integración con el DOM.
+
+#### `swap()`
+
+<p>
+
+**Tipo:** `() => void`<br />
+**Disponible en:** [evento `astro:before-swap`](#evento-astrobefore-swap)
+</p>
+
+Llama a la lógica predeterminada de intercambio de documentos. De forma predeterminada, esta implementación llamará a las siguientes funciones en orden:
+
+1. [`deselectScripts()`](#deselectscripts)
+2. [`swapRootAttributes()`](#swaprootattributes)
+3. [`swapHeadElements()`](#swapheadelements)
+4. [`saveFocus()`](#savefocus)
+5. [`swapBodyElement()`](#swapbodyelement)
+
+<ReadMore>Lee más sobre [crear una función de intercambio personalizada](/es/guides/view-transitions/#crear-una-función-de-intercambio-personalizada) en la guía de transiciones de vista.</ReadMore>
