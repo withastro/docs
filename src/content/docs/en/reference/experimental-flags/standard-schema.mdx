@@ -1,0 +1,301 @@
+---
+title: Experimental Standard Schema support
+sidebar:
+  label: Standard Schema
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 4
+i18nReady: true
+---
+
+import Since from '~/components/Since.astro';
+import ReadMore from '~/components/ReadMore.astro';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+
+<p>
+
+**Type:** `boolean`<br />
+**Default:** `false`<br />
+<Since v="7.7.0" />
+</p>
+
+This flag lets you validate [content collections](/en/guides/content-collections/) and [JSON action inputs](#json-actions) with any library that implements [Standard Schema](https://standardschema.dev/), a common interface for JavaScript and TypeScript validators. For example, you can reuse [Valibot](https://valibot.dev/) or [ArkType](https://arktype.io/) schemas from elsewhere in your project.
+
+Existing Zod 4 schemas, including those you define with [`astro/zod`](/en/reference/modules/astro-zod/), work with or without this flag. You can try another validator one collection or action at a time.
+
+## Enable the feature
+
+Set `experimental.standardSchema` to `true` in your Astro config:
+
+```js title="astro.config.mjs" ins={5}
+import { defineConfig } from 'astro/config';
+
+export default defineConfig({
+  experimental: {
+    standardSchema: true,
+  },
+});
+```
+
+Astro checks this flag at runtime. With the flag off, Astro throws `StandardSchemaNotEnabled` if you:
+
+- Use a validator other than Zod 4 in a collection, loader, or JSON action.
+- Import the [content field helpers](#images-and-references) from `astro/content/fields`, even with Zod 4.
+
+To follow the examples on this page, install Valibot:
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```sh
+  npm install valibot
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```sh
+  pnpm add valibot
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```sh
+  yarn add valibot
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+## Content collections
+
+Set the `schema` option on [`defineCollection()`](/en/reference/modules/astro-content/#definecollection) in `src/content.config.ts` for build-time collections, or on [`defineLiveCollection()`](/en/reference/modules/astro-content/#definelivecollection) in `src/live.config.ts` for live collections.
+
+Astro validates each entry and infers the type of `entry.data` from the schema's output, including any transformations. For live collections, Astro validates the data when you query the collection.
+
+### Images and references
+
+For build-time collections, import [`experimental_image()`](#experimental_image) and [`experimental_reference()`](#experimental_reference) from `astro/content/fields` and call them in your validator's transforms. Both helpers run synchronously.
+
+The following example imports the helpers as `image` and `reference` and uses them in a Valibot schema for a blog post's frontmatter:
+
+```ts title="src/content.config.ts" {2-5,18-19}
+import { defineCollection } from 'astro:content';
+import {
+  experimental_image as image,
+  experimental_reference as reference,
+} from 'astro/content/fields';
+import { glob } from 'astro/loaders';
+import * as v from 'valibot';
+
+const authors = defineCollection({
+  loader: glob({ pattern: '**/*.json', base: './src/authors' }),
+  schema: v.object({ name: v.string() }),
+});
+
+const blog = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/blog' }),
+  schema: v.object({
+    title: v.string(),
+    cover: v.pipe(v.string(), v.transform(image)),
+    author: v.pipe(v.string(), v.transform((id) => reference('authors', id))),
+  }),
+});
+
+export const collections = { authors, blog };
+```
+
+This post uses a cover image in the same directory and references the author in `src/authors/ada.json`:
+
+```md title="src/blog/first-post.md"
+---
+title: My first post
+cover: ./cover.png
+author: ada
+---
+```
+
+#### `experimental_image()`
+
+<p>
+
+**Type:** <code>(src: string) => <a href="/en/reference/modules/astro-assets/#imagemetadata">ImageMetadata</a></code><br />
+<Since v="7.7.0" />
+</p>
+
+This helper marks an image path for Astro to resolve **after validation**. For example, Astro resolves `./cover.png` relative to the Markdown file, so it looks for `src/blog/cover.png`.
+
+To mark a cover image in a Zod schema, pass `image` to `.transform()`:
+
+```ts title="src/content.config.ts" {5}
+import { experimental_image as image } from 'astro/content/fields';
+import { z } from 'astro/zod';
+
+const postSchema = z.object({
+  cover: z.string().transform(image),
+});
+```
+
+Although the return type is `ImageMetadata`, you can't check dimensions or format in a schema refinement. Read properties such as `post.data.cover.width` after you query the post.
+
+#### `experimental_reference()`
+
+<p>
+
+**Type:** <code>&lt;C extends <a href="/en/reference/modules/astro-content/#collectionkey">CollectionKey</a>&gt;(collection: C, lookup: string | number | \{ collection: C, id: string \} | \{ collection: C, slug: string \}) => \{ collection: C, id: string \}</code><br />
+<Since v="7.7.0" />
+</p>
+
+This helper creates a reference to an entry in the named collection. Pass a string or numeric ID, an existing reference with an `id`, or a legacy reference with a `slug`. If the reference names a different collection, the helper throws an error.
+
+The following Zod schema turns an author ID into a reference to the `authors` collection:
+
+```ts title="src/content.config.ts" {5}
+import { experimental_reference as reference } from 'astro/content/fields';
+import { z } from 'astro/zod';
+
+const postSchema = z.object({
+  author: z.string().transform((id) => reference('authors', id)),
+});
+```
+
+Astro checks that the referenced entry exists after all loaders finish. For the example post, `post.data.author` is `{ collection: 'authors', id: 'ada' }`. Call [`getEntry(post.data.author)`](/en/reference/modules/astro-content/#getentry) to retrieve the author.
+
+### Loader schemas
+
+A build-time loader can provide a default schema with [`schema`](/en/reference/content-loader-reference/#loaderschema) or return one from [`createSchema()`](/en/reference/content-loader-reference/#loadercreateschema). A `schema` you set on the collection takes precedence.
+
+The second type parameter of `Loader` defaults to Zod 4. To use another validator, pass your schema's type as the second argument. This example adds a default Valibot schema to the [`glob()` loader](/en/reference/content-loader-reference/#glob-loader):
+
+```ts title="src/loaders/authors.ts" {4,10}
+import { glob, type Loader } from 'astro/loaders';
+import * as v from 'valibot';
+
+const schema = v.object({ name: v.string() });
+
+export const authorsLoader = {
+  ...glob({ pattern: '**/*.json', base: './src/authors' }),
+  name: 'authors-loader',
+  schema,
+} satisfies Loader<{}, typeof schema>;
+```
+
+### JSON Schema files for editors
+
+To generate [JSON Schema files for your editor](/en/guides/content-collections/#using-json-schema-files-in-your-editor), Astro requires a schema that also implements [Standard JSON Schema](https://standardschema.dev/json-schema). Without this support, [`astro sync`](/en/reference/cli-reference/#astro-sync) logs a warning and skips `.astro/collections/<name>.schema.json` for that collection. Entry validation and TypeScript inference still work.
+
+For Valibot, install `@valibot/to-json-schema`:
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```sh
+  npm install @valibot/to-json-schema
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```sh
+  pnpm add @valibot/to-json-schema
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```sh
+  yarn add @valibot/to-json-schema
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+Wrap your schema in [`toStandardJsonSchema()`](https://standardschema.dev/json-schema#valibot). For example, the following configuration lets Astro generate `.astro/collections/authors.schema.json`:
+
+```ts title="src/content.config.ts" {1,8}
+import { toStandardJsonSchema } from '@valibot/to-json-schema';
+import { defineCollection } from 'astro:content';
+import { glob } from 'astro/loaders';
+import * as v from 'valibot';
+
+const authors = defineCollection({
+  loader: glob({ pattern: '**/*.json', base: './src/authors' }),
+  schema: toStandardJsonSchema(v.object({ name: v.string() })),
+});
+
+export const collections = { authors };
+```
+
+## Actions
+
+[Astro actions](/en/guides/actions/) accept JSON by default. How you use a validator depends on whether your action accepts JSON or form data.
+
+### JSON actions
+
+Pass a schema to the `input` option of [`defineAction()`](/en/reference/modules/astro-actions/#defineaction). The caller uses the schema's input type, and the handler receives the parsed output. If validation fails, Astro returns an [`ActionInputError`](#action-input-errors) without calling the handler.
+
+For example, this action trims the submitted name and rejects empty names, including those that contain only spaces:
+
+```ts title="src/actions/index.ts" {6}
+import { defineAction } from 'astro:actions';
+import * as v from 'valibot';
+
+export const server = {
+  getGreeting: defineAction({
+    input: v.object({ name: v.pipe(v.string(), v.trim(), v.nonEmpty()) }),
+    handler: ({ name }) => `Hello, ${name}!`,
+  }),
+};
+```
+
+### Form actions
+
+For actions with `accept: 'form'`, the `input` option only accepts Zod 4 schemas, even with the flag enabled. Standard Schema doesn't specify how to convert form fields into the values a schema expects.
+
+To use another validator, omit `input` and validate the submitted `FormData` in your handler. You can read individual fields with `formData.get()` and `formData.getAll()`.
+
+To convert fields based on your schema, install [`@standard-community/standard-form`](https://github.com/standard-community/standard-form):
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```sh
+  npm install @standard-community/standard-form
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```sh
+  pnpm add @standard-community/standard-form
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```sh
+  yarn add @standard-community/standard-form
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+In this example, `parseFormData()` converts the `guests` field from a string to a number before Valibot checks that it's a positive integer:
+
+```ts title="src/actions/index.ts" {14-17}
+import { parseFormData } from '@standard-community/standard-form';
+import { ActionInputError, defineAction } from 'astro:actions';
+import * as v from 'valibot';
+
+const schema = v.object({
+  email: v.pipe(v.string(), v.email()),
+  guests: v.pipe(v.number(), v.integer(), v.minValue(1)),
+});
+
+export const server = {
+  rsvp: defineAction({
+    accept: 'form',
+    handler: async (formData) => {
+      const result = await parseFormData(schema, formData);
+      if (result.issues) {
+        throw new ActionInputError(result.issues);
+      }
+      return result.value;
+    },
+  }),
+};
+```
+
+### Action input errors
+
+When you validate data in a handler, throw `new ActionInputError(result.issues)` with the issues from your validator. The caller can use [`isInputError(error)`](/en/reference/modules/astro-actions/#isinputerror) to handle these errors the same way as JSON input errors:
+
+- `error.fields` groups messages by top-level field name. For example, `error.fields.guests` contains the messages for an invalid guest count.
+- `error.issues` includes all validation issues, even those without a field path. Astro reports issues from validators other than Zod with the code `'custom'`.
+
+---
+
+<ReadMore>Share your feedback on this feature in the [Standard Schema RFC](https://github.com/withastro/roadmap/pull/1438).</ReadMore>
