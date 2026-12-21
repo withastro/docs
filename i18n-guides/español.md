@@ -31,7 +31,7 @@ El glosario recoge las traducciones acordadas y los términos que se mantienen e
 
 ### 🔄️ Términos que no se traducen
 
-Los nombres de tecnologías, lenguajes, bibliotecas y frameworks no se traducen (p. ej., Markdown, TypeScript, React, Svelte). Tampoco se traducen los nombres de API, componentes, propiedades y comandos (p. ej., `getStaticPaths()`, `<Fragment>`, `astro build`).
+Los nombres de tecnologías, lenguajes, bibliotecas, frameworks y API web no se traducen (p. ej., Markdown, TypeScript, React, Svelte, History API, Navigation API). Tampoco se traducen los nombres de API, componentes, propiedades y comandos (p. ej., `getStaticPaths()`, `<Fragment>`, `astro build`).
 
 #### Conceptos de Astro y de desarrollo web
 
@@ -50,6 +50,7 @@ Los nombres de tecnologías, lenguajes, bibliotecas y frameworks no se traducen 
 | runtime | Al hacer referencia a un entorno de ejecución concreto (p. ej., el runtime de Node.js). | Es el término de uso predominante. En otros contextos, usa "tiempo de ejecución". |
 | serverless | Siempre. | Es el término de uso predominante. |
 | handler | Siempre. | Es el término habitual en desarrollo web (p. ej., event handler, route handler). "Manejador" suena poco natural. |
+| View Transitions | Siempre. | Es el nombre reconocido de la API web y de la funcionalidad en Astro; los lectores lo identifican directamente en inglés. |
 
 ### 🔤 Traducciones habituales
 
@@ -63,11 +64,10 @@ Los nombres de tecnologías, lenguajes, bibliotecas y frameworks no se traducen 
 | Content collections | colecciones de contenido | En minúscula dentro de una frase. |
 | Content Layer | capa de contenido | |
 | On-demand rendering | renderizado bajo demanda | |
-| to prerender / prerendered | prerenderizar / prerenderizado | Es la forma de uso predominante. |
+| to prerender / prerendered | prerrenderizar / prerrenderizado | Según la RAE/FundéuRAE, se duplica la "r" tras el prefijo "pre-" sin guion (en páginas antiguas del repositorio aún aparece con una sola "r"). |
 | Server-side rendering (SSR) | renderizado en el servidor (SSR) | |
 | Client-side | en el cliente | |
 | Hydration | hidratación | |
-| View transitions | transiciones de vista | |
 | Routing | enrutamiento | |
 | Adapter | adaptador | |
 | Integration | integración | |
@@ -122,9 +122,11 @@ Excepción acordada en revisión: los títulos de sección de recursos se escrib
 
 Los títulos del inglés en gerundio ("Fetching data") admiten en español tanto el gerundio ("Obteniendo datos") como el sustantivo ("Obtención de datos"). Usa la misma forma en todos los títulos de una página.
 
-### Abreviaturas
+### Abreviaturas y siglas
 
-Traduce `e.g.` como `p. ej.,` (con un espacio entre `p.` y `ej.`, y seguido de coma). Traduce `i.e.` como `es decir,`.
+- Traduce `e.g.` como `p. ej.,` (con un espacio entre `p.` y `ej.`, y seguido de coma). Traduce `i.e.` como `es decir,`.
+- En español, las siglas adoptan el género del sustantivo núcleo en español (o del sustantivo implícito habitual): **la CLI** (*interfaz* de línea de comandos), **la API**, **la UI**, **la URL** (*dirección* URL), **el CMS** (*sistema* de gestión de contenidos).
+- Las siglas son invariables en plural (no añaden `-s`): **las API**, **las URL**, **las SPA**, **las MPA**.
 
 ### Comillas
 
