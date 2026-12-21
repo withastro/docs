@@ -1,0 +1,270 @@
+---
+title: Almacenamiento en caché de rutas
+description: Una introducción al almacenamiento en caché con Astro.
+i18nReady: true
+---
+import Since from '~/components/Since.astro'
+import ReadMore from '~/components/ReadMore.astro'
+
+<p><Since v="7.0.0" /></p>
+
+Astro proporciona una API independiente de la plataforma para almacenar en caché las respuestas de páginas y endpoints [renderizados bajo demanda](/es/guides/on-demand-rendering/). Las directivas de caché establecidas en tus rutas se traducen en los encabezados o el comportamiento en tiempo de ejecución adecuados, según el proveedor de caché que hayas configurado.
+
+El almacenamiento en caché de rutas se basa en la [semántica estándar de caché HTTP](https://developer.mozilla.org/es/docs/Web/HTTP/Guides/Caching), incluidas [`max-age`](https://developer.mozilla.org/es/docs/Web/HTTP/Reference/Headers/Cache-Control#max-age) y [`stale-while-revalidate`](https://developer.mozilla.org/es/docs/Web/HTTP/Reference/Headers/Cache-Control#stale-while-revalidate), con compatibilidad con invalidación basada en etiquetas y en rutas, reglas de ruta a nivel de configuración y proveedores de caché intercambiables que los adaptadores pueden establecer automáticamente.
+
+## Configurar el almacenamiento en caché
+
+El almacenamiento en caché de rutas requiere un proveedor de caché que determine cómo se implementa el almacenamiento en caché en tiempo de ejecución. Hay disponible un [proveedor integrado en memoria](/es/reference/cache-provider-reference/#built-in-memory-cache-provider), y se pueden implementar proveedores personalizados para casos de uso avanzados y entornos de ejecución específicos.
+
+Para activar esta funcionalidad, establece un [proveedor de caché](/es/reference/cache-provider-reference/) en tu configuración de Astro:
+
+```js title="astro.config.mjs" {6-8} "memoryCache"
+import { defineConfig, memoryCache } from 'astro/config';
+import node from '@astrojs/node';
+
+export default defineConfig({
+  adapter: node({ mode: 'standalone' }),
+  cache: {
+    provider: memoryCache(),
+  },
+});
+```
+
+A continuación, puedes usar [`Astro.cache`](/es/reference/api-reference/#cache) en tus páginas `.astro` (o `context.cache` en endpoints de servidor y middleware) para controlar el almacenamiento en caché por solicitud. También se pueden definir valores por defecto de caché para grupos de rutas de forma declarativa en tu configuración mediante [`routeRules`](#reglas-de-ruta).
+
+Si despliegas en Netlify, Vercel o Cloudflare, puedes usar el [proveedor de caché de CDN](#proveedores-de-caché-de-los-adaptadores) experimental de sus respectivos adaptadores en lugar del proveedor en memoria.
+
+## Proveedores de caché de los adaptadores
+
+Los adaptadores oficiales de Astro para Netlify, Vercel y Cloudflare ofrecen cada uno un proveedor de caché de CDN experimental que asigna las directivas de caché a los encabezados de caché nativos de la plataforma y a su API de invalidación. En lugar de almacenar las respuestas en memoria, estos envían tus directivas de caché a la red perimetral (edge) del host, y los aciertos de caché se sirven directamente desde la CDN sin invocar la función de tu servidor.
+
+Durante la fase experimental, estos proveedores deben activarse manualmente, como se muestra a continuación. En una versión futura, sus adaptadores los activarán automáticamente.
+
+Cada proveedor etiqueta automáticamente las respuestas almacenadas en caché con la ruta de la solicitud, por lo que [`cache.invalidate({ path })`](/es/reference/api-reference/#cacheinvalidate) funciona en plataformas que solo admiten purgas basadas en etiquetas.
+
+### Netlify
+
+<p>
+
+<Since pkg="@astrojs/netlify" v="8.0.0" />
+</p>
+
+Importa `cacheNetlify()` desde `@astrojs/netlify/cache` y establécelo como tu proveedor de caché:
+
+```js title="astro.config.mjs" ins={3, 7-9}
+import { defineConfig } from 'astro/config';
+import netlify from '@astrojs/netlify';
+import { cacheNetlify } from '@astrojs/netlify/cache';
+
+export default defineConfig({
+  adapter: netlify(),
+  cache: {
+    provider: cacheNetlify(),
+  },
+});
+```
+
+El proveedor establece los encabezados `Netlify-CDN-Cache-Control` y `Netlify-Cache-Tag`. Las respuestas almacenadas en caché usan la [caché duradera](https://docs.netlify.com/platform/caching/#durable-directive) de Netlify, por lo que se comparten entre todos los nodos de borde, lo que reduce las invocaciones de funciones. Se admiten tanto la invalidación basada en etiquetas como la basada en rutas.
+
+### Vercel
+
+<p>
+
+<Since pkg="@astrojs/vercel" v="11.0.0" />
+</p>
+
+Importa `cacheVercel()` desde `@astrojs/vercel/cache` y establécelo como tu proveedor de caché:
+
+```js title="astro.config.mjs" ins={3, 7-9}
+import { defineConfig } from 'astro/config';
+import vercel from '@astrojs/vercel';
+import { cacheVercel } from '@astrojs/vercel/cache';
+
+export default defineConfig({
+  adapter: vercel(),
+  cache: {
+    provider: cacheVercel(),
+  },
+});
+```
+
+El proveedor establece los encabezados `Vercel-CDN-Cache-Control` y `Vercel-Cache-Tag`. Se admiten tanto la invalidación basada en etiquetas como la basada en rutas. La invalidación por etiquetas es una invalidación suave: las respuestas almacenadas en caché se marcan como obsoletas y se revalidan en segundo plano mediante stale-while-revalidate.
+
+### Cloudflare
+
+<p>
+
+<Since pkg="@astrojs/cloudflare" v="14.0.0" />
+</p>
+
+Importa `cacheCloudflare()` desde `@astrojs/cloudflare/cache` y establécelo como tu proveedor de caché:
+
+```js title="astro.config.mjs" ins={3, 7-9}
+import { defineConfig } from 'astro/config';
+import cloudflare from '@astrojs/cloudflare';
+import { cacheCloudflare } from '@astrojs/cloudflare/cache';
+
+export default defineConfig({
+  adapter: cloudflare(),
+  cache: {
+    provider: cacheCloudflare(),
+  },
+});
+```
+
+El proveedor establece los encabezados `Cloudflare-CDN-Cache-Control` y `Cache-Tag`. Se admiten tanto la invalidación basada en etiquetas como la basada en rutas.
+
+El adaptador activa la [Workers Cache](https://developers.cloudflare.com/workers/cache/) de Cloudflare con la configuración por defecto cuando se usa un proveedor de caché de Cloudflare. Puedes [cambiar la configuración](https://developers.cloudflare.com/workers/cache/configuration/) si es necesario, por ejemplo, si quieres conservar la caché cuando despliegues una nueva versión del sitio.
+
+## Interacción con la caché
+
+El [objeto `cache`](/es/reference/api-reference/#cache) proporciona métodos para establecer opciones de caché, invalidar entradas y comprobar el estado actual de la caché. Este objeto está disponible en tus páginas `.astro` como `Astro.cache`, y en endpoints de servidor y middleware como `context.cache`.
+
+<ReadMore>Consulta la [referencia de la API de Cache](/es/reference/api-reference/#cache) para más detalles.</ReadMore>
+
+### Comprobar si el almacenamiento en caché está activado
+
+El almacenamiento en caché solo está activo cuando hay un proveedor de caché configurado y tu sitio se ejecuta en producción. Para ejecutar tu lógica de caché solo en ese caso, comprueba primero [`cache.enabled`](/es/reference/api-reference/#cacheenabled).
+
+El siguiente ejemplo obtiene las etiquetas de un producto y almacena en caché la página solo cuando el almacenamiento en caché está activado:
+
+```astro title="src/pages/products/[id].astro" "Astro.cache.enabled"
+---
+export const prerender = false; // No es necesario en el modo 'server'
+
+if (Astro.cache.enabled) {
+  const tags = await getProductTags(Astro.params.id);
+  Astro.cache.set({ maxAge: 3600, tags });
+}
+---
+```
+
+### Establecer opciones de caché
+
+Llama a [`cache.set()`](/es/reference/api-reference/#cacheset) con un objeto de opciones para activar el almacenamiento en caché de la respuesta actual.
+
+El siguiente ejemplo almacena en caché una página durante 2 minutos, sirve contenido obsoleto durante 1 minuto mientras revalida y etiqueta la respuesta para una invalidación dirigida:
+
+```astro title="src/pages/index.astro" {4-8}
+---
+export const prerender = false; // No es necesario en el modo 'server'
+
+Astro.cache.set({
+  maxAge: 120,
+  swr: 60,
+  tags: ['home'],
+});
+---
+
+<html><body>Página en caché</body></html>
+```
+
+En endpoints de servidor y middleware, usa `context.cache`:
+
+```ts title="src/pages/api/data.ts" {4-7}
+export const prerender = false; // No es necesario en el modo 'server'
+
+export function GET(context) {
+  context.cache.set({
+    maxAge: 300,
+    tags: ['api', 'data'],
+  });
+  return Response.json({ ok: true });
+}
+```
+
+### Excluir del almacenamiento en caché
+
+Llama a [`cache.set()`](/es/reference/api-reference/#cacheset) con `false` para excluir explícitamente una solicitud del almacenamiento en caché. Es útil cuando una [regla de ruta](#reglas-de-ruta) coincidente almacenaría en caché la respuesta de otro modo:
+
+```astro title="src/pages/dashboard.astro"
+---
+export const prerender = false; // No es necesario en el modo 'server'
+
+if (isPersonalized) {
+  Astro.cache.set(false);
+}
+---
+```
+
+### Leer el estado de la caché
+
+Puedes acceder a las opciones de caché acumuladas actualmente mediante [`cache.options`](/es/reference/api-reference/#cacheoptions). Es útil para depurar o cuando quieres modificar el almacenamiento en caché de forma condicional según el estado actual:
+
+```ts title="src/pages/api/debug.ts"
+export const prerender = false; // No es necesario en el modo 'server'
+
+export function GET(context) {
+  const { maxAge, swr, tags } = context.cache.options;
+  /* ... */
+}
+```
+
+### Invalidar entradas de caché
+
+Puedes purgar entradas almacenadas en caché por etiqueta o por ruta usando [`cache.invalidate()`](/es/reference/api-reference/#cacheinvalidate). Es útil para limpiar de forma programática el contenido almacenado en caché cuando queda obsoleto, por ejemplo tras una actualización de contenido o una acción del usuario.
+
+El siguiente ejemplo crea una ruta de API que invalida por etiqueta y por ruta:
+
+```ts title="src/pages/api/revalidate.ts"
+export const prerender = false; // No es necesario en el modo 'server'
+
+export async function POST(context) {
+  // Invalida todas las entradas con la etiqueta 'data'
+  await context.cache.invalidate({ tags: ['data'] });
+
+  // Invalida una ruta específica
+  await context.cache.invalidate({ path: '/api/data' });
+
+  return Response.json({ purged: true });
+}
+```
+
+La invalidación basada en etiquetas elimina todas las entradas almacenadas en caché cuyas etiquetas incluyan cualquiera de las etiquetas proporcionadas. La invalidación basada en rutas solo admite coincidencia exacta (sin patrones [glob](/es/guides/imports/#patrones-glob) ni comodines).
+
+## Comportamiento de fusión
+
+Varias llamadas a [`cache.set()`](/es/reference/api-reference/#cacheset) dentro de una misma solicitud se fusionan según las siguientes reglas:
+
+- **Valores escalares** (`maxAge`, `swr`, `etag`): gana la última escritura
+- **`lastModified`**: gana la fecha más reciente
+- **`tags`**: se acumulan en todas las llamadas
+
+El middleware, las plantillas, los cargadores de contenido y el código de la página pueden aportar directivas de caché de forma independiente.
+
+## Comportamiento en modo de desarrollo
+
+En modo de desarrollo, la API de caché está disponible para que el código de tus rutas no necesite comprobaciones condicionales, pero no se realiza ningún almacenamiento en caché real. [`cache.enabled`](/es/reference/api-reference/#cacheenabled) es `false`, y [`cache.set()`](/es/reference/api-reference/#cacheset) y [`cache.invalidate()`](/es/reference/api-reference/#cacheinvalidate) no hacen nada. Para probar tu almacenamiento en caché de forma local, compila y luego previsualiza tu sitio.
+
+## Reglas de ruta
+
+Las reglas de ruta te permiten definir de forma declarativa en tu configuración el comportamiento de almacenamiento en caché de grupos de rutas. Es útil para aplicar el almacenamiento en caché a grandes grupos de rutas a la vez.
+
+El siguiente ejemplo almacena en caché todas las rutas de API con stale-while-revalidate, las páginas de productos con una ventana de frescura de 1 hora y las entradas del blog durante 5 minutos:
+
+```js title="astro.config.mjs" {9-13}
+import { defineConfig, memoryCache } from 'astro/config';
+import node from '@astrojs/node';
+
+export default defineConfig({
+  adapter: node({ mode: 'standalone' }),
+  cache: {
+    provider: memoryCache(),
+  },
+  routeRules: {
+    '/api/[...path]': { swr: 600 },
+    '/products/[...slug]': { maxAge: 3600, tags: ['products'] },
+    '/blog/[...slug]': { maxAge: 300, swr: 60 },
+  },
+});
+```
+
+Se admiten los siguientes patrones de ruta:
+
+- **Rutas estáticas**: `/about`, `/api/health`
+- **Parámetros dinámicos**: `/products/[id]`, `/blog/[slug]`
+- **Parámetros rest**: `/docs/[...path]`
+
+Los patrones usan la misma sintaxis, coincidencia y reglas de prioridad que el [enrutamiento basado en archivos](/es/guides/routing/#orden-de-prioridad-de-las-rutas) de Astro, por lo que los patrones más específicos tienen prioridad. No se admiten comodines glob como `*`; usa un parámetro `[...rest]` para que coincida con un grupo de rutas (por ejemplo, `/api/[...path]` para que coincida con todo lo que haya bajo `/api`).
+
+Las llamadas a [`cache.set()`](/es/reference/api-reference/#cacheset) por ruta se fusionan con las reglas de ruta a nivel de configuración. El código de la ruta puede sobrescribir o ampliar los valores por defecto establecidos en la configuración. Por ejemplo, una regla de ruta puede establecer un `maxAge` por defecto para todas las páginas de producto, pero las páginas individuales pueden llamar a `cache.set()` para personalizar o desactivar el almacenamiento en caché según sea necesario.
