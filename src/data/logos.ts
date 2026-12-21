@@ -85,6 +85,7 @@ export const logos = LogoCheck({
 	neon: { file: 'neon.svg', padding: '.2em' },
 	netlify: { file: 'netlify.svg', padding: '.1625em' },
 	nextjs: { file: 'nextjs.svg', padding: '.125em' },
+	nocthost: { file: 'nocthost.svg', padding: '.15em' },
 	node: { file: 'node.svg', padding: '.1875em' },
 	nuxtjs: { file: 'nuxtjs.svg', padding: '.25em' },
 	optimizely: { file: 'optimizely.svg', padding: '.2em' },
