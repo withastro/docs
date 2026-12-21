@@ -30,7 +30,7 @@ export default defineConfig({
 });
 ```
 
-그런 다음 `.astro` 페이지에서는 [`Astro.cache`](/ko/reference/api-reference/#cache)를, API 라우트 및 미들웨어에서는 `context.cache`를 사용하여 요청별로 캐싱을 제어할 수 있습니다. 특정 라우트 그룹에 대한 캐시 기본값은 [`routeRules`](#라우트-규칙) 옵션을 사용하여 설정 파일에서 선언적으로 정의할 수도 있습니다.
+그런 다음 `.astro` 페이지에서는 [`Astro.cache`](/ko/reference/api-reference/#cache)를, 서버 엔드포인트 및 미들웨어에서는 `context.cache`를 사용하여 요청별로 캐싱을 제어할 수 있습니다. 특정 라우트 그룹에 대한 캐시 기본값은 [`routeRules`](#라우트-규칙) 옵션을 사용하여 설정 파일에서 선언적으로 정의할 수도 있습니다.
 
 Netlify, Vercel, 또는 Cloudflare 환경에 배포하는 경우, 인메모리 프로바이더 대신 각 어댑터가 제공하는 실험적 단계의 [CDN 캐시 프로바이더](#어댑터-캐시-프로바이더)를 사용할 수 있습니다.
 
@@ -118,16 +118,20 @@ Cloudflare 캐시 프로바이더를 사용하는 경우, 이 어댑터는 기�
 
 ## 캐시와 상호작용하기
 
-[`cache` 객체](/ko/reference/api-reference/#cache)는 캐시 옵션 설정, 캐시 항목 무효화, 현재 캐시 상태 확인을 위한 메서드를 제공합니다. 이 객체는 `.astro` 페이지에서 `Astro.cache`로 사용할 수 있으며, API 라우트 및 미들웨어에서는 `context.cache`로 접근할 수 있습니다.
+[`cache` 객체](/ko/reference/api-reference/#cache)는 캐시 옵션 설정, 캐시 항목 무효화, 현재 캐시 상태 확인을 위한 메서드를 제공합니다. 이 객체는 `.astro` 페이지에서 `Astro.cache`로 사용할 수 있으며, 서버 엔드포인트 및 미들웨어에서는 `context.cache`로 접근할 수 있습니다.
 
 <ReadMore>자세한 내용은 [캐시 API 참조](/ko/reference/api-reference/#cache)를 확인하세요.</ReadMore>
 
 ### 캐싱 활성화 여부 확인
 
-캐싱이 구성되지 않은 경우, `cache.set()`, `cache.tags`, `cache.options`는 경고를 기록하고 `cache.invalidate()`는 에러를 발생시킵니다. 이를 방지하려면 [`cache.enabled`](/ko/reference/api-reference/#cacheenabled)를 사용하여 조건부 체크 내에 캐싱 로직을 감싸세요. 공급자가 구성되지 않았거나 개발 모드인 경우 값은 항상 `false`입니다.
+캐싱은 캐시 프로바이더가 구성되어 있고 사이트가 프로덕션 환경에서 실행될 때만 활성화됩니다. 이 경우에만 캐싱 로직을 실행하려면 먼저 [`cache.enabled`](/ko/reference/api-reference/#cacheenabled)를 확인하세요.
+
+다음 예시는 상품의 태그를 가져오고 캐싱이 활성화된 경우에만 페이지를 캐싱합니다:
 
 ```astro title="src/pages/products/[id].astro" "Astro.cache.enabled"
 ---
+export const prerender = false; // 'server' 모드에서는 필요하지 않습니다.
+
 if (Astro.cache.enabled) {
   const tags = await getProductTags(Astro.params.id);
   Astro.cache.set({ maxAge: 3600, tags });
@@ -155,9 +159,11 @@ Astro.cache.set({
 <html><body>Cached page</body></html>
 ```
 
-API 라우트 및 미들웨어에서는 `context.cache`를 사용하세요:
+서버 엔드포인트 및 미들웨어에서는 `context.cache`를 사용하세요:
 
-```ts title="src/pages/api/data.ts" {2-5}
+```ts title="src/pages/api/data.ts" {4-7}
+export const prerender = false; // 'server' 모드에서는 필요하지 않습니다.
+
 export function GET(context) {
   context.cache.set({
     maxAge: 300,
@@ -173,6 +179,8 @@ export function GET(context) {
 
 ```astro title="src/pages/dashboard.astro"
 ---
+export const prerender = false; // 'server' 모드에서는 필요하지 않습니다.
+
 if (isPersonalized) {
   Astro.cache.set(false);
 }
@@ -184,7 +192,12 @@ if (isPersonalized) {
 [`cache.options`](/ko/reference/api-reference/#cacheoptions)를 통해 현재까지 누적된 캐시 옵션에 접근할 수 있습니다. 이는 디버깅할 때나, 현재 상태를 기반으로 조건에 따라 캐싱 설정을 변경하고 싶을 때 유용합니다:
 
 ```ts title="src/pages/api/debug.ts"
-const { maxAge, swr, tags } = context.cache.options;
+export const prerender = false; // 'server' 모드에서는 필요하지 않습니다.
+
+export function GET(context) {
+  const { maxAge, swr, tags } = context.cache.options;
+  /* ... */
+}
 ```
 
 ### 캐시 항목 무효화하기
@@ -194,6 +207,8 @@ const { maxAge, swr, tags } = context.cache.options;
 다음 예시는 태그와 경로를 기준으로 캐시를 무효화하는 API 라우트를 생성하는 방법을 보여줍니다:
 
 ```ts title="src/pages/api/revalidate.ts"
+export const prerender = false; // 'server' 모드에서는 필요하지 않습니다.
+
 export async function POST(context) {
   // 'data' 태그가 지정된 모든 항목 무효화
   await context.cache.invalidate({ tags: ['data'] });

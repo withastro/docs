@@ -14,7 +14,7 @@ Astro는 v4.15에서 양식 데이터 유효성 검사, 양식 제출에 따른 
 
 ## 사전 준비 사항
 
-- [서버 어댑터](/ko/guides/on-demand-rendering/#서버-어댑터)가 설치된 Astro 프로젝트
+- [요청 시 렌더링](/ko/guides/on-demand-rendering/)을 허용하는 어댑터가 설치된 Astro 프로젝트.
 
 ## 레시피
 
@@ -31,7 +31,7 @@ Astro는 v4.15에서 양식 데이터 유효성 검사, 양식 제출에 따른 
 
     양식을 제출하려면 `<button>` 또는 `<input type="submit">` 요소를 포함해야 합니다.
 
-    ```astro title="src/pages/register.astro"
+    ```astro title="src/pages/register.astro" ins={4-18}
     ---
     ---
     <h1>Register</h1>
@@ -52,14 +52,14 @@ Astro는 v4.15에서 양식 데이터 유효성 검사, 양식 제출에 따른 
     </form>
     ```
 
-3. [검증 속성](https://developer.mozilla.org/en-US/docs/Learn/Forms/Form_validation#using_built-in_form_validation)을 사용하여 JavaScript가 비활성화된 경우에도 작동하는 기본 클라이언트 측 검증을 제공하세요.
+3. [검증 속성](https://developer.mozilla.org/en-US/docs/Learn_web_development/Extensions/Forms/Form_validation#using_built-in_form_validation)을 사용하여 JavaScript가 비활성화된 경우에도 작동하는 기본 클라이언트 측 검증을 제공하세요.
 
     이 예시에서
     - `required`는 필드가 채워질 때까지 양식 제출을 방지합니다.
     - `minlength`는 입력 텍스트에 필요한 최소 길이를 설정합니다.
     - `type="email"`은 유효한 이메일 형식만 허용하는 검증입니다.
 
-    ```astro title="src/pages/register.astro"
+    ```astro title="src/pages/register.astro" ins="required" ins='minlength="6"'
     ---
     ---
     <h1>Register</h1>
@@ -88,7 +88,7 @@ Astro는 v4.15에서 양식 데이터 유효성 검사, 양식 제출에 따른 
 
 4. 양식을 제출하면 브라우저가 페이지를 다시 요청하게 됩니다. 양식 데이터를 URL 매개변수가 아닌 `Request` 본문의 일부로 보내려면 양식의 데이터 전송 `method`를 `POST`로 변경하세요.
 
-    ```astro title="src/pages/register.astro" 'method="POST"'
+    ```astro title="src/pages/register.astro" ins='method="POST"'
     ---
     ---
     <h1>Register</h1>
@@ -109,7 +109,7 @@ Astro는 v4.15에서 양식 데이터 유효성 검사, 양식 제출에 따른 
     </form>
     ```
 
-5.  프런트매터에서 `POST` 메소드를 확인하고 `Astro.request.formData()`를 사용하여 양식 데이터에 액세스합니다. `try ... catch` 블록으로 이를 래핑하여 `POST` 요청이 양식에서 전송되지 않아 `formData`가 유효하지 않은 경우를 처리합니다.
+5. 프런트매터에서 `POST` 메소드를 확인하고 `Astro.request.formData()`를 사용하여 양식 데이터에 액세스합니다. `try ... catch` 블록으로 이를 래핑하여 `POST` 요청이 양식에서 전송되지 않아 `formData`가 유효하지 않은 경우를 처리합니다.
 
     ```astro title="src/pages/register.astro" ins={2-16} "Astro.request.formData()"
     ---
@@ -153,12 +153,12 @@ Astro는 v4.15에서 양식 데이터 유효성 검사, 양식 제출에 따른 
 
     오류 메시지는 `errors` 객체에 저장하고 템플릿에서 액세스하여 클라이언트로 다시 보낼 수 있습니다.
 
-    ```astro title="src/pages/register.astro" ins={7, 14-24, 43, 48, 53}
+    ```astro title="src/pages/register.astro" ins={2-3, 7, 14-29, 43, 48, 53}
     ---
+    import { isRegistered, registerUser } from "../data/users";
+    import { isValidEmail } from "../utils/isValidEmail";
+
     export const prerender = false; // 'server' 모드에서는 필요하지 않습니다.
-    
-    import { isRegistered, registerUser } from "../../data/users"
-    import { isValidEmail } from "../../utils/isValidEmail";
 
     const errors = { username: "", email: "", password: "" };
     if (Astro.request.method === "POST") {
@@ -178,7 +178,7 @@ Astro는 v4.15에서 양식 데이터 유효성 검사, 양식 제출에 따른 
         if (typeof password !== "string" || password.length < 6) {
           errors.password += "Password must be at least 6 characters. ";
         }
-        const hasErrors = Object.values(errors).some(msg => msg)
+        const hasErrors = Object.values(errors).some(msg => msg);
         if (!hasErrors) {
           await registerUser({name, email, password});
           return Astro.redirect("/login");
@@ -194,7 +194,7 @@ Astro는 v4.15에서 양식 데이터 유효성 검사, 양식 제출에 따른 
     <form method="POST">
       <label>
         Username:
-        <input type="text" name="username" />
+        <input type="text" name="username" required />
       </label>
       {errors.username && <p>{errors.username}</p>}
       <label>
@@ -207,7 +207,7 @@ Astro는 v4.15에서 양식 데이터 유효성 검사, 양식 제출에 따른 
         <input type="password" name="password" required minlength="6" />
       </label>
       {errors.password && <p>{errors.password}</p>}
-      <button>Register</button>
+      <button>Submit</button>
     </form>
 
     ```

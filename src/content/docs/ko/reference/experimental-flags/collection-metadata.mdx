@@ -1,0 +1,466 @@
+---
+title: 실험적 컬렉션 메타데이터
+sidebar:
+  label: 컬렉션 메타데이터
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 4
+i18nReady: true
+---
+
+import Since from '~/components/Since.astro';
+import ReadMore from '~/components/ReadMore.astro';
+import { Steps } from '@astrojs/starlight/components';
+
+<p>
+
+**타입:** `boolean`<br />
+**기본값:** `false`<br />
+<Since v="7.5.0" />
+</p>
+
+프로젝트의 [콘텐츠 컬렉션](/ko/guides/content-collections/) 목록과 각 컬렉션의 디스크립터(로더나 사용자가 컬렉션에 연결한 데이터)를 조회할 수 있게 합니다.
+
+컬렉션을 읽으려면 코드에서 `getCollection('docs')`처럼 해당 컬렉션의 이름을 알아야 합니다. 직접 이름을 정한 본인 프로젝트에서는 문제가 없지만, 문서 테마 같은 라이브러리는 사용자가 컬렉션에 어떤 이름을 붙였는지 알 수 없습니다.
+
+이 플래그를 사용하면 라이브러리가 Astro에 컬렉션 목록을 요청하고, 각 컬렉션의 디스크립터를 읽어 관심 있는 컬렉션을 찾을 수 있습니다.
+
+## 기본 사용법
+
+<Steps>
+
+1. Astro 구성에 `experimental.collectionMetadata` 플래그를 추가합니다.
+
+    ```js title="astro.config.mjs" ins={5}
+    import { defineConfig } from 'astro/config';
+
+    export default defineConfig({
+      experimental: {
+        collectionMetadata: true,
+      },
+    });
+    ```
+
+2. `defineCollection()`의 [`descriptors` 옵션](#descriptors)으로 컬렉션에 디스크립터를 추가합니다. 다음 예시는 `guides` 컬렉션을 문서로 표시하고 `blog` 컬렉션에는 디스크립터를 지정하지 않습니다.
+
+    ```ts title="src/content.config.ts" ins={6}
+    import { defineCollection } from 'astro:content';
+    import { glob } from 'astro/loaders';
+
+    const guides = defineCollection({
+      loader: glob({ pattern: '**/*.md', base: './src/guides' }),
+      descriptors: { myDocs: 'docs' },
+    });
+
+    const blog = defineCollection({
+      loader: glob({ pattern: '**/*.md', base: './src/blog' }),
+    });
+
+    export const collections = { guides, blog };
+    ```
+
+    로더 역시 자신을 사용하는 모든 컬렉션에 디스크립터를 추가할 수 있습니다. [컬렉션 디스크립터](#컬렉션-디스크립터)를 참조하세요.
+
+3. `astro:content`에서 [`getCollectionsMetadata()`](#getcollectionsmetadata)를 호출하여 디스크립터가 포함된 컬렉션 목록을 가져옵니다.
+
+    ```ts
+    import { getCollectionsMetadata } from 'astro:content';
+
+    const collections = await getCollectionsMetadata();
+    // [
+    //   { name: 'guides', type: 'build-time', loader: { name: 'glob-loader' }, descriptors: { myDocs: 'docs' } },
+    //   { name: 'blog', type: 'build-time', loader: { name: 'glob-loader' }, descriptors: {} },
+    // ]
+    ```
+
+4. 특정 디스크립터를 가진 컬렉션을 찾으려면 목록을 필터링한 뒤 각 컬렉션 이름으로 읽습니다.
+
+    ```ts
+    import { getCollection, getCollectionsMetadata } from 'astro:content';
+
+    const docs = (await getCollectionsMetadata())
+      .filter((collection) => collection.type === 'build-time')
+      .filter((collection) => collection.descriptors.myDocs === 'docs');
+
+    for (const { name } of docs) {
+      const entries = await getCollection(name);
+    }
+    ```
+
+</Steps>
+
+## 컬렉션 메타데이터에 포함되는 내용
+
+목록의 각 항목은 하나의 컬렉션을 설명하며 다음 정보를 포함합니다.
+
+- `name`: `getCollection()`에서 사용하는 컬렉션 이름
+- `type`: 빌드 시 로드되는 `src/content.config.ts`의 컬렉션이면 `'build-time'`, 페이지 방문 시마다 로드되는 `src/live.config.ts`의 컬렉션이면 `'live'`
+- `loader`의 이름
+- `descriptors`
+
+이 목록에는 컬렉션의 항목(entries)이 포함되지 않습니다.
+
+## 컬렉션 디스크립터
+
+디스크립터는 컬렉션에 연결되는 객체 속성입니다. 값은 반드시 [JSON 직렬화 가능](https://developer.mozilla.org/ko/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify#설명)해야 합니다. 디스크립터는 다음 위치에서 정의할 수 있습니다.
+
+- 컬렉션 로더의 [`descriptors`](#loaderdescriptors) 옵션
+- `defineCollection()` 및 `defineLiveCollection()`의 [`descriptors` 옵션](#descriptors)
+
+:::note
+컬렉션과 해당 로더가 모두 디스크립터를 정의한 경우 Astro는 이를 얕게 병합(shallow-merge)하며, 컬렉션에 정의된 데이터가 우선합니다.
+
+```ts title="src/content.config.ts"
+// 로더가 { myDocs: 'docs', version: 1 }을 추가함
+const api = defineCollection({
+  loader: docsLoader('./src/api'),
+  descriptors: { myDocs: 'api', section: 'api' },
+});
+
+// getCollectionsMetadata() 반환값:
+// descriptors: { myDocs: 'api', version: 1, section: 'api' }
+```
+:::
+
+### 디스크립터 이름 지정
+
+[`Astro.locals`](/ko/reference/api-reference/#locals)와 마찬가지로 다른 라이브러리와 충돌하지 않도록 고유한 키를 선택하세요. 라이브러리를 작성하는 경우 `myDocs`나 `starlight`처럼 라이브러리 이름을 딴 단일 디스크립터를 사용하고, 그 값에 `'docs'`, `'api'`, `'changelog'` 같은 컬렉션 종류를 넣는 것이 좋습니다. 이렇게 하면 하나의 키로 여러 종류의 컬렉션을 표시할 수 있습니다.
+
+## 타입 안전성
+
+`Loader` 타입은 디스크립터의 타입을 정의할 수 있는 제네릭을 허용합니다.
+
+```ts title="src/loaders/docs-loader.ts" ins="<{ myDocs: 'docs' }>"
+import { glob, type Loader } from 'astro/loaders';
+
+export function docsLoader(base: string): Loader<{ myDocs: 'docs' }> {
+  return {
+    ...glob({ pattern: '**/*.md', base }),
+    name: 'docs-loader',
+    descriptors: { myDocs: 'docs' },
+  };
+}
+```
+
+라이브 로더도 `LiveLoader`의 마지막 타입 매개변수로 동일하게 지정할 수 있습니다.
+
+`getCollectionsMetadata()`는 로더와 구성에서 병합된 각 컬렉션의 디스크립터를 타입과 함께 반환합니다. 디스크립터를 설정하지 않은 컬렉션에서도 디스크립터를 읽을 수 있으며, 설정된 것으로 알려진 컬렉션에서는 `collection.descriptors.myDocs`의 타입이 `'docs'`가 됩니다.
+
+TypeScript는 `collection.descriptors.myDocs`처럼 중첩된 값을 검사할 때 `filter()`로 목록의 타입을 좁히지 못합니다. 찾은 컬렉션을 정확히 식별하고 항목을 읽을 때 타입이 지정된 결과를 얻으려면 [`CollectionMetadataWith`](#collectionmetadatawith) 타입으로 타입 가드를 작성하세요. 전달한 디스크립터를 가진 컬렉션(및 선택적으로 지정한 컬렉션 타입)만 남깁니다.
+
+```ts title="src/docs.ts" ins="isDocsCollection"
+import {
+  type CollectionMetadata,
+  type CollectionMetadataWith,
+  getCollection,
+  getCollectionsMetadata,
+} from 'astro:content';
+
+type DocsCollection = CollectionMetadataWith<{ myDocs: 'docs' }, 'build-time'>;
+
+function isDocsCollection(collection: CollectionMetadata): collection is DocsCollection {
+  return collection.type === 'build-time' && collection.descriptors.myDocs === 'docs';
+}
+
+for (const { name } of (await getCollectionsMetadata()).filter(isDocsCollection)) {
+  // docs로 표시된 컬렉션의 항목 타입으로 추론됨
+  const entries = await getCollection(name);
+}
+```
+
+## 통합에서 컬렉션 사용하기
+
+통합은 Astro가 컬렉션을 로드하기 전과 빌드가 끝난 후의 두 시점에 컬렉션과 함께 작업할 수 있습니다.
+
+### Astro가 컬렉션을 로드하기 전
+
+[`astro:collections:resolved` 훅](#astrocollectionsresolved)은 Astro가 `src/content.config.ts`를 읽은 직후, 로더가 실행되기 전에 빌드 타임 컬렉션의 메타데이터를 받습니다. 라이브러리는 이를 이용해 인식한 컬렉션에 맞게 자신을 설정할 수 있습니다.
+
+```ts title="my-docs/integration.ts"
+import type { AstroIntegration } from 'astro';
+
+export default function myDocs(): AstroIntegration {
+  return {
+    name: 'my-docs',
+    hooks: {
+      'astro:collections:resolved': ({ collections, logger }) => {
+        const docs = collections.filter((collection) => collection.descriptors.myDocs === 'docs');
+        logger.info(`Found ${docs.length} docs collections`);
+      },
+    },
+  };
+}
+```
+
+이 훅은 `astro:config:done` 이후에 호출됩니다.
+
+- **빌드 시**에는 매 빌드마다 `astro:build:start` 전에 호출됩니다. Vite가 아직 사이트의 파일을 로드하지 않은 시점이므로 통합이 컬렉션을 바탕으로 가상 모듈 등 Vite 플러그인이 제공하는 내용을 준비할 수 있습니다. 이전에 로드된 파일은 Astro가 설정을 읽기 위해 로드한 `src/content.config.ts`가 가져오는 파일뿐입니다.
+- **개발 모드**에서는 `astro:server:setup` 이후 `astro:server:start` 이전에 호출되며, `src/content.config.ts`를 변경할 때마다 다시 호출됩니다.
+
+이 시점에는 Astro가 `src/live.config.ts`를 읽지 않으므로 라이브 컬렉션은 포함되지 않습니다.
+
+### 빌드 후
+
+이 플래그를 사용하면 [`astro:build:done` 훅](/ko/reference/integrations-reference/#astrobuilddone)이 빌드 타임 컬렉션의 메타데이터와 항목이 포함된 [`collections`](#astrobuilddone의-collections)를 받습니다. 라이브러리는 이를 이용해 사이트가 빌드된 후 콘텐츠를 검사하거나 처리할 수 있습니다.
+
+`collections.entries()`는 항목을 일반 데이터로 반환합니다. 이미지와 다른 항목에 대한 참조는 해석되지 않으며 렌더링할 수 없습니다. 호출할 때마다 하나의 컬렉션만 읽고 이후에는 보관하지 않으므로, 컬렉션을 한 번에 하나씩 읽으면 메모리 사용량을 낮게 유지할 수 있습니다. 다음 예시는 모든 docs 컬렉션의 페이지 수를 셉니다.
+
+```ts title="my-docs/integration.ts"
+'astro:build:done': async ({ collections, logger }) => {
+  // 둘 다 실험적 플래그가 활성화된 경우에만 존재함
+  if (!collections.metadata || !collections.entries) return;
+  const docs = collections.metadata.filter((collection) => collection.descriptors.myDocs === 'docs');
+  for (const { name } of docs) {
+    // 제목만 필요하므로 콘텐츠 없이 항목을 읽음
+    const entries = await collections.entries(name, { content: false });
+    logger.info(`${name}: ${entries.length} pages`);
+  }
+},
+```
+
+## Markdown 플러그인
+
+Markdown 플러그인은 항목을 처리하는 동안 해당 항목이 어느 컬렉션에 속하는지 알 수 있습니다. remark 및 rehype 플러그인은 `file.data.astro.collection`에서, [Sätteri](/ko/reference/markdown-processors/satteri/) 플러그인은 `ctx.data.astro.collection`에서 메타데이터를 찾을 수 있습니다.
+
+다음 remark 플러그인은 `docs`로 표시된 컬렉션의 항목만 변경합니다.
+
+```js title="my-docs/remark-plugin.js"
+export function remarkMyDocs() {
+  return (tree, file) => {
+    if (file.data.astro?.collection?.descriptors.myDocs !== 'docs') return;
+    // 여기에서 docs 컬렉션의 항목을 변경
+  };
+}
+```
+
+`file.data.astro.collection`은 다음 경우에 설정됩니다.
+
+- `glob()` 로더로 로드한 Markdown 파일
+- 로더가 [`renderMarkdown()`](/ko/reference/content-loader-reference/#loadercontextrendermarkdown)으로 렌더링한 Markdown
+- MDX 파일
+- `deferRender: true`로 로드한 Markdown
+
+다음 경우에는 `undefined`입니다.
+
+- 컬렉션에 속하지 않은 Markdown
+- 둘 이상의 컬렉션에서 사용되는 파일 (Astro가 모든 컬렉션을 위해 HTML로 한 번만 변환하기 때문)
+- 자체 로더가 콘텐츠를 렌더링하는 라이브 컬렉션
+
+## 제한 사항
+
+- `astro:collections:resolved`에는 라이브 컬렉션이 포함되지 않습니다. Astro는 컬렉션을 로드하기 전에 `src/live.config.ts`를 읽지 않습니다.
+- 디스크립터는 규약(convention)입니다. 디스크립터로 컬렉션을 인식하려면 라이브러리와 로더가 이름과 값에 대해 합의해야 합니다.
+- 렌더링된 Markdown에 이전 디스크립터가 남아 있을 수 있습니다. Astro는 `src/content.config.ts`, Astro 구성 또는 Astro 버전이 변경되기 전까지 빌드 간에 Markdown 항목의 HTML을 재사용합니다. 라이브러리가 업데이트되면서 로더의 디스크립터를 변경한 경우, 이미 렌더링된 항목에서는 Markdown 플러그인이 이전 디스크립터를 계속 보게 됩니다. 다시 렌더링하려면 `astro build --force`를 실행하세요.
+
+## 컬렉션 메타데이터 API 참조
+
+### 메타데이터 함수 및 타입
+
+다음 API는 [`astro:content`](/ko/reference/modules/astro-content/)에서 가져올 수 있습니다.
+
+#### `getCollectionsMetadata()`
+
+<p>
+
+**타입:** <code>() => Promise&lt;<a href="#collectionmetadata">CollectionMetadata</a>[]&gt;</code><br />
+<Since v="7.5.0" />
+</p>
+
+프로젝트에 있는 모든 컬렉션의 메타데이터를 반환합니다. `experimental.collectionMetadata` 플래그가 비활성화되어 있으면 오류를 발생시킵니다.
+
+#### `CollectionMetadata`
+
+<p>
+
+**타입:** `{ name: string; type: 'build-time' | 'live'; loader: { name: string }; descriptors: Record<string, JSONValue> }`<br />
+<Since v="7.5.0" />
+</p>
+
+`CollectionMetadata`는 프로젝트의 각 컬렉션마다 정확한 `name`과 `descriptors`를 갖는 배리언트(variant)를 하나씩 가집니다. 예를 들어 docs로 표시된 `guides` 컬렉션과 `blog` 컬렉션이 있는 경우 다음과 같습니다.
+
+```ts
+type CollectionMetadata =
+  | { name: 'guides'; type: 'build-time'; loader: { name: string }; descriptors: { myDocs: 'docs' } }
+  | { name: 'blog'; type: 'build-time'; loader: { name: string }; descriptors: {} };
+```
+
+##### `CollectionMetadata.name`
+
+<p>
+
+**타입:** `string`
+</p>
+
+`getCollection()` 또는 `getLiveCollection()`에서 사용하는 컬렉션의 이름입니다.
+
+##### `CollectionMetadata.type`
+
+<p>
+
+**타입:** `'build-time' | 'live'`
+</p>
+
+`src/content.config.ts`에 정의된 빌드 타임 컬렉션인지, `src/live.config.ts`에 정의된 라이브 컬렉션인지 나타냅니다.
+
+##### `CollectionMetadata.loader`
+
+<p>
+
+**타입:** `{ name: string }`
+</p>
+
+컬렉션의 로더입니다. `name`은 로더의 [`name`](/ko/reference/content-loader-reference/#loadername)이며, 함수로 정의된 로더인 경우 `'inline'`입니다.
+
+##### `CollectionMetadata.descriptors`
+
+<p>
+
+**타입:** `Record<string, JSONValue>`
+</p>
+
+로더의 디스크립터와 구성의 디스크립터가 병합된 컬렉션의 디스크립터입니다. 양쪽 모두 같은 디스크립터를 설정한 경우 구성의 값이 우선합니다.
+
+#### `CollectionMetadataWith`
+
+<p>
+
+**타입:** `CollectionMetadataWith<D extends CollectionDescriptors, T extends 'build-time' | 'live' = 'build-time' | 'live'>`<br />
+<Since v="7.5.0" />
+</p>
+
+디스크립터 `D`를 가지며, `T`를 지정한 경우 타입 `T`인 컬렉션들의 [`CollectionMetadata`](#collectionmetadata)입니다. [타입 안전성](#타입-안전성)에 표시된 것처럼 타입 가드에서 사용하여 `filter()`로 [`getCollectionsMetadata()`](#getcollectionsmetadata)의 결과를 좁힐 수 있습니다.
+
+### 디스크립터 정의
+
+다음 속성은 [`Loader` 객체](/ko/reference/content-loader-reference/#loader-객체)와 [`defineCollection()`](/ko/reference/modules/astro-content/#definecollection) 및 [`defineLiveCollection()`](/ko/reference/modules/astro-content/#definelivecollection)의 옵션에 디스크립터를 추가합니다.
+
+#### `Loader.descriptors`
+
+<p>
+
+**타입:** `Record<string, JSONValue>`<br />
+<Since v="7.5.0" />
+</p>
+
+[로더](/ko/reference/content-loader-reference/#loader-객체) 및 라이브 로더의 선택적 속성입니다. 해당 로더를 사용하는 모든 컬렉션에 디스크립터를 추가합니다.
+
+`Loader<{ myDocs: 'docs' }>`처럼 `Loader`의 타입 매개변수나 `LiveLoader`의 마지막 타입 매개변수로 타입을 선언하세요.
+
+#### `descriptors`
+
+<p>
+
+**타입:** `Record<string, JSONValue>`<br />
+<Since v="7.5.0" />
+</p>
+
+`defineCollection()` 및 `defineLiveCollection()`의 옵션입니다. 컬렉션에 디스크립터를 추가합니다. Astro는 이를 로더의 디스크립터와 얕게 병합하며, 동일한 키가 있는 경우 컬렉션 디스크립터가 우선합니다.
+
+### 통합 및 플러그인용 타입
+
+다음 타입은 `astro` 모듈에서 가져올 수 있습니다.
+
+#### `AnyCollectionMetadata`
+
+<p>
+
+**타입:** `{ name: string; type: 'build-time' | 'live'; loader: { name: string }; descriptors: Record<string, JSONValue> }`<br />
+<Since v="7.5.0" />
+</p>
+
+항목 없이 임의의 컬렉션을 설명합니다. 게시된 패키지는 프로젝트의 컬렉션을 볼 수 없으므로 통합 및 Markdown 플러그인은 이 타입을 받습니다. `name`은 `string`이며 `descriptors`는 구체적인 타입이 지정되지 않습니다.
+
+프로젝트 코드에서는 대신 `astro:content`의 [`CollectionMetadata`](#collectionmetadata)를 사용하세요. 각 컬렉션의 정확한 `name`과 `descriptors`를 가진 배리언트를 포함하며, `AnyCollectionMetadata`가 필요한 곳에 전달할 수 있습니다.
+
+### 통합 훅
+
+다음 훅과 훅 옵션이 [통합 훅](/ko/reference/integrations-reference/#훅)에 추가됩니다.
+
+#### `astro:collections:resolved`
+
+<p><Since v="7.5.0" /></p>
+
+**이전 훅:** 빌드 시 [`astro:config:done`](/ko/reference/integrations-reference/#astroconfigdone), 개발 모드에서는 [`astro:server:setup`](/ko/reference/integrations-reference/#astroserversetup)
+
+**다음 훅:** 빌드 시 [`astro:build:start`](/ko/reference/integrations-reference/#astrobuildstart), 개발 모드에서는 [`astro:server:start`](/ko/reference/integrations-reference/#astroserverstart)
+
+**호출 시점:** Astro가 `src/content.config.ts`를 읽은 후, 로더가 실행되기 전입니다. 빌드 시에는 매 빌드마다 `src/content.config.ts`가 가져오는 파일을 제외하고 Vite가 사이트 파일을 로드하기 전에 호출됩니다. 개발 모드에서는 `src/content.config.ts`가 변경될 때마다 호출됩니다.
+
+**사용 목적:** 컬렉션이 로드되기 전에 통합이 인식하는 컬렉션에 맞게 설정(예: 가상 모듈 콘텐츠 준비)하기 위함입니다.
+
+```ts
+'astro:collections:resolved'?: (options: {
+  collections: AnyCollectionMetadata[];
+  logger: AstroIntegrationLogger;
+}) => void | Promise<void>;
+```
+
+##### `collections`
+
+<p>
+
+**타입:** [`AnyCollectionMetadata[]`](#anycollectionmetadata)
+</p>
+
+빌드 타임 컬렉션의 메타데이터입니다. 각 통합은 자신만의 복사본을 받습니다.
+
+##### `logger`
+
+<p>
+
+**타입:** [`AstroIntegrationLogger`](/ko/reference/integrations-reference/#astrointegrationlogger)
+</p>
+
+로그를 작성하기 위한 Astro 통합 로거 인스턴스입니다.
+
+#### `astro:build:done`의 `collections`
+
+<p>
+
+**타입:** <code>\{ metadata?: <a href="#anycollectionmetadata">AnyCollectionMetadata</a>[]; entries?: (name: string, options?: \{ content?: boolean \}) => Promise&lt;<a href="/ko/reference/content-loader-reference/#dataentry">DataEntry</a>[]&gt; \}</code><br />
+<Since v="7.5.0" />
+</p>
+
+이 플래그를 사용하면 [`astro:build:done` 훅](/ko/reference/integrations-reference/#astrobuilddone)이 빌드 타임 컬렉션의 메타데이터와 항목이 포함된 `collections` 옵션을 받습니다.
+
+동일한 `collections` 옵션은 [실험적 컬렉션 스토리지 드라이버 플래그](/ko/reference/experimental-flags/collection-storage-drivers/#astrobuilddone의-collections)와 함께 사용할 때 빌드의 스냅샷 목록도 제공합니다.
+
+##### `collections.metadata`
+
+<p>
+
+**타입:** [`AnyCollectionMetadata[]`](#anycollectionmetadata)
+</p>
+
+빌드 타임 컬렉션의 메타데이터입니다. 각 통합은 자신만의 복사본을 받습니다.
+
+##### `collections.entries()`
+
+<p>
+
+**타입:** <code>(name: string, options?: \{ content?: boolean \}) => Promise&lt;<a href="/ko/reference/content-loader-reference/#dataentry">DataEntry</a>[]&gt;</code>
+</p>
+
+빌드에서 저장한 대로 빌드 타임 컬렉션의 항목을 반환합니다. 라이브 컬렉션이거나 컬렉션이 아닌 이름에 대해서는 빈 배열을 반환합니다.
+
+항목은 일반 데이터입니다. 이미지와 다른 항목에 대한 참조는 해석되지 않으며 렌더링할 수 없습니다. `{ content: false }`를 전달하면 `body`와 `rendered` 없이 항목이 반환됩니다.
+
+호출할 때마다 디스크에서 컬렉션을 읽어 새 객체를 반환하며 이후에는 보관하지 않습니다.
+
+### Markdown 플러그인 데이터
+
+다음 데이터는 [Markdown 프로세서 플러그인](/ko/guides/markdown-content/#markdown-프로세서-플러그인)에서 사용할 수 있습니다.
+
+#### `file.data.astro.collection`
+
+<p>
+
+**타입:** <code><a href="#anycollectionmetadata">AnyCollectionMetadata</a> | undefined</code><br />
+<Since v="7.5.0" />
+</p>
+
+remark 및 rehype 플러그인에서 항목이 속한 컬렉션의 메타데이터입니다. Sätteri 플러그인에서는 `ctx.data.astro.collection`입니다.
+
+컬렉션에 속하지 않은 Markdown, 둘 이상의 컬렉션에서 사용되는 파일, 라이브 컬렉션의 경우 `undefined`입니다.
+
+<ReadMore>이 기능에 대한 피드백은 [향상된 콘텐츠 컬렉션 RFC](https://github.com/withastro/roadmap/pull/1459)에서 공유해 주세요.</ReadMore>

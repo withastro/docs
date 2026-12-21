@@ -5,7 +5,13 @@ type: recipe
 i18nReady: true
 ---
 
-El SSR de Astro usa transmisión HTML para enviar cada componente al navegador en cuanto está disponible, lo que permite una carga más rápida de la página. Para mejorar aún más el rendimiento de tu página, puedes diseñar tus componentes de forma estratégica para optimizar su carga, evitando las recuperaciones de datos que bloquean la página.
+Al renderizar páginas bajo demanda, Astro usa la transmisión de HTML para enviar cada componente al navegador en cuanto está disponible, lo que permite una carga más rápida de la página. Para mejorar aún más el rendimiento de tu página, puedes diseñar tus componentes de forma estratégica para optimizar su carga, evitando las recuperaciones de datos que bloquean la página.
+
+## Requisitos previos
+
+- Un proyecto de Astro con un adaptador instalado para habilitar el [renderizado bajo demanda](/es/guides/on-demand-rendering/).
+
+## Receta
 
 El siguiente ejemplo de refactorización muestra cómo mejorar el rendimiento de la página trasladando las llamadas de recuperación a otros componentes, sacándolas así de un componente en el que bloquean la renderización de la página.
 
@@ -13,6 +19,8 @@ La siguiente página usa la instrucción `await` para cargar algunos datos en su
 
 ```astro title="src/pages/index.astro"
 ---
+export const prerender = false; // No es necesario en modo 'server'
+
 const personResponse = await fetch('https://randomuser.me/api/');
 const personData = await personResponse.json();
 const randomPerson = personData.results[0];
@@ -32,7 +40,7 @@ const factData = await factResponse.json();
 </html>
 ```
 
-La siguiente página usa la instrucción `await` para cargar algunos datos en su frontmatter. Astro esperará a que se resuelvan todas las llamadas `fetch` antes de enviar cualquier código HTML al navegador.
+Mover las llamadas `await` a componentes más pequeños te permite aprovechar la transmisión de HTML de Astro. Al usar los siguientes componentes para obtener los datos, Astro puede renderizar primero parte del HTML, como el título, y luego los párrafos cuando los datos estén listos.
 
 ```astro title="src/components/RandomName.astro"
 ---
@@ -51,10 +59,12 @@ const factData = await factResponse.json();
 <p>{factData.fact}</p>
 ```
 
-La página Astro que se muestra a continuación, al usar estos componentes, puede renderizar partes de la página más rápido.º Las etiquetas `<head>`, `<body>` y `<h2>` ya no quedan bloqueadas por las recuperaciones de datos. A continuación, el servidor recuperará los datos de `RandomName` y `RandomFact` en paralelo y enviará el código HTML resultante al navegador.
+La página Astro que se muestra a continuación, al usar estos componentes, puede renderizar partes de la página más rápido. Las etiquetas `<head>`, `<body>` y `<h2>` ya no quedan bloqueadas por las recuperaciones de datos. A continuación, el servidor recuperará los datos de `RandomName` y `RandomFact` en paralelo y enviará el código HTML resultante al navegador.
 
 ```astro title="src/pages/index.astro"
 ---
+export const prerender = false; // No es necesario en modo 'server'
+
 import RandomName from '../components/RandomName.astro';
 import RandomFact from '../components/RandomFact.astro';
 ---
@@ -71,12 +81,14 @@ import RandomFact from '../components/RandomFact.astro';
 </html>
 ```
 
-#### Incluir promesas directamente
+### Incluir promesas directamente
 
 También puedes incluir promesas directamente en la plantilla. En lugar de bloquear todo el componente, resolverá la promesa en paralelo y solo bloqueará el código de marcado que venga a continuación.
 
 ```astro title="src/pages/index.astro"
 ---
+export const prerender = false; // No es necesario en modo 'server'
+
 const personPromise = fetch('https://randomuser.me/api/')
   .then(response => response.json())
   .then(personData => personData.results[0].name.first);
