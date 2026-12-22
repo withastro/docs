@@ -106,6 +106,7 @@ export const logos = LogoCheck({
 	seenode: { file: 'seenode.svg', padding: '.2em' },
 	sentry: { file: 'sentry.svg', padding: '.1em' },
 	sevalla: { file: 'sevalla.svg', padding: '0' },
+	sherpa: { file: 'sherpa.svg', padding: '0' },
 	sitecore: { file: 'sitecore.svg', padding: '.15em' },
 	sitemap: { file: 'sitemap.svg', padding: '.1875em .25em .25em' },
 	sitepins: { file: 'sitepins.svg', padding: '.15em .15em' },
