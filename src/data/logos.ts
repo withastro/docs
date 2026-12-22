@@ -19,6 +19,7 @@ export const logos = LogoCheck({
 	aws: { file: 'aws.svg', padding: '.1875em' },
 	axiom: { file: 'axiom.svg', padding: '.2em' },
 	azion: { file: 'azion.svg', padding: '.1875em' },
+	bithut: { file: 'bithut.svg', padding: '.1875em' },
 	buddy: { file: 'buddy.svg', padding: '.1625em' },
 	builderio: { file: 'builderio.svg', padding: '.25em' },
 	buttercms: { file: 'buttercms.svg', padding: '.1875em' },
