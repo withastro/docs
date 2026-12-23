@@ -51,6 +51,7 @@ Los nombres de tecnologías, lenguajes, bibliotecas, frameworks y API web no se 
 | serverless | Siempre. | Es el término de uso predominante. |
 | handler | Siempre. | Es el término habitual en desarrollo web (p. ej., event handler, route handler). "Manejador" suena poco natural. |
 | View Transitions | Siempre. | Es el nombre reconocido de la API web y de la funcionalidad en Astro; los lectores lo identifican directamente en inglés. |
+| payload | Siempre (al referirse a los datos enviados en una solicitud, respuesta o llamada de API). | "Carga útil" suena artificial en desarrollo web; en español técnico se usa directamente en inglés. |
 
 ### 🔤 Traducciones habituales
 
