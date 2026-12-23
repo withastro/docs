@@ -1,0 +1,247 @@
+---
+title: Solución de problemas
+description: ¿Necesitas ayuda? ¿Te atascaste con algo? Aquí te ayudamos.
+i18nReady: true
+---
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+
+Astro ofrece varias herramientas diferentes para ayudarte a solucionar problemas y depurar tu código.
+
+## Consejos y trucos
+
+### Depurar con `console.log()`
+
+`console.log()` es un método sencillo pero popular para depurar tu código de Astro. El lugar donde escribas tu instrucción `console.log()` determinará dónde se imprime la salida de depuración:
+
+```astro
+---
+console.log('¡Hola! Soy el servidor. Esto se imprime en la terminal donde se ejecuta Astro.');
+---
+
+<script>
+console.log('¡Hola! Soy el cliente. Esto se imprime en la consola de desarrollo del navegador.');
+</script>
+```
+
+Una instrucción `console.log()` en el frontmatter de Astro siempre se imprimirá en la **terminal** que ejecuta la CLI de Astro. Esto se debe a que Astro se ejecuta en el servidor y nunca en el navegador.
+
+El código escrito o importado dentro de una etiqueta `<script>` de Astro se ejecuta en el navegador. Cualquier instrucción `console.log()` u otra salida de depuración se imprimirá en la **consola de tu navegador**.
+
+### Depurar componentes de frameworks
+
+Los [componentes de frameworks](/es/guides/framework-components/) (como React y Svelte) son particulares: se renderizan en el servidor por defecto, lo que significa que la salida de depuración de `console.log()` será visible en la terminal. Sin embargo, también pueden hidratarse para el navegador, lo que puede hacer que tus registros de depuración también aparezcan en el navegador.
+
+Esto puede ser útil para depurar diferencias entre la salida del servidor y los componentes hidratados en el navegador.
+
+### El componente `<Debug />` de Astro
+
+Para ayudarte a depurar tus componentes de Astro, Astro proporciona un componente integrado `<Debug />` que renderiza cualquier valor directamente en la plantilla HTML de tu componente.
+
+Este componente ofrece una forma de inspeccionar valores en el cliente, sin nada de JavaScript. Puede ser útil para una depuración rápida en el navegador sin tener que estar cambiando constantemente entre tu terminal y tu navegador.
+
+```astro {2,7}
+---
+import { Debug } from "astro:components";
+const sum = (a: any, b: any) => a + b;
+---
+
+<!-- Ejemplo: Muestra {answer: 6} en el navegador -->
+<Debug answer={sum(2, 4)} />
+```
+
+El componente Debug admite varias opciones de sintaxis para una depuración aún más flexible y concisa:
+
+```astro {2,8-10}
+---
+import { Debug } from "astro:components";
+const sum = (a: any, b: any) => a + b;
+const answer = sum(2, 4);
+---
+
+<!-- Ejemplo: Los tres ejemplos son equivalentes. -->
+<Debug answer={sum(2, 4)} />
+<Debug {...{ answer: sum(2, 4) }} />
+<Debug {answer} />
+```
+
+## Mensajes de error comunes
+
+Aquí tienes algunos mensajes de error comunes que podrías ver en la terminal, qué podrían significar y qué hacer al respecto. Consulta nuestra [guía completa de referencia de errores](/es/reference/error-reference/) para ver una lista completa de los errores de Astro que puedes encontrar.
+
+### Cannot use import statement outside a module
+
+En los componentes de Astro, las etiquetas `<script>` se cargan como [módulos de JS](https://developer.mozilla.org/es/docs/Web/JavaScript/Guide/Modules) por defecto. Si has incluido la [directiva `is:inline`](/es/reference/directives-reference/#isinline) o cualquier otro atributo en tu etiqueta, este comportamiento predeterminado se elimina.
+
+**Solución:** Si has añadido algún atributo a tu etiqueta `<script>`, también debes añadir el atributo `type="module"` para poder usar sentencias `import`.
+
+**Estado:** Comportamiento esperado de Astro, según lo diseñado.
+
+**¿No estás seguro de que este sea tu problema?**  
+Comprueba si alguien más ha reportado [este problema](https://github.com/withastro/astro/issues?q=is%3Aissue+is%3Aopen+Cannot+use+import+statement).
+
+### `document` (or `window`) is not defined
+
+Este error ocurre al intentar acceder a `document` o `window` en el servidor.
+
+Los componentes de Astro se ejecutan en el servidor, por lo que no puedes acceder a estos objetos específicos del navegador dentro del frontmatter.
+
+Los componentes de frameworks se ejecutan en el servidor por defecto, así que este error puede ocurrir al acceder a `document` o `window` durante el renderizado.
+
+**Solución:** Identifica el código que llama a `document` o `window`. Si no estás usando `document` o `window` directamente y sigues recibiendo este error, comprueba si alguno de los paquetes que estás importando está pensado para ejecutarse en el cliente.
+
+- Si el código está en un componente de Astro, muévelo a una etiqueta `<script>` fuera del frontmatter. Esto le indica a Astro que ejecute este código en el cliente, donde `document` y `window` están disponibles.
+
+- Si el código está en un componente de framework, intenta acceder a estos objetos después del renderizado usando métodos del ciclo de vida (p. ej., [`useEffect()`](https://es.react.dev/reference/react/useEffect) en React, [`onMounted()`](https://vuejs.org/api/composition-api-lifecycle.html#onmounted) en Vue y [`onMount()`](https://svelte.dev/docs/svelte/lifecycle-hooks#onMount) en Svelte). Indícale al componente de framework que se hidrate en el cliente usando una directiva [`client:`](/es/reference/directives-reference/#directivas-del-cliente), como `client:load`, para ejecutar estos métodos del ciclo de vida. También puedes evitar por completo que el componente se renderice en el servidor añadiendo la directiva [`client:only`](/es/reference/directives-reference/#clientonly).
+
+**Estado:** Comportamiento esperado de Astro, según lo diseñado.
+
+### Expected a default export
+
+Este error puede lanzarse al intentar importar o renderizar un componente no válido, o uno que no funciona correctamente. (Este mensaje en particular ocurre por la forma en que funciona la importación de un componente de UI en Astro).
+
+**Solución:** Busca errores en cualquier componente que estés importando y renderizando, y asegúrate de que funcione correctamente. Considera abrir una plantilla de inicio de Astro desde [astro.new](https://astro.new) y depurar solo tu componente en un proyecto mínimo de Astro.
+
+**Estado:** Comportamiento esperado de Astro, según lo diseñado.
+
+### Refused to execute inline script
+
+Es posible que veas el siguiente error registrado en la consola del navegador:
+
+> Refused to execute inline script because it violates the following Content Security Policy directive: …
+
+Esto significa que la [Política de Seguridad de Contenido](https://developer.mozilla.org/es/docs/Web/HTTP/Guides/CSP) (CSP) de tu sitio no permite ejecutar etiquetas `<script>` en línea, que Astro genera por defecto.
+
+**Solución:** Actualiza tu CSP para incluir `script-src 'unsafe-inline'` y permitir que se ejecuten los scripts en línea. Como alternativa, puedes configurar la [funcionalidad CSP integrada de Astro](/es/reference/configuration-reference/#securitycsp) para que genere los encabezados CSP por ti.
+
+## Problemas frecuentes
+
+### Mi componente no se renderiza
+
+Primero, comprueba que hayas **importado el componente** en el [script de tu componente `.astro`](/es/basics/astro-components/#script-de-un-componente) o en tu [archivo `.mdx`](/es/guides/integrations-guide/mdx/#using-components-in-mdx).
+
+Luego revisa tu sentencia de importación:
+
+- ¿Tu importación apunta al lugar equivocado? (Comprueba tu ruta de importación).
+
+- ¿Tu importación tiene el mismo nombre que el componente importado? (Comprueba el nombre de tu componente y que [siga la sintaxis de `.astro`](/es/reference/astro-syntax/#diferencias-entre-astro-y-jsx)).
+
+- ¿Has incluido la extensión en la importación? (Comprueba que el archivo importado contenga una extensión, p. ej., `.astro`, `.md`, `.vue`, `.svelte`. Nota: Las extensiones de archivo **no** son obligatorias únicamente para archivos `.js(x)` y `.ts(x)`).
+
+### Mi componente no es interactivo
+
+Si tu componente se renderiza (consulta la sección anterior) pero no responde a la interacción del usuario, es posible que te falte una [directiva `client:*`](/es/reference/directives-reference/#directivas-del-cliente) para hidratar tu componente.
+
+Por defecto, un [componente de framework de UI no se hidrata en el cliente](/es/guides/framework-components/#hidratación-de-componentes-interactivos). Si no se proporciona ninguna directiva `client:*`, su HTML se renderiza en la página sin JavaScript.
+
+:::tip
+Los [componentes de Astro](/es/basics/astro-components/) son componentes de plantillas solo de HTML sin runtime en el cliente. Sin embargo, puedes usar una etiqueta `<script>` en la plantilla de tu componente de Astro para enviar JavaScript al navegador que se ejecute en el ámbito global.
+:::
+
+### Cannot find package 'X'
+
+Si ves una advertencia `"Cannot find package 'react'"` (o similar) al iniciar Astro, significa que necesitas instalar ese paquete en tu proyecto. No todos los gestores de paquetes instalan las dependencias pares (`peer dependencies`) automáticamente. Si usas npm, no deberías preocuparte por esta sección.
+
+React, por ejemplo, es una dependencia par de la integración `@astrojs/react`. Eso significa que debes instalar los paquetes oficiales `react` y `react-dom` junto con tu integración. La integración tomará esos paquetes automáticamente.
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```shell ins="react react-dom"
+  # Ejemplo: Instala integraciones y frameworks juntos
+  npm install @astrojs/react react react-dom
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```shell ins="react react-dom"
+  # Ejemplo: Instala integraciones y frameworks juntos
+  pnpm add @astrojs/react react react-dom
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```shell ins="react react-dom"
+  # Ejemplo: Instala integraciones y frameworks juntos
+  yarn add @astrojs/react react react-dom
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+Consulta la [guía de integraciones de Astro](/es/guides/integrations/) para ver instrucciones sobre cómo añadir renderizadores de frameworks, herramientas de CSS y otros paquetes a Astro.
+
+### Usar Astro con Yarn 2+ (Berry)
+
+Yarn 2+, también conocido como Berry, usa una técnica llamada [Plug'n'Play (PnP)](https://yarnpkg.com/concepts/pnp) para almacenar y gestionar los módulos de Node, lo que puede [causar problemas](https://github.com/withastro/astro/issues/3450) al inicializar un proyecto nuevo de Astro con `create astro` o al trabajar con Astro. Una solución alternativa es establecer la [propiedad `nodeLinker`](https://yarnpkg.com/configuration/yarnrc#nodeLinker) en `.yarnrc.yml` con el valor `node-modules`:
+
+```yaml title=".yarnrc.yml"
+nodeLinker: "node-modules"
+```
+
+### Añadir dependencias a Astro en un monorepo
+
+Al trabajar con Astro en una configuración de monorepo, las dependencias del proyecto deben añadirse en el archivo `package.json` propio de cada proyecto.
+
+Sin embargo, también es posible que quieras usar Astro en la raíz del monorepo (p. ej., [los proyectos de Nx recomiendan instalar las dependencias en la raíz](https://github.com/nrwl/nx/issues/3023#issuecomment-630558318)). En este caso, añade manualmente las dependencias relacionadas con Astro (p. ej., `@astrojs/vue`, `astro-component-lib`) en la sección `vite.ssr.noExternal` de la configuración de Astro para asegurarte de que estas dependencias se instalen y empaqueten correctamente:
+
+```js title="astro.config.mjs"
+import { defineConfig } from 'astro/config'
+export default defineConfig({
+  vite: {
+    ssr: {
+      noExternal: [
+        '@astrojs/vue',
+        'astro-component-lib',
+      ]
+    }
+  }
+})
+```
+
+### Usar `<head>` en un componente
+
+En Astro, usar una etiqueta `<head>` funciona igual que cualquier otra etiqueta HTML: no se mueve al principio de la página ni se fusiona con el `<head>` existente. Por esto, normalmente solo querrás incluir una etiqueta `<head>` en toda una página. Recomendamos escribir ese único `<head>` y su contenido en un [componente de layout](/es/basics/layouts/).
+
+### Se incluye un `<style>` inesperado
+
+Puede que notes que la etiqueta `<style>` de un componente importado se incluye en tu código fuente HTML incluso si ese componente no aparece en la salida final. Por ejemplo, esto ocurrirá con componentes [renderizados condicionalmente](/es/reference/astro-syntax/#html-dinámico) que no se muestran.
+
+El proceso de compilación de Astro trabaja sobre el grafo de módulos: una vez que un componente se incluye en la plantilla, su etiqueta `<style>` se procesa, se optimiza y se empaqueta, aparezca o no en la salida final.
+
+### Escapar caracteres especiales en Markdown
+
+Ciertos caracteres tienen un significado especial en Markdown. Es posible que necesites usar una sintaxis diferente si quieres mostrarlos. Para hacerlo, puedes usar [entidades HTML](https://developer.mozilla.org/es/docs/Glossary/Entity) para estos caracteres en su lugar.
+
+Por ejemplo, para evitar que `<` se interprete como el comienzo de un elemento HTML, escribe `&lt;`.
+
+## Crear reproducciones mínimas
+
+Al solucionar problemas en tu código, puede ser útil crear una **reproducción mínima** del problema que puedas compartir. Se trata de un proyecto de Astro más pequeño y simplificado que demuestra tu problema. Tener una reproducción funcional en un proyecto nuevo ayuda a confirmar que es un problema reproducible y que no está causado por otra cosa en tu entorno personal o en tu proyecto existente.
+
+Compartir una reproducción mínima es útil al pedir ayuda en nuestros hilos de soporte y suele ser obligatorio al abrir un reporte de error en Astro.
+
+### Crea un StackBlitz mediante [astro.new](https://astro.new/repro)
+
+Puedes usar [astro.new](https://astro.new/repro) para crear un proyecto nuevo de Astro con un solo clic. Para reproducciones mínimas, te recomendamos encarecidamente empezar desde el ejemplo mínimo (vacío) ejecutándose en [StackBlitz](https://stackblitz.com), con el menor código adicional posible.
+
+StackBlitz ejecutará este proyecto de Astro en el navegador, fuera de tu entorno local. También te dará un enlace compartible para que cualquier mantenedor de Astro o miembro del equipo de soporte pueda ver tu reproducción mínima fuera de su propio entorno local. Esto significa que todos ven exactamente el mismo proyecto, con la misma configuración y dependencias, lo que facilita que otra persona te ayude a depurar tu código. Si el problema es reproducible, te permite verificar que el problema está en el propio código de Astro y puedes enviar un reporte de error con confianza.
+
+Ten en cuenta que no todos los problemas son reproducibles en StackBlitz. Por ejemplo, tu problema podría depender de un entorno o gestor de paquetes específico, o implicar transmisión de HTML, que no es compatible con StackBlitz. En ese caso, crea un proyecto nuevo mínimo (vacío) de Astro usando la CLI, reproduce el problema y súbelo a un repositorio de GitHub. En lugar de compartir una URL de StackBlitz, proporciona un enlace al repositorio de GitHub de tu reproducción mínima.
+
+### Código mínimo
+
+Una vez que tu proyecto vacío esté configurado, sigue los pasos para reproducir el problema. Esto puede incluir añadir paquetes, cambiar la configuración y escribir código.
+
+Solo debes añadir la cantidad mínima de código necesaria para reproducir el problema. No reproduzcas otros elementos de tu proyecto existente y elimina todo el código que no esté directamente relacionado con el problema.
+
+### Crea un issue
+
+Si tu problema se puede reproducir, ¡es momento de crear un issue y enviar un reporte de error!
+
+Ve al repositorio de Astro correspondiente en GitHub y abre un nuevo issue. La mayoría de los repositorios tienen una plantilla de issue que te hará preguntas o pedirá información para enviarlo. Es importante que sigas estas plantillas porque, si no proporcionas la información que necesitamos, tendremos que pedírtela... ¡y nadie estará trabajando en tu problema mientras tanto!
+
+Incluye el enlace a tu reproducción mínima en StackBlitz (o al repositorio de GitHub, si es necesario). Empieza con una descripción del comportamiento esperado frente al comportamiento real para dar contexto al problema. Luego, incluye instrucciones claras paso a paso sobre cómo replicar el problema en un proyecto de Astro.
+
+## ¿Necesitas más ayuda?
+
+Ven a charlar con nosotros en [Discord](https://astro.build/chat) y explica tu problema en el canal de foro `#support`. También puedes hacer tus preguntas directamente en [GitHub](https://github.com/withastro/community-support/discussions). ¡Siempre estaremos encantados de ayudarte!
+
+Visita los [issues abiertos actualmente en Astro](https://github.com/withastro/astro/issues/) para ver si estás encontrando un problema conocido o para abrir un reporte de error.
+
+También puedes visitar [Roadmap Discussions](https://github.com/withastro/roadmap/discussions) para comprobar si encontraste una limitación conocida de Astro y ver si existen propuestas actuales relacionadas con tu caso de uso.
