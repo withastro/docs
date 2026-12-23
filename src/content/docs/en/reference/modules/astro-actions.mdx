@@ -18,6 +18,8 @@ Actions help you build a type-safe backend you can call from client code and HTM
 
 ## Imports from `astro:actions`
 
+The following helpers are imported from the virtual actions module:
+
 ```js
 import {
   ACTION_QUERY_PARAMS,
@@ -28,7 +30,7 @@ import {
   getActionPath,
   isActionError,
   isInputError,
- } from 'astro:actions';
+} from 'astro:actions';
 ```
 
 ### `defineAction()`
@@ -159,7 +161,7 @@ async () => {
 
 ### `ActionError`
 
-The `ActionError()` constructor is used to create errors thrown by an action `handler`. This accepts a `code` property describing the error that occurred (example: `"UNAUTHORIZED"`), and an optional `message` property with further details.
+A class representing errors thrown by an action `handler`. Its constructor accepts a `code` property describing the error that occurred (e.g. `"UNAUTHORIZED"`), and an optional `message` property with further details.
 
 The following example creates a new `ActionError` when the user is not logged in:
 
@@ -181,7 +183,6 @@ export const server = {
   }),
 }
 ```
-
 
 You can also use `ActionError` to narrow the error type when handling the results of an action:
 
@@ -311,7 +312,7 @@ A method to programmatically call an action to get the result.
 **Type:** `(actionName: string, actionResult: SerializedActionResult) => void`
 </p>
 
-A function to programmatically set the value returned by `Astro.getActionResult()` in middleware. It is passed the action name and an action result serialized by [`serializeActionResult()`](#serializeactionresult). Calling this function from middleware will disable Astro's own action result handling.
+A function to programmatically set the value that [`Astro.getActionResult()`](/en/reference/api-reference/#getactionresult) returns on the page. It takes the action name and an action result serialized by [`serializeActionResult()`](#serializeactionresult). Calling this function from middleware disables Astro's own action result handling.
 
 This is useful when calling actions from an HTML form to persist and load results from a session.
 
@@ -338,9 +339,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
 **Type:** <code>(res: <a href="#saferesult">SafeResult</a>) => SerializedActionResult</code>
 </p>
 
-Serializes an action result to JSON for persistence. This is required to properly handle non-JSON return values like `Map` or `Date` as well as the `ActionError` object.
+Converts an action result into a format you can store (e.g. in a session or a cookie). Unlike plain JSON, this format preserves values like `Map` or `Date`, as well as `ActionError` objects.
 
-Call this function when serializing an action result to be passed to `setActionResult()`:
+Call this function when serializing an action result to be passed to [`setActionResult()`](#setactionresult):
 
 ```ts title="src/middleware.ts" {8}
 import { defineMiddleware } from 'astro:middleware';
@@ -373,9 +374,9 @@ Reverses the effect of [`serializeActionResult()`](#serializeactionresult) and r
 <Since v="5.1.0" />
 </p>
 
-A utility that accepts an action and returns a URL path so you can execute an action call as a `fetch()` operation directly. This allows you to provide details such as custom headers when you call your action. Then, you can [handle the custom-formatted returned data](/en/guides/actions/#handling-returned-data) as needed, just as if you had called an action directly.
+Returns the URL path of an action (e.g. `/_actions/like`). Use it to call the action with your own request, such as a `fetch()` call with custom headers. The response body contains the serialized result of your [`handler()`](#handler-property).
 
-This example shows how to call a defined `like` action passing the `Authorization` header and the [`keepalive`](https://developer.mozilla.org/en-US/docs/Web/API/Request/keepalive) option:
+The following example calls a `like` action with an `Authorization` header and the [`keepalive`](https://developer.mozilla.org/en-US/docs/Web/API/Request/keepalive) option:
 
 ```astro title="src/components/my-component.astro" {8,11}
 <script>
@@ -393,7 +394,7 @@ await fetch(getActionPath(actions.like), {
 </script>
 ```
 
-This example shows how to call the same `like` action using the [`sendBeacon`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/sendBeacon) API:
+The following example calls the same `like` action with the [`sendBeacon`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/sendBeacon) API:
 
 ```astro title="src/components/my-component.astro" {5} "sendBeacon"
 <script>
@@ -428,15 +429,17 @@ import type { APIRoute } from "astro";
 import { ACTION_QUERY_PARAMS } from "astro:actions";
 
 export const GET: APIRoute = ({ redirect, request }) => {
-  const link = new URL(request.url).searchParams;
-  link.delete(ACTION_QUERY_PARAMS.actionName);
-  link.delete(ACTION_QUERY_PARAMS.actionPayload);
+  const url = new URL(request.url);
+  url.searchParams.delete(ACTION_QUERY_PARAMS.actionName);
+  url.searchParams.delete(ACTION_QUERY_PARAMS.actionPayload);
 
-  return redirect(link.toString(), 303);
+  return redirect(url.toString(), 303);
 };
 ```
 
 ## `astro:actions` types
+
+The following types are imported from the virtual actions module:
 
 ```ts
 import type {
@@ -446,12 +449,12 @@ import type {
   ActionInputSchema,
   ActionReturnType,
   SafeResult,
- } from 'astro:actions';
+} from 'astro:actions';
 ```
 
 ### `ActionAPIContext`
 
-A subset of the [Astro context object](/en/reference/api-reference/). The following properties are not available: `callAction`, `getActionResult`, `props`, and `redirect`.
+A subset of the [Astro context object](/en/reference/api-reference/). The following properties are not available: `callAction`, `getActionResult`, `props`, `redirect`, and `rewrite`.
 
 ### `ActionClient`
 
