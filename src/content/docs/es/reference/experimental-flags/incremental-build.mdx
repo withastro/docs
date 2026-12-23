@@ -16,7 +16,7 @@ import Since from '~/components/Since.astro'
 
 Esta funcionalidad experimental reutiliza la salida de una compilación anterior para que las páginas sin cambios no se vuelvan a renderizar.
 
-Cuando está habilitada, Astro puede omitir una página estática generada por [`getStaticPaths()`](/es/reference/routing-reference/#getstaticpaths) si tanto sus datos como el código del que depende no han cambiado desde la última compilación. Puedes marcar los datos de una página devolviendo una `cacheKey` para ella, y Astro rastrea el código aplicando un hash al grafo de dependencias de módulos de la página. Cuando ambos coinciden con la compilación anterior, Astro copia la salida previa en lugar de renderizar la página nuevamente.
+Cuando está habilitada, Astro puede omitir una página o endpoint si tanto sus datos como el código del que depende no han cambiado desde la última compilación. Puedes identificar los datos con una [clave de caché](#proporcionar-una-clave-de-caché), y Astro rastrea el código aplicando un hash al grafo de dependencias de módulos de la ruta. Cuando ambos coinciden con la compilación anterior, Astro copia la salida previa en lugar de renderizar la ruta nuevamente.
 
 En sitios grandes donde la mayoría de las páginas cambian con poca frecuencia, esto puede reducir significativamente los tiempos de compilación porque se omite el renderizado de páginas que producirían una salida idéntica.
 
@@ -34,9 +34,15 @@ export default defineConfig({
 
 ## Proporcionar una clave de caché
 
-Solo las páginas devueltas por `getStaticPaths()` que incluyan una `cacheKey` pueden omitirse. Todas las demás páginas, incluidas las páginas estáticas que no utilizan `getStaticPaths()`, se renderizan en cada compilación.
+Una clave de caché es una cadena de texto o un número que identifica los datos utilizados para renderizar una ruta. Astro solo puede omitir una ruta que proporcione una. Cualquier otra ruta se renderiza en cada compilación.
 
-Una `cacheKey` es una cadena que identifica los datos utilizados para renderizar una página. Elige un valor que cambie cada vez que cambie el contenido de la página, como un hash de contenido, un número de versión o una marca de tiempo actualizada desde tu fuente de datos. Astro vuelve a renderizar la página cuando su `cacheKey` difiere de la compilación anterior, y reutiliza la salida previa cuando es la misma.
+Elige un valor que cambie cada vez que cambie el contenido de la ruta, como un hash de contenido, un número de versión o una marca de tiempo actualizada desde tu fuente de datos. Astro vuelve a renderizar la ruta cuando su clave de caché difiere de la compilación anterior. De lo contrario, reutiliza la salida previa.
+
+La forma de proporcionar una clave de caché depende de si la ruta es [dinámica](/es/guides/routing/#rutas-dinámicas) o [estática](/es/guides/routing/#rutas-estáticas).
+
+### Rutas dinámicas
+
+En las rutas dinámicas, devuelve una `cacheKey` para cada ruta desde [`getStaticPaths()`](/es/reference/routing-reference/#getstaticpaths):
 
 ```astro title="src/pages/blog/[slug].astro"
 ---
@@ -73,6 +79,32 @@ const { Content } = await render(entry);
 ---
 ```
 
+### Rutas estáticas
+
+Las páginas estáticas y los endpoints que no utilizan `getStaticPaths()` se renderizan en cada compilación por defecto. Para hacer que una de estas rutas sea almacenable en caché, exporta una función `getCacheKey()` que devuelva una cadena de texto o un número. Al igual que con una `cacheKey`, elige un valor que cambie cada vez que deba cambiar la salida de la ruta.
+
+```ts title="src/pages/rss.xml.ts"
+import type { GetCacheKey } from 'astro';
+import { getCollection } from 'astro:content';
+
+export const getCacheKey: GetCacheKey = async () => {
+  const posts = await getCollection('blog');
+  return posts.map((post) => `${post.id}:${post.digest}`).sort().join(',');
+};
+
+export async function GET() {
+  // ...
+}
+```
+
+`getCacheKey()` puede ser síncrona o asíncrona, y funciona de la misma manera para páginas `.astro` y para endpoints (`.ts`, `.js`). Devuelve `undefined` para excluir una ruta del almacenamiento en caché en una compilación determinada, por ejemplo mientras todavía estás decidiendo qué clave de caché usar:
+
+```ts
+export const getCacheKey: GetCacheKey = () => undefined;
+```
+
+Una ruta sin una exportación `getCacheKey()` siempre se renderiza, al igual que una página que usa `getStaticPaths()` sin una `cacheKey`.
+
 ## Cómo se invalidan las páginas
 
 Una página con una `cacheKey` coincidente aún se vuelve a renderizar cuando cambia el código del que depende. Astro aplica un hash al grafo de dependencias de módulos de la página, incluido el contenido de sus layouts, componentes y archivos importados, por lo que editar cualquiera de ellos invalida las páginas que los utilizan. Cambiar tu configuración de Astro o las dependencias de tu proyecto invalida toda la caché, ya que pueden afectar la salida de cada página.
@@ -91,8 +123,6 @@ Para ignorar la caché y volver a renderizar cada página, ejecuta `astro build 
 
 Esta funcionalidad experimental actualmente tiene las siguientes limitaciones:
 
-- **`build.concurrency`**: La caché incremental se desactiva cuando [`build.concurrency`](/es/reference/configuration-reference/#buildconcurrency) es mayor que `1`. Astro registra una advertencia y vuelve a renderizar cada página.
-
 - **Islas del servidor**: Las páginas que renderizan [islas del servidor](/es/guides/server-islands/) incrustan props con una clave que se [regenera en cada compilación por defecto](/es/guides/server-islands/#reutilizar-la-clave-de-cifrado). Se vuelven a renderizar cada vez. Para almacenar en caché estas páginas y reutilizarlas entre compilaciones, establece una `ASTRO_KEY` estable. Cambiar la clave las invalida, asegurando que su contenido incrustado siga siendo descifrable.
 
-- **Middleware**: Los cambios en tu [middleware](/es/guides/middleware/) no invalidan las páginas en caché. Si tu middleware cambia el HTML de las páginas prerenderizadas, ejecuta `astro build --force` después de editarlo.
+- **Middleware**: Los cambios en tu [middleware](/es/guides/middleware/) no invalidan las páginas en caché. Si tu middleware cambia el HTML de las páginas prerrenderizadas, ejecuta `astro build --force` después de editarlo.
