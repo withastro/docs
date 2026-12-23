@@ -678,9 +678,11 @@ Do not use pre-processing to authorize requests by matching the request pathname
 
 #### Composing individual handlers
 
-When you need more control over the pipeline execution order, or want to omit certain features, you can compose individual handler functions from [`astro/fetch`](/en/reference/modules/astro-fetch/). Each handler operates on a [`FetchState` object](/en/reference/modules/astro-fetch/#fetchstate) that tracks per-request data, such as the matched route, cookies, and session. You can call handlers in any order and insert custom logic between stages.
+When you need more control over the pipeline execution order, or want to omit certain features, you can compose individual handler functions from [`astro/fetch`](/en/reference/modules/astro-fetch/).
 
-The following example runs only the handlers used in the project and adds custom logic after actions and before page rendering:
+Each handler operates on a [`FetchState` object](/en/reference/modules/astro-fetch/#fetchstate) that tracks per-request data, such as the matched route, cookies, and session. You can call handlers in the order that fits your project and insert custom logic between stages. However, some handlers depend on the output of another handler and must be called after it.
+
+The following example runs only the handlers used in the project and adds custom logic after actions and before page rendering. It then passes the response returned by `middleware()` and `pages()` to `i18n()` for post-processing:
 
 ```ts title="src/fetch.ts"
 import {
@@ -714,7 +716,7 @@ Astro also provides Hono-compatible wrappers for all handler functions via [`ast
 ```ts title="src/fetch.ts"
 import { Hono } from 'hono';
 import { logger } from 'hono/logger';
-import { actions, middleware, pages, i18n } from 'astro/hono';
+import { actions, middleware, i18n, pages } from 'astro/hono';
 
 const app = new Hono();
 
@@ -724,17 +726,22 @@ app.use(logger());
 // Astro handlers (as Hono middleware)
 app.use(actions());
 app.use(middleware());
-app.use(pages());
 app.use(i18n());
+app.use(pages());
 
 export default app;
 ```
+
+Hono runs handlers in the order you mount them, following the [Hono middleware execution order](https://hono.dev/docs/guides/middleware#execution-order). Each handler either returns a response itself, so the handlers mounted after it never run, or lets them run first and can then change their response:
+
+- `pages()` always returns a response and must be mounted last.
+- `actions()` returns the response for action RPC requests without calling `next()`. If your middleware needs to run for these requests, mount `middleware()` before `actions()`.
 
 You can also guard protected routes by registering an authorization check on the Hono routes you want to protect:
 
 ```ts title="src/fetch.ts"
 import { Hono } from 'hono';
-import { actions, middleware, pages, i18n } from 'astro/hono';
+import { actions, middleware, i18n, pages } from 'astro/hono';
 import { isLoggedIn } from './lib/auth';
 
 const app = new Hono();
@@ -745,8 +752,8 @@ app.use('/dashboard/*', requireAuth);
 
 app.use(actions());
 app.use(middleware());
-app.use(pages());
 app.use(i18n());
+app.use(pages());
 
 export default app;
 
