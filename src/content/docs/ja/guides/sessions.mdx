@@ -19,7 +19,7 @@ import ReadMore from '~/components/ReadMore.astro';
 
 ```astro title="src/components/CartButton.astro" {3}
 ---
-export const prerender = false; // 'server' outputでは不要
+export const prerender = false; // 'server'モードでは不要
 const cart = await Astro.session?.get('cart');
 ---
 
@@ -168,7 +168,6 @@ export default defineConfig({
 
 ```astro title="src/components/CartButton.astro" "Astro.session"
 ---
-export const prerender = false; // 'server' outputでは不要
 const cart = await Astro.session?.get('cart');
 ---
 
@@ -182,9 +181,11 @@ APIエンドポイントでは、`context`オブジェクトからセッショ�
 ```ts title="src/pages/api/addToCart.ts" "context.session"
 import type { APIContext } from "astro";
 
+export const prerender = false; // 'server'モードでは不要
+
 export async function POST(context: APIContext) {
   const cart = await context.session?.get('cart') || [];
-	const data = await context.request.json();
+  const data = await context.request.json();
   if(!data?.item) {
     return new Response('Item is required', { status: 400 });
   }
@@ -198,7 +199,7 @@ export async function POST(context: APIContext) {
 
 アクションでは、`context`オブジェクトからセッションオブジェクトにアクセスできます。たとえば、ショッピングカートにアイテムを追加するには次のようにします。
 
-```ts title="src/actions/addToCart.ts" "context.session"
+```ts title="src/actions/index.ts" "context.session"
 import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
 
@@ -206,7 +207,7 @@ export const server = {
   addToCart: defineAction({
     input: z.object({ productId: z.string() }),
     handler: async (input, context) => {
-      const cart = await context.session?.get('cart');
+      const cart = await context.session?.get('cart') || [];
       cart.push(input.productId);
       await context.session?.set('cart', cart);
       return cart;
