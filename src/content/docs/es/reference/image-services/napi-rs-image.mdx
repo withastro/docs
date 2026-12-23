@@ -1,0 +1,203 @@
+---
+title: Referencia de la API de @astrojs/image-napi
+sidebar:
+  label: '@astrojs/image-napi'
+i18nReady: true
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 4
+---
+import ReadMore from '~/components/ReadMore.astro';
+
+El paquete `@astrojs/image-napi` proporciona un servicio de imágenes basado en [`@napi-rs/image`](https://image.napi.rs), una biblioteca de procesamiento de imágenes escrita en Rust. Se puede usar en lugar del servicio de imágenes Sharp que Astro usa por defecto.
+
+Para configurarlo, consulta [Configurar `@astrojs/image-napi`](/es/guides/images/#configurar-astrojsimage-napi) en la guía de imágenes.
+
+## Importaciones desde `@astrojs/image-napi`
+
+Los siguientes helpers se importan desde `@astrojs/image-napi`:
+
+```ts
+import {
+  napiImageService,
+  ChromaSubsampling,
+  CompressionType,
+  FastResizeFilter,
+  FilterType,
+} from "@astrojs/image-napi";
+```
+
+### `napiImageService()`
+
+<p>
+
+**Tipo:** <code>(config?: <a href="#opciones">NapiImageServiceConfig</a>) => ImageServiceConfig</code>
+</p>
+
+Crea la configuración para el servicio de imágenes `@astrojs/image-napi`. Pásala a la opción [`image.service`](/es/reference/configuration-reference/#imageservice) en tu configuración de Astro:
+
+```js title="astro.config.mjs" {2,5}
+import { defineConfig } from "astro/config";
+import { napiImageService } from "@astrojs/image-napi";
+
+export default defineConfig({
+  image: { service: napiImageService() },
+});
+```
+
+#### Opciones
+
+<p>
+
+**Tipo:** `NapiImageServiceConfig`
+</p>
+
+Puedes configurar los ajustes por defecto que se usan para todas las imágenes con las siguientes opciones. Un valor de [`quality`](/es/reference/modules/astro-assets/#quality) establecido en una imagen individual con `<Image />`, `<Picture />` o `getImage()` sigue teniendo prioridad.
+
+##### `options.limitInputPixels`
+
+<p>
+
+**Tipo:** `number | false`<br />
+**Por defecto:** `16383 * 16383`
+</p>
+
+La imagen de origen más grande, en píxeles, que procesará el servicio. Astro lanza un error con las imágenes que superen este límite.
+
+Establécelo en `false` para procesar imágenes de cualquier tamaño.
+
+##### `options.filter`
+
+<p>
+
+**Tipo:** `FastResizeFilter`<br />
+**Por defecto:** `FastResizeFilter.Lanczos3`
+</p>
+
+El filtro usado al redimensionar imágenes. Los filtros disponibles son `Box`, `Bilinear`, `Hamming`, `CatmullRom`, `Mitchell` y `Lanczos3`.
+
+```js title="astro.config.mjs" {2,6}
+import { defineConfig } from "astro/config";
+import { napiImageService, FastResizeFilter } from "@astrojs/image-napi";
+
+export default defineConfig({
+  image: {
+    service: napiImageService({ filter: FastResizeFilter.Mitchell }),
+  },
+});
+```
+
+##### `options.jpeg`
+
+<p>
+
+**Tipo:** `{ quality?: number }`<br />
+**Por defecto:** `{ quality: 80 }`
+</p>
+
+Los ajustes por defecto para las imágenes JPEG. `quality` va de 0 a 100.
+
+##### `options.webp`
+
+<p>
+
+**Tipo:** `{ quality?: number; lossless?: boolean }`<br />
+**Por defecto:** `{ quality: 80 }`
+</p>
+
+Los ajustes por defecto para las imágenes WebP. `quality` va de 0 a 100.
+
+Establece `lossless: true` para codificar imágenes WebP sin ninguna pérdida de calidad. Las imágenes sin pérdida ignoran `quality`, incluido el `quality` establecido en imágenes individuales.
+
+##### `options.avif`
+
+<p>
+
+**Tipo:** `{ quality?: number; alphaQuality?: number; speed?: number; threads?: number; chromaSubsampling?: ChromaSubsampling }`<br />
+**Por defecto:** `{ quality: 50 }`
+</p>
+
+Los ajustes por defecto para las imágenes AVIF. Astro establece un `quality` por defecto, y cualquier otra propiedad omitida usa [los valores por defecto de `@napi-rs/image`](https://image.napi.rs/docs/api#avifconfig).
+
+- `quality`: la calidad de la imagen, de 0 a 100.
+- `alphaQuality`: la calidad de las partes transparentes de la imagen, de 0 a 100.
+- `speed`: la velocidad de codificación, de 1 (la más lenta, archivos más pequeños) a 10 (la más rápida).
+- `threads`: el número de hilos usados para codificar cada imagen. Establece `0` para usar todos los núcleos disponibles.
+- `chromaSubsampling`: cuánto detalle de color conservar, uno de `ChromaSubsampling.Yuv444` (detalle de color completo), `Yuv422`, `Yuv420` o `Yuv400` (escala de grises).
+
+```js title="astro.config.mjs" {2,7-11}
+import { defineConfig } from "astro/config";
+import { napiImageService, ChromaSubsampling } from "@astrojs/image-napi";
+
+export default defineConfig({
+  image: {
+    service: napiImageService({
+      avif: {
+        quality: 60,
+        speed: 6,
+        chromaSubsampling: ChromaSubsampling.Yuv420,
+      },
+    }),
+  },
+});
+```
+
+##### `options.png`
+
+<p>
+
+**Tipo:** `{ compressionType?: CompressionType; filterType?: FilterType }`<br />
+**Por defecto:** `{}`
+</p>
+
+Los ajustes por defecto para las imágenes PNG. Cualquier propiedad omitida usa [los valores por defecto de `@napi-rs/image`](https://image.napi.rs/docs/api#pngencodeoptions).
+
+- `compressionType`: uno de `CompressionType.Default`, `Fast` o `Best`.
+- `filterType`: uno de `FilterType.NoFilter`, `Sub`, `Up`, `Avg`, `Paeth` o `Adaptive`.
+
+Las imágenes PNG siempre son sin pérdida, así que ignoran `quality`.
+
+### `ChromaSubsampling`
+
+<p>
+
+**Tipo:** `enum`
+</p>
+
+Los modos de submuestreo de croma que acepta [`options.avif.chromaSubsampling`](#optionsavif). Consulta la [documentación de `@napi-rs/image`](https://image.napi.rs/docs/api#chromasubsampling) para aprender más sobre los valores del enum.
+
+### `CompressionType`
+
+<p>
+
+**Tipo:** `enum`
+</p>
+
+Los niveles de compresión PNG que acepta [`options.png.compressionType`](#optionspng). Consulta la [documentación de `@napi-rs/image`](https://image.napi.rs/docs/api#compressiontype) para aprender más sobre los valores del enum.
+
+### `FastResizeFilter`
+
+<p>
+
+**Tipo:** `enum`
+</p>
+
+Los filtros de redimensionado que acepta [`options.filter`](#optionsfilter). Consulta la [documentación de `@napi-rs/image`](https://image.napi.rs/docs/api#fastresizefilter) para aprender más sobre los valores del enum.
+
+### `FilterType`
+
+<p>
+
+**Tipo:** `enum`
+</p>
+
+Los tipos de filtro PNG que acepta [`options.png.filterType`](#optionspng). Consulta la [documentación de `@napi-rs/image`](https://image.napi.rs/docs/api#filtertype) para aprender más sobre los valores del enum.
+
+## Limitaciones
+
+`@astrojs/image-napi` tiene las siguientes limitaciones en comparación con el servicio de imágenes Sharp que Astro usa por defecto:
+
+- Las imágenes GIF, incluidos los GIF animados, no se pueden procesar. Se usan sin optimizar, y Astro registra una advertencia durante la compilación.
+- La propiedad [`position`](/es/reference/modules/astro-assets/#position) solo admite valores de palabra clave, como `top`, `left` o `bottom right`. Otros valores, como los porcentajes, se tratan como `center`.
+
+<ReadMore>Consulta la referencia de configuración de [`image.service`](/es/reference/configuration-reference/#imageservice) para ver las opciones del servicio de imágenes Sharp por defecto.</ReadMore>
