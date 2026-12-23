@@ -175,6 +175,7 @@ export const sidebar = [
 					'reference/experimental-flags/incremental-build',
 					'reference/experimental-flags/parallel-prerender',
 					'reference/experimental-flags/redirect-page',
+					'reference/experimental-flags/websocket',
 					'reference/vite-plugin-astro',
 				],
 			}),
