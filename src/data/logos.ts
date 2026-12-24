@@ -135,6 +135,7 @@ export const logos = LogoCheck({
 	wordpress: { file: 'wordpress.svg', padding: '.2em' },
 	xata: { file: 'xata.svg', padding: '0.234em 0.234em 0.1875em' },
 	zeabur: { file: 'zeabur.svg', padding: '.2em' },
+	zektor: { file: 'zektor.png', padding: '.2em' },
 	zephyr: { file: 'zephyr.svg', padding: '0' },
 	zero: { file: 'zero.svg', padding: '.15em' },
 	zerops: { file: 'zerops.svg', padding: '.2em' },
