@@ -1,0 +1,288 @@
+---
+title: Middleware
+description: Aprende a usar middleware en Astro.
+i18nReady: true
+---
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+import { Steps } from '@astrojs/starlight/components';
+import Since from '~/components/Since.astro';
+
+El **middleware** te permite interceptar solicitudes y respuestas e inyectar comportamientos dinámicamente cada vez que una página o un endpoint está a punto de renderizarse. Este renderizado ocurre en tiempo de compilación para todas las páginas prerrenderizadas, pero tiene lugar cuando se solicita la ruta en las páginas renderizadas bajo demanda, lo que pone a disposición [funciones adicionales de renderizado bajo demanda como cookies y encabezados](/es/guides/on-demand-rendering/#funciones-de-renderizado-bajo-demanda).
+
+El middleware también te permite definir y compartir información específica de cada solicitud entre endpoints y páginas modificando un objeto `locals` que está disponible en todos los componentes Astro y endpoints de la API. Este objeto está disponible incluso cuando el middleware se ejecuta en tiempo de compilación.
+
+Si reemplazas el pipeline de solicitudes integrado de Astro con [enrutamiento avanzado](/es/guides/routing/#enrutamiento-avanzado), tu punto de entrada `src/fetch.ts` decide si se ejecuta tu middleware y cuándo lo hace.
+
+## Uso básico
+
+<Steps>
+1. Crea `src/middleware.js|ts` (como alternativa, puedes crear `src/middleware/index.js|ts`).
+
+2. Dentro de este archivo, exporta una función [`onRequest()`](/es/reference/modules/astro-middleware/#onrequest) que recibe un [objeto `context`](#el-objeto-context) y una función `next()`. No debe ser una exportación por defecto.
+
+    ```js title="src/middleware.js"
+    export function onRequest (context, next) {
+      // intercepta datos de una solicitud
+      // opcionalmente, modifica las propiedades en `locals`
+      context.locals.title = "New title";
+      context.locals.property = "information";
+
+      // devuelve un Response o el resultado de llamar a `next()`
+      return next();
+    };
+    ```
+
+3. Dentro de cualquier archivo `.astro`, accede a los datos de la respuesta usando `Astro.locals`.
+
+    ```astro title="src/components/Component.astro"
+    ---
+    const data = Astro.locals;
+    ---
+    <h1>{data.title}</h1>
+    <p>This {data.property} is from middleware.</p>
+    ```
+</Steps>
+
+### El objeto `context`
+
+El objeto [`context`](/es/reference/api-reference/) incluye información que se pone a disposición de otros middleware, endpoints y rutas `.astro` durante el proceso de renderizado.
+
+Usar este argumento es opcional. Te da acceso al objeto `locals`, así como a cualquier propiedad adicional que se comparta durante el renderizado. Por ejemplo, el objeto `context` puede incluir cookies usadas en la autenticación.
+
+### Almacenar datos en `context.locals`
+
+`context.locals` es un objeto que se puede manipular dentro del middleware.
+
+Este objeto `locals` se reenvía a lo largo del proceso de manejo de la solicitud y está disponible como propiedad en [`APIContext`](/es/reference/api-reference/#locals) y [`AstroGlobal`](/es/reference/api-reference/#locals). Esto permite compartir datos entre middleware, endpoints y páginas `.astro`. Resulta útil para almacenar datos específicos de una solicitud, como datos del usuario, durante el paso de renderizado.
+
+:::tip[Propiedades de integraciones]
+Las [integraciones](/es/guides/integrations/) pueden establecer propiedades y ofrecer funcionalidades a través del objeto `locals`. Si estás usando una integración, consulta su documentación para asegurarte de no sobrescribir ninguna de sus propiedades ni hacer trabajo innecesario.
+:::
+
+Puedes almacenar cualquier tipo de dato dentro de `locals`: cadenas de texto, números e incluso tipos de datos complejos como funciones y mapas.
+
+```js title="src/middleware.js"
+export function onRequest (context, next) {
+  // intercepta datos de una solicitud
+  // opcionalmente, modifica las propiedades en `locals`
+  context.locals.user = { id: 1, name: "John Wick" };
+  context.locals.welcomeTitle = () => {
+    return "Welcome back " + context.locals.user.name;
+  };
+  context.locals.orders = new Map([["1", { product: "socks" }]]);
+  context.locals.property = "information";
+
+  // devuelve un Response o el resultado de llamar a `next()`
+  return next();
+};
+```
+
+Luego puedes usar esta información dentro de cualquier archivo `.astro` con `Astro.locals`.
+
+```astro title="src/pages/orders.astro"
+---
+const title = Astro.locals.welcomeTitle();
+const orders = Array.from(Astro.locals.orders.entries());
+const data = Astro.locals;
+---
+<h1>{title}</h1>
+<p>This {data.property} is from middleware.</p>
+<ul>
+  {orders.map(order => {
+    return <li>{/* haz algo con cada pedido */}</li>;
+  })}
+</ul>
+```
+
+`locals` es un objeto que vive y muere dentro de una única ruta de Astro; una vez que la página de tu ruta se renderiza, `locals` deja de existir y se crea uno nuevo. La información que deba persistir entre múltiples solicitudes de página debe almacenarse en otro lugar.
+
+:::note
+El valor de `locals` no se puede sobrescribir en tiempo de ejecución. Hacerlo podría borrar toda la información almacenada por el usuario. Astro realiza comprobaciones y lanzará un error si se sobrescribe `locals`.
+:::
+
+## Ejemplo: ocultar información confidencial
+
+El siguiente ejemplo usa middleware para reemplazar "PRIVATE INFO" por la palabra "REDACTED", lo que te permite renderizar HTML modificado en tu página:
+
+```js title="src/middleware.js"
+export const onRequest = async (context, next) => {
+  const response = await next();
+  const html = await response.text();
+  const redactedHtml = html.replaceAll("PRIVATE INFO", "REDACTED");
+
+  return new Response(redactedHtml, {
+    status: 200,
+    headers: response.headers
+  });
+};
+```
+
+## Tipos de middleware
+
+Puedes importar y usar la función de utilidad [`defineMiddleware()`](/es/reference/modules/astro-middleware/#definemiddleware) para aprovechar la seguridad de tipos:
+
+```ts title="src/middleware.ts"
+import { defineMiddleware } from "astro:middleware";
+
+// `context` y `next` se tipan automáticamente
+export const onRequest = defineMiddleware((context, next) => {
+
+});
+```
+
+En cambio, si usas JSDoc para aprovechar la seguridad de tipos, puedes usar `MiddlewareHandler`:
+
+```js title="src/middleware.js"
+/**
+ * @type {import("astro").MiddlewareHandler}
+ */
+// `context` y `next` se tipan automáticamente
+export const onRequest = (context, next) => {
+
+};
+```
+
+Para tipar la información dentro de `Astro.locals`, lo que te da autocompletado dentro de los archivos `.astro` y en el código del middleware, [extiende los tipos globales](/es/guides/typescript/#extender-tipos-globales) declarando un espacio de nombres global en el archivo `env.d.ts`:
+
+```ts title="src/env.d.ts"
+type User = {
+  id: number;
+  name: string;
+};
+
+declare namespace App {
+  interface Locals {
+    user: User;
+    welcomeTitle: () => string;
+    orders: Map<string, object>;
+    session: import("./lib/server/session").Session | null;
+  }
+}
+```
+
+Después, dentro del archivo del middleware, podrás aprovechar el autocompletado y la seguridad de tipos.
+
+## Encadenar middleware
+
+Se pueden unir varios middleware en un orden específico usando [`sequence()`](/es/reference/modules/astro-middleware/#sequence):
+
+```js title="src/middleware.js"
+import { sequence } from "astro:middleware";
+
+async function validation(_, next) {
+  console.log("validation request");
+  const response = await next();
+  console.log("validation response");
+  return response;
+}
+
+async function auth(_, next) {
+  console.log("auth request");
+  const response = await next();
+  console.log("auth response");
+  return response;
+}
+
+async function greeting(_, next) {
+  console.log("greeting request");
+  const response = await next();
+  console.log("greeting response");
+  return response;
+}
+
+export const onRequest = sequence(validation, auth, greeting);
+```
+
+Esto dará como resultado el siguiente orden en la consola:
+
+```sh
+validation request
+auth request
+greeting request
+greeting response
+auth response
+validation response
+```
+
+## Reescritura
+
+<p><Since v="4.13.0" /></p>
+
+`APIContext` expone un método llamado [`rewrite()`](/es/reference/api-reference/#rewrite) que funciona igual que [Astro.rewrite](/es/guides/routing/#reescrituras).
+
+Usa `context.rewrite()` dentro del middleware para mostrar el contenido de otra página sin [redirigir](/es/guides/routing/#redireccionamientos-dinámicos) a tu visitante a una página nueva. Esto iniciará una nueva fase de renderizado y hará que cualquier middleware vuelva a ejecutarse.
+
+```js title="src/middleware.js"
+import { isLoggedIn } from "~/auth.js"
+export function onRequest (context, next) {
+  if (!isLoggedIn(context)) {
+    // Si el usuario no ha iniciado sesión, actualiza el Request para renderizar la ruta `/login` y
+    // añade un encabezado para indicar a dónde enviar al usuario tras iniciar sesión correctamente.
+    // Vuelve a ejecutar el middleware.
+    return context.rewrite(new Request("/login", {
+      headers: {
+        "x-redirect-to": context.url.pathname
+      }
+    }));
+  }
+
+  return next();
+};
+```
+
+También puedes pasar a la función `next()` un parámetro opcional con una ruta de URL para reescribir el `Request` actual sin volver a iniciar una nueva fase de renderizado. La ubicación de la ruta de reescritura puede proporcionarse como una cadena de texto, una URL o un `Request`:
+
+```js title="src/middleware.js"
+import { isLoggedIn } from "~/auth.js"
+export function onRequest (context, next) {
+  if (!isLoggedIn(context)) {
+    // Si el usuario no ha iniciado sesión, actualiza el Request para renderizar la ruta `/login` y
+    // añade un encabezado para indicar a dónde enviar al usuario tras iniciar sesión correctamente.
+    // Devuelve un nuevo `context` a los middleware siguientes.
+    return next(new Request("/login", {
+      headers: {
+        "x-redirect-to": context.url.pathname
+      }
+    }));
+  }
+
+  return next();
+};
+```
+
+La función `next()` acepta el mismo payload que [la función `Astro.rewrite()`](/es/reference/api-reference/#rewrite).
+
+Cuando tienes varias funciones de middleware encadenadas mediante [sequence()](#encadenar-middleware), pasar una ruta a `next()` reescribirá el `Request` directamente y el middleware no volverá a ejecutarse. La siguiente función de middleware de la cadena recibirá el nuevo `Request` con su `context` actualizado.
+
+Llamar a `next()` con esta firma creará un nuevo objeto `Request` usando el antiguo `ctx.request`. Esto significa que intentar consumir `Request.body`, ya sea antes o después de esta reescritura, lanzará un error en tiempo de ejecución. Este error suele aparecer con [las acciones de Astro que usan formularios HTML](/es/guides/actions/#llamar-acciones-desde-una-acción-de-formulario-html). En estos casos, gestiona las reescrituras desde tus plantillas de Astro usando `Astro.rewrite()` en lugar de usar middleware.
+
+```js title="src/middleware.js"
+import { sequence } from "astro:middleware";
+
+// La URL actual es https://example.com/blog
+
+// Primera función de middleware
+async function first(context, next) {
+  console.log(context.url.pathname) // esto imprimirá "/blog"
+  // Reescribe a una nueva ruta, la página de inicio
+  // Devuelve el `context` actualizado que se pasa a la siguiente función
+  return next("/")
+}
+
+// La URL actual sigue siendo https://example.com/blog
+
+// Segunda función de middleware
+async function second(context, next) {
+  // Recibe el `context` actualizado
+  console.log(context.url.pathname) // esto imprimirá "/"
+  return next()
+}
+
+export const onRequest = sequence(first, second);
+```
+
+## Páginas de error
+
+El middleware intentará ejecutarse en todas las páginas renderizadas bajo demanda, incluso cuando no se encuentre una ruta coincidente. Esto incluye la página 404 predeterminada (en blanco) de Astro y cualquier página 404 personalizada. Sin embargo, corresponde al [adaptador](/es/guides/on-demand-rendering/) decidir si ese código se ejecuta. Algunos adaptadores pueden servir en su lugar una página de error propia de la plataforma.
+
+El middleware también intentará ejecutarse antes de servir una página de error 500, incluida una página 500 personalizada, a menos que el error del servidor haya ocurrido durante la ejecución del propio middleware. Si tu middleware no se ejecuta correctamente, no tendrás acceso a `Astro.locals` para renderizar tu página 500.
