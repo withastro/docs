@@ -7,26 +7,28 @@ import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
 import { Steps } from '@astrojs/starlight/components';
 import Since from '~/components/Since.astro';
 
-**ミドルウェア**を使うと、ページやエンドポイントがレンダリングされる直前に、毎回リクエストとレスポンスをインターセプトして動的に振る舞いを差し込めます。ページのレンダリングは、事前レンダリングされるすべてのページではビルド時におこなわれますが、オンデマンドにレンダリングされるページではルートがリクエストされたときにおこなわれ、[CookieやヘッダーといったSSR向けの追加機能](/ja/guides/on-demand-rendering/#オンデマンドレンダリングの機能)を利用できるようになります。
+**ミドルウェア**を使うと、ページやエンドポイントがレンダリングされる直前に、毎回リクエストとレスポンスをインターセプトして動的に振る舞いを差し込めます。ページのレンダリングは、事前レンダリングされるすべてのページではビルド時におこなわれますが、オンデマンドにレンダリングされるページではルートがリクエストされたときにおこなわれ、[Cookieやヘッダーといったオンデマンドレンダリング向けの追加機能](/ja/guides/on-demand-rendering/#オンデマンドレンダリングの機能)を利用できるようになります。
 
 ミドルウェアでは、すべてのAstroコンポーネントとAPIエンドポイントで利用できる`locals`オブジェクトを変更することで、リクエスト固有の情報を設定し、エンドポイントやページ間で共有することもできます。このオブジェクトは、ミドルウェアがビルド時に実行される場合でも利用できます。
+
+Astroの組み込みリクエストパイプラインを[高度なルーティング](/ja/guides/routing/#高度なルーティング)に置き換えた場合、ミドルウェアを実行するかどうか、およびその実行タイミングは、エントリーポイントである`src/fetch.ts`によって制御されます。
 
 ## 基本的な使い方
 
 <Steps>
 1. `src/middleware.js|ts`を作成します。（あるいは`src/middleware/index.js|ts`を作成してもかまいません。）
 
-2. このファイル内で、[`context`オブジェクト](#contextオブジェクト)と`next()`関数を受け取れる[`onRequest()`](/ja/reference/modules/astro-middleware/#onrequest)関数をエクスポートします。これはデフォルトエクスポートにしてはいけません。
+2. このファイル内で、[`context`オブジェクト](#contextオブジェクト)と`next()`関数を引数として受け取る[`onRequest()`](/ja/reference/modules/astro-middleware/#onrequest)関数をエクスポートします。これはデフォルトエクスポートにしてはいけません。
 
     ```js title="src/middleware.js"
     export function onRequest (context, next) {
-        // リクエストからのデータをインターセプトする
-        // 必要に応じて、`locals`のプロパティを変更する
-        context.locals.title = "New title";
-        context.locals.property = "information";
+      // リクエストからのデータをインターセプトする
+      // 必要に応じて、`locals`のプロパティを変更する
+      context.locals.title = "New title";
+      context.locals.property = "information";
 
-        // Response、または`next()`を呼び出した結果を返す
-        return next();
+      // Response、または`next()`を呼び出した結果を返す
+      return next();
     };
     ```
 
@@ -43,15 +45,15 @@ import Since from '~/components/Since.astro';
 
 ### `context`オブジェクト
 
-[`context`](/ja/reference/api-reference/)オブジェクトには、レンダリングの過程で他のミドルウェアやAPIルート、`.astro`ルートへ受け渡される情報が含まれます。
+[`context`](/ja/reference/api-reference/)オブジェクトには、レンダリングの過程で他のミドルウェアやエンドポイント、`.astro`ルートへ受け渡される情報が含まれます。
 
-これは`onRequest()`に渡されるオプションの引数で、`locals`オブジェクトのほか、レンダリング中に共有したい任意の追加プロパティを含められます。たとえば、`context`オブジェクトには認証に使うCookieを含められます。
+この引数の使用は任意です。この引数を使用することで、`locals`オブジェクトや、レンダリング中に共有されるその他の追加プロパティにアクセスできるようになります。たとえば、`context`オブジェクトには認証に使うCookieを含められます。
 
 ### `context.locals`へのデータの保存
 
 `context.locals`は、ミドルウェア内で変更可能なオブジェクトです。
 
-この`locals`オブジェクトはリクエストの処理プロセス全体に引き継がれ、[`APIContext`](/ja/reference/api-reference/#locals)と[`AstroGlobal`](/ja/reference/api-reference/#locals)のプロパティとして利用できます。これにより、ミドルウェアやAPIルート、`.astro`ページ間でデータを共有できます。ユーザーデータのようなリクエスト固有のデータを、レンダリングの各ステップをまたいで保存するのに便利です。
+この`locals`オブジェクトはリクエストの処理プロセス全体に引き継がれ、[`APIContext`](/ja/reference/api-reference/#locals)と[`AstroGlobal`](/ja/reference/api-reference/#locals)のプロパティとして利用できます。これにより、ミドルウェアやエンドポイント、`.astro`ページ間でデータを共有できます。ユーザーデータのようなリクエスト固有のデータを、レンダリングの各ステップをまたいで保存するのに便利です。
 
 :::tip[インテグレーションのプロパティ]
 [インテグレーション](/ja/guides/integrations/)は、`locals`オブジェクトを通じてプロパティを設定したり機能を提供したりする場合があります。インテグレーションを使っている場合は、そのプロパティを上書きしたり不要な処理をおこなったりしないよう、ドキュメントを確認してください。
@@ -61,17 +63,17 @@ import Since from '~/components/Since.astro';
 
 ```js title="src/middleware.js"
 export function onRequest (context, next) {
-    // リクエストからのデータをインターセプトする
-    // 必要に応じて、`locals`のプロパティを変更する
-    context.locals.user = { id: 1, name: "John Wick" };
-    context.locals.welcomeTitle = () => {
-        return "Welcome back " + context.locals.user.name;
-    };
-    context.locals.orders = new Map([["1", { product: "socks" }]]);
-    context.locals.property = "information";
+  // リクエストからのデータをインターセプトする
+  // 必要に応じて、`locals`のプロパティを変更する
+  context.locals.user = { id: 1, name: "John Wick" };
+  context.locals.welcomeTitle = () => {
+    return "Welcome back " + context.locals.user.name;
+  };
+  context.locals.orders = new Map([["1", { product: "socks" }]]);
+  context.locals.property = "information";
 
-    // Response、または`next()`を呼び出した結果を返す
-    return next();
+  // Response、または`next()`を呼び出した結果を返す
+  return next();
 };
 ```
 
@@ -86,9 +88,9 @@ const data = Astro.locals;
 <h1>{title}</h1>
 <p>この{data.property}はミドルウェアから取得しています。</p>
 <ul>
-    {orders.map(order => {
-        return <li>{/* 各注文に対して何らかの処理をおこなう */}</li>;
-    })}
+  {orders.map(order => {
+    return <li>{/* 各注文に対して何らかの処理をおこなう */}</li>;
+  })}
 </ul>
 ```
 
@@ -104,14 +106,14 @@ const data = Astro.locals;
 
 ```js title="src/middleware.js"
 export const onRequest = async (context, next) => {
-    const response = await next();
-    const html = await response.text();
-    const redactedHtml = html.replaceAll("PRIVATE INFO", "REDACTED");
+  const response = await next();
+  const html = await response.text();
+  const redactedHtml = html.replaceAll("PRIVATE INFO", "REDACTED");
     
-    return new Response(redactedHtml, {
-        status: 200,
-        headers: response.headers
-    });
+  return new Response(redactedHtml, {
+    status: 200,
+    headers: response.headers
+  });
 };
 ```
 
@@ -119,8 +121,7 @@ export const onRequest = async (context, next) => {
 
 型安全性の恩恵を受けるために、ユーティリティ関数[`defineMiddleware()`](/ja/reference/modules/astro-middleware/#definemiddleware)をインポートして使用できます。
 
-```ts
-// src/middleware.ts
+```ts title="src/middleware.ts"
 import { defineMiddleware } from "astro:middleware";
 
 // `context`と`next`には自動的に型が付く
@@ -129,10 +130,9 @@ export const onRequest = defineMiddleware((context, next) => {
 });
 ```
 
-代わりにJsDocで型安全にしたい場合は、`MiddlewareHandler`を使用できます。
+代わりにJSDocで型安全にしたい場合は、`MiddlewareHandler`を使用できます。
 
-```js
-// src/middleware.js
+```js title="src/middleware.js"
 /**
  * @type {import("astro").MiddlewareHandler}
  */
@@ -170,24 +170,24 @@ declare namespace App {
 import { sequence } from "astro:middleware";
 
 async function validation(_, next) {
-    console.log("validation request");
-    const response = await next();
-    console.log("validation response");
-    return response;
+  console.log("validation request");
+  const response = await next();
+  console.log("validation response");
+  return response;
 }
 
 async function auth(_, next) {
-    console.log("auth request");
-    const response = await next();
-    console.log("auth response");
-    return response;
+  console.log("auth request");
+  const response = await next();
+  console.log("auth response");
+  return response;
 }
 
 async function greeting(_, next) {
-    console.log("greeting request");
-    const response = await next();
-    console.log("greeting response");
-    return response;
+  console.log("greeting request");
+  const response = await next();
+  console.log("greeting response");
+  return response;
 }
 
 export const onRequest = sequence(validation, auth, greeting);
@@ -250,11 +250,11 @@ export function onRequest (context, next) {
 };
 ```
 
-`next()`関数は、[`Astro.rewrite()`関数](/ja/reference/api-reference/#rewrite)と同じペイロードを受け取ります。リライト先のパスは、文字列、URL、または`Request`として指定できます。
+`next()`関数は、[`Astro.rewrite()`関数](/ja/reference/api-reference/#rewrite)と同じペイロードを受け取ります。
 
 [sequence()](#ミドルウェアを連結する)で複数のミドルウェア関数を連結している場合、`next()`にパスを渡すと`Request`がその場でリライトされ、ミドルウェアは再実行されません。チェーン内の次のミドルウェア関数は、更新された`context`をもつ新しい`Request`を受け取ります。
 
-このシグネチャで`next()`を呼び出すと、元の`ctx.request`を使って新しい`Request`オブジェクトが作成されます。そのため、このリライトの前後を問わず`Request.body`を消費しようとすると、実行時エラーがスローされます。このエラーは、[HTMLフォームを使うAstroアクション](/ja/guides/actions/#htmlフォームのアクションから呼び出す)でよく発生します。こうした場合は、ミドルウェアを使うのではなく、Astroテンプレート内で`Astro.rewrite()`を使ってリライトを処理することをおすすめします。
+このシグネチャで`next()`を呼び出すと、元の`ctx.request`を使って新しい`Request`オブジェクトが作成されます。そのため、このリライトの前後を問わず`Request.body`を消費しようとすると、実行時エラーがスローされます。このエラーは、[HTMLフォームを使うAstroアクション](/ja/guides/actions/#htmlフォームのアクションから呼び出す)でよく発生します。こうした場合は、ミドルウェアを使うのではなく、Astroテンプレート内で`Astro.rewrite()`を使ってリライト処理してください。
 
 ```js title="src/middleware.js"
 import { sequence } from "astro:middleware";
