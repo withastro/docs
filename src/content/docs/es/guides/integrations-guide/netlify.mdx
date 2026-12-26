@@ -1,0 +1,552 @@
+---
+type: integration
+title: '@astrojs/netlify'
+description: Aprende a usar el adaptador @astrojs/netlify para desplegar tu proyecto de Astro.
+sidebar:
+  label: Netlify
+githubIntegrationURL: 'https://github.com/withastro/astro/tree/main/packages/integrations/netlify/'
+category: adapter
+i18nReady: true
+---
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro'
+import Since from '~/components/Since.astro';
+
+Este adaptador permite que Astro despliegue tus [rutas y funcionalidades renderizadas bajo demanda](/es/guides/on-demand-rendering/) en [Netlify](https://www.netlify.com/), incluidas las [islas de servidor](/es/guides/server-islands/), las [acciones](/es/guides/actions/) y las [sesiones](/es/guides/sessions/).
+
+Si usas Astro como generador de sitios estáticos, solo necesitas este adaptador si utilizas servicios adicionales de Netlify que requieran un servidor (p. ej., [Netlify Image CDN](#compatibilidad-con-netlify-image-cdn)). De lo contrario, no necesitas un adaptador para desplegar tu sitio estático.
+
+Aprende cómo desplegar tu sitio de Astro en nuestra [guía de despliegue en Netlify](/es/guides/deploy/netlify/).
+
+## Por qué usar Astro Netlify
+
+[Netlify](https://www.netlify.com/) es una plataforma de despliegue que te permite alojar tu sitio conectándolo directamente a tu repositorio de GitHub. Este adaptador mejora el proceso de compilación de Astro para preparar tu proyecto para su despliegue a través de Netlify.
+
+## Instalación
+
+Astro incluye un comando `astro add` para automatizar la configuración de las integraciones oficiales. Si lo prefieres, puedes [instalar las integraciones manualmente](#instalación-manual) en su lugar.
+
+Añade el adaptador de Netlify para habilitar el renderizado bajo demanda en tu proyecto de Astro con el comando `astro add`.
+Esto instalará `@astrojs/netlify` y hará los cambios correspondientes en tu archivo `astro.config.mjs` en un solo paso.
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```sh
+  npx astro add netlify
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```sh
+  pnpm astro add netlify
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```sh
+  yarn astro add netlify
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+Ahora puedes habilitar el [renderizado bajo demanda por página](/es/guides/on-demand-rendering/#habilitar-el-renderizado-bajo-demanda), o establecer la configuración de salida de tu compilación en `output: 'server'` para [renderizar en el servidor todas tus páginas por defecto](/es/guides/on-demand-rendering/#modo-server).
+
+### Instalación manual
+
+Primero, instala el adaptador de Netlify en las dependencias de tu proyecto usando tu gestor de paquetes preferido:
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```sh
+  npm install @astrojs/netlify
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```sh
+  pnpm add @astrojs/netlify
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```sh
+  yarn add @astrojs/netlify
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+Luego, añade el adaptador a tu archivo `astro.config.*`:
+
+   ```js title="astro.config.mjs" ins={2, 6}
+    import { defineConfig } from 'astro/config';
+    import netlify from '@astrojs/netlify';
+
+    export default defineConfig({
+       // ...
+       adapter: netlify(),
+    });
+   ```
+
+## Uso
+
+[Lee la guía completa de despliegue aquí.](/es/guides/deploy/netlify/)
+
+Sigue las instrucciones para [construir tu sitio de forma local](/es/guides/deploy/#construir-tu-sitio-de-forma-local). Después de compilar, tendrás una carpeta `.netlify/` que contiene tanto las [Netlify Functions](https://docs.netlify.com/functions/overview/) en la carpeta `.netlify/functions-internal/` como las [Netlify Edge Functions](https://docs.netlify.com/edge-functions/overview/) en la carpeta `.netlify/edge-functions/`.
+
+Para desplegar tu sitio, instala la [CLI de Netlify](https://docs.netlify.com/cli/get-started/) y ejecuta:
+
+```sh
+netlify deploy
+```
+
+La [publicación del blog de Netlify sobre Astro](https://www.netlify.com/blog/how-to-deploy-astro/) y la [documentación de Netlify](https://docs.netlify.com/integrations/frameworks/astro/) ofrecen más información sobre cómo usar esta integración para desplegar en Netlify.
+
+### Ejecutar middleware de Astro en Netlify Edge Functions
+
+Por defecto, el middleware de Astro se aplica a las páginas prerrenderizadas en tiempo de compilación y a las páginas renderizadas bajo demanda en tiempo de ejecución.
+
+Para implementar redirecciones, control de acceso o encabezados de respuesta personalizados en páginas prerrenderizadas, ejecuta tu middleware en Netlify Edge Functions estableciendo la [opción `middlewareMode`](/es/reference/adapter-reference/#middlewaremode) en `edge`:
+
+```js title="astro.config.mjs" ins={7}
+import { defineConfig } from 'astro/config';
+import netlify from '@astrojs/netlify';
+
+export default defineConfig({
+  // ...
+  adapter: netlify({
+    middlewareMode: 'edge',
+  }),
+});
+```
+
+Cuando `middlewareMode` se establece en `'edge'`, una función edge ejecutará el código de tu middleware para todas las solicitudes, incluidos los recursos estáticos, las páginas prerrenderizadas y las páginas renderizadas bajo demanda.
+
+Para las páginas renderizadas bajo demanda, el objeto `context.locals` se serializa usando JSON y se envía en un encabezado a la función serverless, que realiza el renderizado. Como medida de seguridad, la función serverless rechazará las solicitudes con una respuesta `403 Forbidden` a menos que provengan de la función edge generada.
+
+<p><Since v="8.3.0" pkg="@astrojs/netlify" /></p>
+
+Para configurar la función edge, pasa en su lugar un objeto con `type: 'edge'`. Esto también te permite incluir `excludedPath`, establecer `rateLimit` y controlar cómo se comporta la función con `onError`:
+
+```js title="astro.config.mjs" ins={7-11}
+import { defineConfig } from 'astro/config';
+import netlify from '@astrojs/netlify';
+
+export default defineConfig({
+  // ...
+  adapter: netlify({
+    middlewareMode: {
+      type: 'edge',
+      onError: 'bypass',
+      excludedPath: ['/health'],
+    },
+  }),
+});
+```
+
+Consulta las [declaraciones de funciones edge de Netlify](https://docs.netlify.com/build/edge-functions/declarations/) para aprender más sobre estos parámetros.
+
+### Ejecutar páginas renderizadas bajo demanda en Netlify Server
+
+<p><Since v="8.3.0" pkg="@astrojs/netlify" /></p>
+
+Por defecto, las páginas renderizadas bajo demanda se sirven mediante una Netlify Function. Para servirlas con [Netlify Server](https://docs.netlify.com/build/server/) en su lugar, establece la opción `onDemandRendering` en `'server'`:
+
+```js title="astro.config.mjs" ins={7}
+import { defineConfig } from 'astro/config';
+import netlify from '@astrojs/netlify';
+
+export default defineConfig({
+  output: 'server',
+  adapter: netlify({
+    onDemandRendering: 'server',
+  }),
+});
+```
+
+Netlify Server ejecuta tu sitio como un proceso de Node.js de larga duración, por lo que el estado a nivel de módulo, como los pools de conexiones a bases de datos y las cachés en memoria, se conserva entre solicitudes.
+
+El adaptador escribe el servidor en `.netlify/v2/server/`. Tu proyecto no debe tener su propio archivo de entrada de servidor en `netlify/server/`, o la compilación en Netlify fallará.
+
+:::note
+Desplegar con Netlify Server requiere Netlify CLI 27.23.1 o posterior (Netlify Build 37.10.2 o posterior). Las versiones anteriores no detectan el servidor, por lo que el despliegue no tendrá renderizado bajo demanda.
+:::
+
+Para configurar el servidor, pasa un objeto con `type: 'server'`. Cada ajuste tiene prioridad sobre el mismo ajuste en la sección `[server]` de tu archivo `netlify.toml`:
+
+```js title="astro.config.mjs" ins={7-13}
+import { defineConfig } from 'astro/config';
+import netlify from '@astrojs/netlify';
+
+export default defineConfig({
+  output: 'server',
+  adapter: netlify({
+    onDemandRendering: {
+      type: 'server',
+      region: 'fra',
+      size: 'medium',
+      scale: { min: 1, max: 3 },
+      excludedPath: ['/legacy/*'],
+    },
+  }),
+});
+```
+
+- `region`: la región en la que se ejecuta el servidor, `'cmh'` (predeterminado) o `'fra'`.
+- `size`: el tamaño de cada instancia, `'small'` (predeterminado), `'medium'` o `'large'`.
+- `scale`: el número mínimo y máximo de instancias. Por defecto, Netlify usa `min: 0` y el valor máximo (`max`) más alto de tu plan.
+- `excludedPath`: las rutas de URL que el servidor no gestiona.
+
+Consulta [la documentación de configuración de Netlify Server](https://docs.netlify.com/build/server/configuration/) para más detalles.
+
+La Netlify Function que sirve páginas renderizadas bajo demanda por defecto se puede configurar de la misma forma, con `type: 'functions'`. Acepta `excludedPath`, `memory` o `vcpu`, `rateLimit` y `region`:
+
+```js title="astro.config.mjs" ins={7}
+import { defineConfig } from 'astro/config';
+import netlify from '@astrojs/netlify';
+
+export default defineConfig({
+  output: 'server',
+  adapter: netlify({
+    onDemandRendering: { type: 'functions', memory: '2gb', region: 'fra' },
+  }),
+});
+```
+
+### Acceder al contexto edge desde tu sitio
+
+Netlify Edge Functions proporciona un [objeto de contexto](https://docs.netlify.com/edge-functions/api/#netlify-specific-context-object) que incluye metadatos sobre la solicitud, como la IP del usuario, datos de geolocalización y cookies.
+
+Se puede acceder a él a través del objeto `Astro.locals.netlify.context`:
+
+```astro
+---
+const {
+  geo: { city },
+} = Astro.locals.netlify.context;
+---
+
+<h1>Hello there, friendly visitor from {city}!</h1>
+```
+
+Si usas TypeScript, puedes [obtener el tipado adecuado](/es/guides/typescript/#extender-tipos-globales) actualizando `src/env.d.ts` para usar `NetlifyLocals`:
+
+```ts title="src/env.d.ts"
+type NetlifyLocals = import('@astrojs/netlify').NetlifyLocals
+
+declare namespace App {
+  interface Locals extends NetlifyLocals {
+    // ...
+  }
+}
+```
+
+Esto no está disponible en páginas prerrenderizadas.
+
+### Compatibilidad con Netlify Image CDN
+
+Este adaptador usa por defecto [Netlify Image CDN](https://docs.netlify.com/image-cdn/overview/) para transformar imágenes sobre la marcha sin afectar los tiempos de compilación.
+Internamente, está implementado usando un [servicio de imágenes de Astro](/es/reference/image-service-reference/).
+
+Para desactivar la optimización de imágenes remotas de Netlify Image CDN, usa la opción `imageCDN`:
+
+```js title="astro.config.mjs" ins={7}
+import { defineConfig } from 'astro/config';
+import netlify from '@astrojs/netlify';
+
+export default defineConfig({
+  // ...
+  adapter: netlify({
+    imageCDN: false,
+  }),
+});
+```
+
+Si usas imágenes alojadas en otro dominio, debes autorizar el dominio o los patrones de URL usando las opciones de configuración [`image.domains`](/es/reference/configuration-reference/#imagedomains) o [`image.remotePatterns`](/es/reference/configuration-reference/#imageremotepatterns):
+
+```js title="astro.config.mjs" ins={7-9}
+import { defineConfig } from 'astro/config';
+import netlify from '@astrojs/netlify';
+
+export default defineConfig({
+    // ...
+    adapter: netlify(),
+    image: {
+      domains: ['example.com'],
+    },
+});
+```
+Para obtener más información, consulta [la guía para autorizar imágenes remotas](/es/guides/images/#autorizando-imágenes-remotas). Esto no es necesario para las imágenes alojadas en el mismo dominio que tu sitio.
+
+### Sitios estáticos con el adaptador de Netlify
+
+Para sitios estáticos (`output: 'static'`) alojados en Netlify, normalmente no necesitas un adaptador. Sin embargo, algunas funcionalidades de despliegue solo están disponibles a través de un adaptador.
+
+Los sitios estáticos necesitarán instalar este adaptador para usar y configurar el [servicio de imágenes](#compatibilidad-con-netlify-image-cdn) de Netlify.
+
+Si usas la configuración `redirects` en tu configuración de Astro, puedes usar el adaptador de Netlify para traducirla al formato `_redirects` adecuado.
+
+```js title="astro.config.mjs"
+import { defineConfig } from 'astro/config';
+import netlify from '@astrojs/netlify';
+
+export default defineConfig({
+  // ...
+  adapter: netlify(),
+  redirects: {
+    '/blog/old-post': '/blog/new-post',
+  },
+});
+```
+
+Una vez que ejecutes `astro build`, se generará un archivo `dist/_redirects`. Netlify lo usará para enrutar las páginas correctamente en producción.
+
+:::note
+Aún puedes incluir un archivo `public/_redirects` para redirecciones manuales. Cualquier redirección que especifiques en la configuración `redirects` se añade al final de las tuyas.
+:::
+
+### Sesiones
+
+La [API de sesiones](/es/guides/sessions/) de Astro te permite almacenar fácilmente datos de usuario entre solicitudes. Esto puede usarse para cosas como datos y preferencias de usuario, carritos de compra y credenciales de autenticación. A diferencia del almacenamiento con cookies, no hay límites de tamaño para los datos y se pueden restaurar en distintos dispositivos.
+
+Astro configura automáticamente [Netlify Blobs](https://docs.netlify.com/blobs/overview/) para el almacenamiento de sesiones al usar el adaptador de Netlify. Si prefieres usar un controlador de almacenamiento de sesiones diferente, puedes especificarlo en tu configuración de Astro. Consulta [la referencia de configuración de `session`](/es/reference/configuration-reference/#sessiondriver) para más detalles.
+
+Si tu proyecto no usa sesiones, puedes establecer [`session: false`](/es/guides/sessions/#deshabilitar-sesiones) en tu configuración de Astro. El adaptador no configurará Netlify Blobs para el almacenamiento de sesiones y el runtime de sesiones se excluirá del paquete de tu función.
+
+### Almacenar páginas en caché
+
+Las páginas renderizadas bajo demanda sin contenido dinámico se pueden almacenar en caché para mejorar el rendimiento y reducir el uso de recursos.
+Habilitar la opción `cacheOnDemandPages` en el adaptador almacenará en caché todas las páginas renderizadas en el servidor durante un máximo de un año:
+
+```ts title="astro.config.mjs" ins={4}
+export default defineConfig({
+  // ...
+  adapter: netlify({
+    cacheOnDemandPages: true,
+  }),
+});
+```
+
+Esto se puede modificar por página añadiendo encabezados de caché a tu respuesta:
+
+```astro title="pages/index.astro"
+---
+import Layout from '../components/Layout.astro';
+
+Astro.response.headers.set('CDN-Cache-Control', 'public, max-age=45, must-revalidate');
+---
+
+<Layout title="Astro on Netlify">
+  {new Date()}
+</Layout>
+```
+
+Con el [control de caché detallado](https://www.netlify.com/blog/swr-and-fine-grained-cache-control/), Netlify admite
+encabezados de caché estándar como `CDN-Cache-Control` o `Vary`.
+Consulta la documentación para aprender a implementar, p. ej., caché con tiempo de vida (TTL) o *stale while revalidate* (SWR): https://docs.netlify.com/platform/caching
+
+### Protección contra desajuste de versiones
+
+<p><Since v="6.6.0" pkg="@astrojs/netlify" /></p>
+
+La protección contra desajuste de versiones (*skew protection*) de Netlify garantiza que los usuarios que acceden a tu sitio durante un despliegue sigan recibiendo contenido de la misma versión desplegada. El adaptador de Netlify configura automáticamente la protección contra desajuste de versiones para funcionalidades de Astro como acciones, islas de servidor, View Transitions y solicitudes de precarga inyectando el ID del despliegue actual en las solicitudes internas. Esto evita desajustes de versión entre el cliente y el servidor durante los despliegues activos.
+
+Aunque Astro añade automáticamente el encabezado de protección contra desajuste de versiones en sus funcionalidades integradas, si realizas tus propias solicitudes `fetch` a tu sitio, puedes incluir el encabezado manualmente usando la variable de entorno `DEPLOY_ID`:
+
+```js
+const response = await fetch('/api/endpoint', {
+  headers: {
+    'X-Netlify-Deploy-ID': import.meta.env.DEPLOY_ID,
+  },
+});
+```
+
+### Incluir o excluir archivos de Netlify Functions
+
+Al desplegar un sitio de Astro con renderizado bajo demanda en Netlify, las funciones generadas rastrean e incluyen automáticamente las dependencias del servidor. Sin embargo, es posible que necesites personalizar qué archivos se incluyen en tus Netlify Functions.
+
+#### `includeFiles`
+
+<p>
+**Tipo:**  `string[]`<br />
+**Por defecto:** `[]`<br />
+<Since v="5.3.0" />
+</p>
+
+La propiedad `includeFiles` te permite especificar explícitamente archivos adicionales que deben empaquetarse con tu función. Esto resulta útil para archivos que no se detectan automáticamente como dependencias, como:
+- Archivos de datos cargados mediante operaciones de `fs`
+- Archivos de configuración
+- Archivos de plantillas
+
+Proporciona un arreglo de archivos adicionales a incluir con rutas de archivo relativas a la opción [`root`](/es/reference/configuration-reference/#root) de tu proyecto. Es posible que las rutas absolutas no funcionen como se espera.
+
+```js title="astro.config.mjs" ins={7}
+import { defineConfig } from 'astro/config';
+import netlify from '@astrojs/netlify';
+
+export default defineConfig({
+  // ...
+  adapter: netlify({
+    includeFiles: ['./my-data.json'], // relativo a `root`
+  }),
+});
+```
+
+#### `excludeFiles`
+
+<p>
+**Tipo:**  `string[]`<br />
+**Por defecto:** `[]`<br />
+<Since v="5.3.0" />
+</p>
+
+Puedes usar la propiedad `excludeFiles` para evitar que se empaqueten archivos específicos que de otro modo se incluirían. Esto es útil para:
+- Reducir el tamaño del paquete
+- Excluir binarios grandes
+- Evitar que se desplieguen archivos no deseados
+
+Proporciona un arreglo de archivos específicos a excluir con rutas de archivo relativas a la opción [`root`](/es/reference/configuration-reference/#root) de tu proyecto. Es posible que las rutas absolutas no funcionen como se espera.
+
+```js title="astro.config.mjs" ins={7}
+import { defineConfig } from 'astro/config';
+import netlify from '@astrojs/netlify';
+
+export default defineConfig({
+  // ...
+  adapter: netlify({
+    excludeFiles: ['./src/some_big_file.jpg'], // relativo a `root`
+  }),
+});
+```
+
+#### Usar patrones glob
+
+Tanto `includeFiles` como `excludeFiles` admiten [patrones glob](/es/guides/imports/#patrones-glob) para hacer coincidir múltiples archivos:
+
+```js title="astro.config.mjs" ins={7, 10-11}
+import { defineConfig } from 'astro/config';
+import netlify from '@astrojs/netlify';
+
+export default defineConfig({
+  adapter: netlify({
+    includeFiles: [
+      './data/**/*.json'
+    ],
+    excludeFiles: [
+      './node_modules/package/**/*',
+      './src/**/*.test.js'
+    ]
+  }),
+});
+```
+
+### Funcionalidades de desarrollo local
+
+Al ejecutar `astro dev`, el adaptador habilita varias funcionalidades de la plataforma Netlify para garantizar que el entorno se parezca lo máximo posible al de producción. Estas incluyen:
+
+- Un servidor local de [Netlify Image CDN](https://docs.netlify.com/build/image-cdn/overview/). Se usa para [imágenes](#compatibilidad-con-netlify-image-cdn) por defecto.
+- Un servidor local de [Netlify Blobs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/). Se usa para [sesiones](#sesiones) por defecto.
+- [Redirecciones, reescrituras](https://docs.netlify.com/manage/routing/redirects/overview/) y [encabezados](https://docs.netlify.com/manage/routing/headers/) de tu configuración de Netlify.
+- Acceso al [contexto de Netlify Edge](#acceder-al-contexto-edge-desde-tu-sitio) en páginas bajo demanda.
+- Emulación de [Netlify Edge Functions](https://docs.netlify.com/build/edge-functions/overview/) definidas en el directorio `netlify/edge-functions` de tu proyecto.
+- [Variables de entorno](https://docs.netlify.com/build/environment-variables/overview/) de tu sitio de Netlify.
+
+Funcionan mejor cuando tu sitio local está [vinculado a un sitio de Netlify](https://docs.netlify.com/api-and-cli-guides/cli-guides/get-started-with-cli/#link-and-unlink-sites) mediante `netlify link`.
+
+Puedes habilitar o deshabilitar algunas de estas funcionalidades usando la opción [`devFeatures`](#devfeatures) en la configuración de tu adaptador. Por defecto, todas las funcionalidades están habilitadas excepto las variables de entorno.
+
+#### `devFeatures`
+
+<p>
+**Tipo:** `boolean | object`<br />
+**Por defecto:** `{ images: true, environmentVariables: false, edgeFunctions: true }`<br />
+<Since v="6.5.1" pkg="@astrojs/netlify"/>
+</p>
+
+La opción `devFeatures` puede ser un valor booleano para habilitar o deshabilitar todas las funcionalidades, o un objeto para habilitar funcionalidades específicas.
+
+```js title="astro.config.mjs" ins={7-14}
+import { defineConfig } from 'astro/config';
+import netlify from '@astrojs/netlify';
+
+export default defineConfig({
+  // ...
+  adapter: netlify({
+    devFeatures: {
+      // Habilita la compatibilidad con Netlify Image CDN en desarrollo. Por defecto es true.
+      images: false, 
+      // Inyecta las variables de entorno de Netlify en desarrollo. Por defecto es false.
+      environmentVariables: true, 
+      // Emula Netlify Edge Functions en desarrollo. Por defecto es true.
+      edgeFunctions: false,
+    },
+  }),
+});
+```
+
+##### `devFeatures.images`
+
+<p>
+**Tipo:** `boolean`<br />
+**Por defecto:** `true`<br />
+<Since v="6.5.1" pkg="@astrojs/netlify"/>
+</p>
+
+Habilita la compatibilidad con el servidor local de [Netlify Image CDN](https://docs.netlify.com/build/image-cdn/overview/) en desarrollo.
+
+Esto usa una versión local de Netlify Image CDN, en lugar del servicio de imágenes predeterminado de Astro.
+
+##### `devFeatures.environmentVariables`
+
+<p>
+**Tipo:** `boolean`<br />
+**Por defecto:** `false`<br />
+<Since v="6.5.1" pkg="@astrojs/netlify"/>
+</p>
+
+Inyecta las variables de entorno de tu sitio de Netlify en el entorno de desarrollo.
+
+Esto te permite usar los mismos valores en desarrollo que usarías en producción. Consulta [la documentación de Netlify sobre variables de entorno](https://docs.netlify.com/build/environment-variables/overview/) para más información, incluido cómo usar distintas variables para diferentes entornos.
+
+##### `devFeatures.edgeFunctions`
+
+<p>
+**Tipo:** `boolean`<br />
+**Por defecto:** `true`<br />
+<Since v="8.1.0" pkg="@astrojs/netlify"/>
+</p>
+
+Emula las [Netlify Edge Functions](https://docs.netlify.com/build/edge-functions/overview/) definidas en el directorio `netlify/edge-functions` de tu proyecto durante el desarrollo.
+
+Algunos paquetes de npm que acceden al sistema de archivos al inicializarse no funcionan dentro del sandbox de las funciones edge y fallan con un error como `Reading or writing files with Edge Functions is not supported yet`. Si te encuentras con estos errores, establece `edgeFunctions` en `false` para deshabilitar la emulación de funciones edge y usa `netlify dev` en su lugar. Las funciones edge seguirán funcionando en las compilaciones de producción.
+
+### `staticHeaders`
+
+<p>
+  **Tipo:** `boolean` <br />
+  **Por defecto:** `false`<br />
+  <Since v="7.0.0"  pkg="@astrojs/netlify"/>
+</p>
+
+Permite especificar encabezados personalizados para páginas prerrenderizadas en la configuración de Netlify.
+
+Si se habilita, el adaptador guardará los [encabezados estáticos en el archivo de configuración de Framework API](https://docs.netlify.com/frameworks-api/#headers) cuando los proporcionen funcionalidades de Astro, como la Política de Seguridad de Contenido (CSP).
+
+Por ejemplo, cuando la [Política de Seguridad de Contenido](/es/reference/configuration-reference/#securitycsp) está habilitada, `staticHeaders` se puede usar para añadir los `headers` de CSP a tu configuración de Netlify, en lugar de crear un elemento `<meta>`:
+
+```js title="astro.config.mjs" {9}
+import { defineConfig } from 'astro/config';
+import netlify from '@astrojs/netlify';
+
+export default defineConfig({
+  security: {
+    csp: true
+  },
+  adapter: netlify({
+    staticHeaders: true 
+  })
+});
+```
+
+## Ejemplos
+
+* [Astro Netlify Edge Starter](https://github.com/sarahetter/astro-netlify-edge-starter) proporciona un ejemplo y una guía en su README.
+
+* ¡[Explora proyectos de Astro con Netlify en GitHub](https://github.com/search?q=path%3A**%2Fastro.config.mjs+%40astrojs%2Fnetlify\&type=code) para ver más ejemplos!
+
+
+[astro-integration]: /es/guides/integrations/
