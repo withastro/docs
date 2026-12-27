@@ -7,11 +7,11 @@ import RecipeLinks from "~/components/RecipeLinks.astro";
 
 Astroでは、任意の種類のデータを配信するためのカスタムエンドポイントを作成できます。これを使って画像を生成したり、RSSドキュメントを公開したり、APIルートとしてサイト用の本格的なAPIを構築したりできます。
 
-静的に生成されるサイトでは、カスタムエンドポイントはビルド時に呼び出され、静的ファイルを生成します。[SSR](/ja/guides/on-demand-rendering/)モードを有効にすると、カスタムエンドポイントはリクエストに応じて呼び出される動的なサーバーエンドポイントになります。静的エンドポイントとSSRエンドポイントの定義方法はほぼ同じですが、SSRエンドポイントではより多くの機能が利用できます。
+静的に生成されるサイトでは、カスタムエンドポイントはビルド時に呼び出され、静的ファイルを生成します。[オンデマンドレンダリング](/ja/guides/on-demand-rendering/)を有効にすると、カスタムエンドポイントはリクエストに応じて呼び出される動的なサーバーエンドポイントになります。静的エンドポイントとサーバーエンドポイントの定義方法はほぼ同じですが、サーバーエンドポイントではより多くの機能が利用できます。
 
 ## 静的ファイルエンドポイント
 
-カスタムエンドポイントを作成するには、`/pages`ディレクトリに`.js`または`.ts`ファイルを追加します。ビルドの過程で`.js`や`.ts`の拡張子は取り除かれるため、ファイル名には作成したいデータの拡張子を含める必要があります。たとえば、`src/pages/data.json.ts`からは`/data.json`エンドポイントが生成されます。
+カスタムエンドポイントを作成するには、`src/pages/`ディレクトリに`.js`または`.ts`ファイルを追加します。ビルドの過程で`.js`や`.ts`の拡張子は取り除かれるため、ファイル名には作成したいデータの拡張子を含める必要があります。たとえば、`src/pages/data.json.ts`からは`/data.json`エンドポイントが生成されます。
 
 エンドポイントは、`Astro`グローバルに似たプロパティをもつ[コンテキストオブジェクト](/ja/reference/api-reference/)を受け取る`GET`関数（任意で`async`）をエクスポートします。以下の例では、`name`と`url`を含む[`Response`](https://developer.mozilla.org/ja/docs/Web/API/Response)オブジェクトを返しており、Astroはこれをビルド時に呼び出し、ボディの内容を使ってファイルを生成します。
 
@@ -78,11 +78,13 @@ export function getStaticPaths() {
 }
 ```
 
-これにより、ビルド時に`/api/0.json`、`/api/1.json`、`/api/2.json`、`/api/3.json`という4つのJSONエンドポイントが生成されます。エンドポイントでの動的ルーティングは、ページの場合と同じように動作します。静的モードでは、[`getStaticPaths()`を使ってエンドポイントにpropsを渡せます](/ja/reference/routing-reference/#data-passing-with-props)。ただし、オンデマンドレンダリングでは、エンドポイントはコンポーネントではなく関数であるため、propsを渡すことはできません。
+これにより、ビルド時に`/api/0.json`、`/api/1.json`、`/api/2.json`、`/api/3.json`という4つのJSONエンドポイントが生成されます。
+
+エンドポイントでの動的ルーティングは、ページの場合と同じように動作します。プリレンダリングを行う場合は、[`getStaticPaths()`を使用してエンドポイントにpropsを渡すことができます](/ja/reference/routing-reference/#data-passing-with-props)。しかし、オンデマンドレンダリングでは、エンドポイントはコンポーネントではなく関数であるため、propsを渡すことはサポートされていません。
 
 ### `request`
 
-すべてのエンドポイントは`request`プロパティを受け取りますが、静的モードでアクセスできるのは`request.url`だけです。これは現在のエンドポイントの完全なURLを返し、ページにおける[Astro.request.url](/ja/reference/api-reference/#request)と同じように動作します。
+すべてのエンドポイントは`request`プロパティを受け取りますが、プリレンダリングでアクセスできるのは`request.url`だけです。これは現在のエンドポイントの完全なURLを返し、ページにおける[Astro.request.url](/ja/reference/api-reference/#request)と同じように動作します。
 
 ```ts title="src/pages/request-path.json.ts"
 import type { APIRoute } from "astro";
@@ -98,9 +100,9 @@ export const GET = (({ params, request }) => {
 
 ## サーバーエンドポイント（APIルート）
 
-静的ファイルエンドポイントのセクションで説明した内容は、すべてSSRモードでも利用できます。ファイルは、`Astro`グローバルに似たプロパティをもつ[コンテキストオブジェクト](/ja/reference/api-reference/)を受け取る`GET`関数をエクスポートできます。
+静的ファイルエンドポイントのセクションで説明した内容は、すべてオンデマンドレンダリングでも利用できます。ファイルは、`Astro`グローバルに似たプロパティをもつ[コンテキストオブジェクト](/ja/reference/api-reference/)を受け取る`GET`関数をエクスポートできます。
 
-ただし`static`モードとは異なり、ルートでオンデマンドレンダリングを有効にすると、エンドポイントはリクエスト時に実行されます。これにより、ビルド時には利用できなかった新しい機能が使えるようになり、リクエストを待ち受けて、実行時にサーバー上で安全にコードを実行するAPIルートを構築できます。
+ただし`static`エンドポイントとは異なり、ルートでオンデマンドレンダリングを有効にすると、エンドポイントはリクエスト時に実行されます。これにより、ビルド時には利用できなかった新しい機能が使えるようになり、リクエストを待ち受けて、実行時にサーバー上で安全にコードを実行するエンドポイントを構築できます。
 
 `server`モードでは、ルートはデフォルトでオンデマンドレンダリングされます。`static`モードでは、カスタムエンドポイントごとに`export const prerender = false`を指定して、プリレンダリングを無効にする必要があります。
 
@@ -112,7 +114,7 @@ export const GET = (({ params, request }) => {
 
 サーバーエンドポイントでは、`getStaticPaths`をエクスポートしなくても`params`にアクセスできます。また`Response`オブジェクトを返せるため、ステータスコードやヘッダーを設定できます。
 
-```js title="src/pages/[id].json.js"
+```ts title="src/pages/[id].json.ts"
 import type { APIRoute } from "astro";
 import { getProduct } from "../db";
 
@@ -138,7 +140,7 @@ export const GET = (async ({ params }) => {
 
 これは、動的ルートにマッチするすべてのリクエストに応答します。たとえば`/helmet.json`にアクセスすると、`params.id`には`helmet`が設定されます。モックの商品データベースに`helmet`が存在する場合、エンドポイントは`Response`オブジェクトを使ってJSONで応答し、成功を表す[HTTPステータスコード](https://developer.mozilla.org/ja/docs/Web/API/Response/status)を返します。存在しない場合は、`Response`オブジェクトを使って`404`で応答します。
 
-SSRモードでは、画像を返すために`Content-Type`ヘッダーを必要とするプロバイダーがあります。その場合は、`Response`オブジェクトで`headers`プロパティを指定します。たとえばバイナリの`.png`画像を返すには、次のようにします。
+オンデマンドレンダリングでは、画像を返すために`Content-Type`ヘッダーを必要とするプロバイダーがあります。その場合は、`Response`オブジェクトで`headers`プロパティを指定します。たとえばバイナリの`.png`画像を返すには、次のようにします。
 
 ```ts title="src/pages/astro-logo.png.ts"
 import type { APIRoute } from "astro";
@@ -159,7 +161,7 @@ export const GET = (async ({ params, request }) => {
 
 `GET`関数に加えて、任意の[HTTPメソッド](https://developer.mozilla.org/ja/docs/Web/HTTP/Methods)の名前で関数をエクスポートできます。リクエストが届くと、Astroはそのメソッドを確認し、対応する関数を呼び出します。
 
-また、対応する関数がエクスポートされていないメソッドすべてにマッチさせるために、`ALL`関数をエクスポートすることもできます。マッチするメソッドがないリクエストの場合は、サイトの[404ページ](/ja/basics/astro-pages/#カスタム404エラーページ)にリダイレクトされます。
+また、対応する関数がエクスポートされていないメソッドすべてにマッチさせるために、`ALL`関数をエクスポートすることもできます。マッチするメソッドがないリクエストの場合は、Astroはサイトの[404ページ](/ja/basics/astro-pages/#カスタム404エラーページ)を表示します。
 
 ```ts title="src/pages/methods.json.ts"
 import type { APIRoute } from "astro";
@@ -203,7 +205,7 @@ export const ALL = (({ request }) => {
 
 ### `request`
 
-SSRモードでは、`request`プロパティは現在のリクエストを表わす、すべての機能を利用可能な[`Request`](https://developer.mozilla.org/ja/docs/Web/API/Request)オブジェクトを返します。これにより、データを受け取ったり、ヘッダーを確認したりできます。
+オンデマンドレンダリングでは、`request`プロパティは現在のリクエストを表わす、すべての機能を利用可能な[`Request`](https://developer.mozilla.org/ja/docs/Web/API/Request)オブジェクトを返します。これにより、データを受け取ったり、ヘッダーを確認したりできます。
 
 ```ts title="src/pages/test-post.json.ts"
 import type { APIRoute } from "astro";
@@ -231,7 +233,7 @@ export const POST = (async ({ request }) => {
 
 エンドポイントのコンテキストは、`Astro.redirect`に似た`redirect()`ユーティリティをエクスポートしています。
 
-```js title="src/pages/links/[id].js" {15}
+```ts title="src/pages/links/[id].ts" {15}
 import type { APIRoute } from "astro";
 import { getLinkUrl } from "../db";
 
