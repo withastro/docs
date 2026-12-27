@@ -200,8 +200,13 @@ export const collections = {
 			const { data } = await fetch('https://astro.badg.es/api/v1/top-contributors.json').then(
 				(res) => res.json()
 			);
-			return data.map((contributor: any) => ({ id: contributor.username, ...contributor }));
+			// `order` preserves the API ranking, which collection queries do not guarantee.
+			return data.map((contributor: any, order: number) => ({
+				id: contributor.username,
+				order,
+				...contributor,
+			}));
 		},
-		schema: z.object({ avatar_url: z.string() }),
+		schema: z.object({ avatar_url: z.string(), order: z.number() }),
 	}),
 };

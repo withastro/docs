@@ -12,7 +12,7 @@ import Since from '~/components/Since.astro';
 
 <p><Since v="7.0.0" /></p>
 
-El módulo `astro/hono` proporciona manejadores de [enrutamiento avanzado](/es/guides/routing/#enrutamiento-avanzado) construidos como envoltorios compatibles con Hono.
+El módulo `astro/hono` proporciona handlers de [enrutamiento avanzado](/es/guides/routing/#enrutamiento-avanzado) construidos como envoltorios compatibles con Hono.
 
 ## Importaciones de `astro/hono`
 
@@ -32,6 +32,17 @@ import {
 } from "astro/hono";
 ```
 
-El módulo `astro/hono` exporta los mismos nombres de manejadores que [`astro/fetch`](/es/reference/modules/astro-fetch/), pero cada uno devuelve una función de middleware de Hono. Esto te permite mezclar los manejadores de Astro con cualquier middleware de Hono del ecosistema.
+El módulo `astro/hono` exporta los mismos nombres de handlers que [`astro/fetch`](/es/reference/modules/astro-fetch/), pero cada uno devuelve una [función de middleware de Hono](https://hono.dev/docs/guides/middleware). Esto te permite mezclar los handlers de Astro con cualquier middleware de Hono del ecosistema.
+
+## Orden de los handlers
+
+Los handlers pasan la solicitud al siguiente handler llamando a `next()`, o finalizan la cadena devolviendo una respuesta sin llamar a `next()`. Los handlers montados después de uno que finaliza la cadena no se ejecutan para esa solicitud:
+
+- `astro()` y `pages()` siempre devuelven una respuesta y nunca llaman a `next()`. Móntalos al final. Los handlers que posprocesan la respuesta, como `i18n()`, deben montarse antes que ellos.
+- `trailingSlash()` y `redirects()` devuelven una respuesta de redirección cuando la solicitud lo necesita y, en caso contrario, llaman a `next()`.
+- `actions()` devuelve la respuesta para las solicitudes RPC de acciones y, en caso contrario, llama a `next()`. Monta `middleware()` antes que `actions()` si tu middleware necesita ejecutarse para solicitudes RPC.
+- `cache()` puede devolver una respuesta en caché sin llamar a `next()` cuando un proveedor de caché en tiempo de ejecución encuentra una coincidencia en caché.
+- `middleware()` llama a `next()` solo cuando tu middleware llama a `next()`. Si tu middleware devuelve su propia respuesta, la cadena finaliza.
+- `sessions()` e `i18n()` siempre llaman a `next()`.
 
 <ReadMore>Aprende cómo [usar Hono](/es/guides/routing/#uso-con-hono) con Astro en la guía de enrutamiento avanzado.</ReadMore>

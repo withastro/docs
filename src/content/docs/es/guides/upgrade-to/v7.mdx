@@ -74,6 +74,8 @@ Astro v7.0 actualiza a [Vite 8](https://vite.dev/blog/announcing-vite8) como ser
 
 Si usas plugins, configuración o APIs específicos de Vite, consulta la [guía de migración de Vite 8](https://es.vite.dev/guide/migration) para ver sus cambios incompatibles y actualiza tu proyecto según sea necesario.
 
+Vite 8 también minifica el CSS de forma diferente, lo que puede eliminar prefijos de proveedor de tu CSS de producción. Aprende cómo actualizar tu proyecto para [mantener la compatibilidad con prefijos de proveedor antiguos](#cambiado-prefijos-de-proveedor-en-el-css-de-producción).
+
 La mayoría de los usuarios de Astro podrán actualizar sin cambios en el código de su proyecto. Este es principalmente un cambio incompatible para las integraciones y plugins de Astro que dependen de los componentes internos de Vite.
 
 ## Flags experimentales eliminados
@@ -113,9 +115,13 @@ export default defineConfig({
 ### Funcionalidades experimentales ahora estables
 
 - `logger`: Consulta la [referencia de configuración del logger](/es/reference/configuration-reference/#logger-options) para aprender más sobre las opciones de registro.
+
 - `queuedRendering`: El renderizado en cola ahora es el comportamiento por defecto. Todos los proyectos ahora pueden beneficiarse de un mejor rendimiento. No es necesaria ninguna acción para activar esta funcionalidad.
+
 - `rustCompiler`: El compilador de Astro basado en Rust ahora es el compilador por defecto y el único. Esto reemplaza al compilador anterior basado en Go. Consulta más abajo los cambios incompatibles del [compilador de Rust](#cambiado-compilador-de-rust) que pueden afectar a tu proyecto.
+
 - `advancedRouting`: El enrutamiento avanzado ahora está activado por defecto. Consulta la [guía de enrutamiento avanzado](/es/guides/routing/#enrutamiento-avanzado) para aprender a usarlo. Ten en cuenta que `src/fetch.ts` ahora es un [nombre de archivo reservado](#reservado-nombre-de-archivo-srcfetchts).
+
 - `cache`: Consulta la [nueva guía de almacenamiento en caché de rutas](/es/guides/caching/) para aprender más sobre cómo configurar el almacenamiento en caché en tu proyecto.
 
 ## Cambios en los valores por defecto
@@ -344,7 +350,7 @@ Elimina cualquier uso de `createAnimationScope()`:
 -import { createAnimationScope } from 'astro:transitions';
 ```
 
-Reemplaza cualquier uso de las demás APIs usando directamente los [nombres de los eventos del ciclo de vida](/es/reference/modules/astro-transitions/#lifecycle-events):
+Reemplaza cualquier uso de las demás APIs usando directamente los [nombres de los eventos del ciclo de vida](/es/reference/modules/astro-transitions/#eventos-del-ciclo-de-vida):
 
 ```diff
 -import {
@@ -393,3 +399,31 @@ Si tienes un archivo `src/fetch.ts` existente que no está relacionado con el en
     ```
 
 * **Renombra tu archivo** a otro nombre (p. ej., `src/fetcher.ts`, `src/main.ts`), y actualiza las importaciones que hagan referencia a él.
+
+### Cambiado: prefijos de proveedor en el CSS de producción
+
+En Astro v6.x, Vite minificaba tu CSS de producción con [esbuild](https://esbuild.github.io/). Esto conservaba las declaraciones con prefijo de proveedor (p. ej., `-webkit-backdrop-filter`) en tu CSS compilado.
+
+Astro v7.0 actualiza a Vite 8, que ahora usa [Lightning CSS](https://lightningcss.dev/) para minificar el CSS. Lightning CSS se basa en la [opción `build.cssTarget` de Vite](https://es.vite.dev/config/build-options#build-csstarget) para determinar qué navegadores debe admitir tu CSS. Cuando esta opción no está configurada, Vite usa el objetivo de compilación por defecto de Astro (`esnext`), que apunta a las versiones más recientes de los navegadores. Esto significa que el paso de minificación puede eliminar algunos prefijos de proveedor que requieren los navegadores más antiguos.
+
+Esto solo afecta a las compilaciones de producción. El servidor de desarrollo no minifica tu CSS.
+
+#### ¿Qué debo hacer?
+
+Si tu sitio admite navegadores que necesitan prefijos de proveedor, establece `vite.build.cssTarget` en tu configuración de Astro con los navegadores que admites.
+
+El siguiente ejemplo usa los [objetivos de navegador por defecto de Vite](https://es.vite.dev/config/build-options#build-target):
+
+```js title="astro.config.mjs" ins={4-8}
+import { defineConfig } from 'astro/config';
+
+export default defineConfig({
+  vite: {
+    build: {
+      cssTarget: ['chrome111', 'edge111', 'firefox114', 'safari16.4', 'ios16.4'],
+    },
+  },
+});
+```
+
+<ReadMore>Aprende más sobre el [uso de PostCSS en Astro](/es/guides/styling/#postcss).</ReadMore>
