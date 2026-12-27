@@ -1,5 +1,4 @@
-import { html } from '@lunariajs/core';
-import { defineConfig } from '@lunariajs/core/config';
+import { defineConfig, html } from '@lunariajs/core';
 
 export default defineConfig({
 	repository: {
@@ -124,52 +123,45 @@ export default defineConfig({
 	],
 	tracking: {
 		localizableProperty: 'i18nReady',
-		ignoredKeywords: [
-			'lunaria-ignore',
-			'typo',
-			'en-only',
-			'broken link',
-			'i18nReady',
-			'i18nIgnore',
-		],
+		ignoredKeywords: ['typo', 'en-only', 'broken link', 'i18nReady', 'i18nIgnore'],
 	},
 	dashboard: {
-		title: 'Astro Docs Translation Status',
+		title: 'Astro Docs',
 		description:
-			'Translation progress tracker for the Astro Docs site. See how much has been translated in your language and get involved!',
+			'Localization progress tracker for the Astro Docs site. See how much has been localized in your language and get involved!',
 		site: 'https://i18n.docs.astro.build/',
-		basesToHide: ['src/content/docs/en/', 'src/i18n/en/', 'src/content/docs/', 'src/content/'],
+		basesToHide: ['src/content/docs/en/', 'src/content/docs/', 'src/content/'],
 		customCss: ['./scripts/lunaria/styles.css'],
-		favicon: {
-			external: [
-				{ link: 'https://docs.astro.build/favicon.ico', type: 'image/x-icon' },
-				{ link: 'https://docs.astro.build/favicon.svg', type: 'image/svg+xml' },
-			],
+		logo: {
+			light: 'https://docs.astro.build/assets/full-logo-dark.png',
+			dark: 'https://docs.astro.build/assets/full-logo-light.png',
+			alt: 'Astro Docs',
+			replacesTitle: true,
 		},
-		ui: {
-			'statusByLocale.heading': 'Translation progress by locale',
-			'statusByLocale.outdatedLocalizationLink': 'outdated translation',
-			'statusByLocale.incompleteLocalizationLink': 'incomplete translation',
-			'statusByLocale.completeLocalization': 'This translation is complete, amazing job! 🎉',
-			'statusByFile.heading': 'Translation status by file',
-		},
-	},
-	renderer: {
+		favicon: ['https://docs.astro.build/favicon.ico', 'https://docs.astro.build/favicon.svg'],
 		slots: {
 			head: () => html`<meta property="last-build" content="${new Date().toString()}" />`,
-			afterTitle: () => html`
-				<p>
-					If you're interested in helping us translate
-					<a href="https://docs.astro.build/">docs.astro.build</a> into one of the languages listed
-					below, you've come to the right place! This auto-updating page always lists all the
-					content that could use your help right now.
-				</p>
-				<p>
-					Before starting, please read our
-					<a href="https://contribute.docs.astro.build/guides/i18n/">i18n Guide</a>
-					to learn about our translation process and how you can get involved.
-				</p>
-			`,
+		},
+		overrides: {
+			pageTitle: ({ page, defaultContent }) =>
+				page.type === 'overview'
+					? html`
+							<div class="ln-stack">
+								<h1 class="ln-h1">Astro Docs Localization Status</h1>
+								<p class="ln-lead">
+									If you're interested in helping us localize
+									<a href="https://docs.astro.build/">docs.astro.build</a> into one of the languages
+									listed below, you've come to the right place! This auto-updating page always lists
+									all the content that could use your help right now.
+								</p>
+								<p class="ln-lead">
+									Before starting, please read our
+									<a href="https://contribute.docs.astro.build/guides/i18n/">i18n Guide</a>
+									to learn about our localization process and how you can get involved.
+								</p>
+							</div>
+						`
+					: defaultContent,
 		},
 	},
 });

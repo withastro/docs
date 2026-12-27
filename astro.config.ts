@@ -1,6 +1,7 @@
 import starlight from '@astrojs/starlight';
 import { satteri } from '@astrojs/markdown-satteri';
 import { pluginCollapsibleSections } from '@expressive-code/plugin-collapsible-sections';
+import lunaria from '@lunariajs/starlight';
 import { defineConfig, sharpImageService } from 'astro/config';
 import { sidebar } from './astro.sidebar';
 import { devServerFileWatcher } from './config/integrations/dev-server-file-watcher';
@@ -69,7 +70,10 @@ export default defineConfig({
 				},
 			],
 			disable404Route: true,
-			plugins: [starlightPluginSmokeTest()],
+			plugins: [
+				starlightPluginSmokeTest(),
+				lunaria({ route: false }),
+			],
 		}),
 		sitemap(),
 	],
