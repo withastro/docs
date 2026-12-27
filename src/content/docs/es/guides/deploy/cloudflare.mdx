@@ -31,13 +31,13 @@ Para empezar, necesitarás:
 
 ## Cloudflare Workers
 
-### Cómo desplegar con Wrangler
+### Cómo desplegar con `cf`
 
 <Steps>
-1. Instala la [CLI de Wrangler](https://developers.cloudflare.com/workers/wrangler/get-started/).
+1. Instala la [CLI de Cloudflare](https://developers.cloudflare.com/cf/projects/).
 
     ```bash
-    npm install wrangler@latest --save-dev
+    npm install cf@latest --save-dev
     ```
 
 2. Si tu sitio utiliza renderizado bajo demanda, instala el [adaptador `@astrojs/cloudflare`](/es/guides/integrations-guide/cloudflare/).
@@ -64,58 +64,58 @@ Para empezar, necesitarás:
 
     <ReadMore>Lee más sobre el [renderizado bajo demanda en Astro](/es/guides/on-demand-rendering/).</ReadMore>
 
-3. Crea un [archivo de configuración de Wrangler](https://developers.cloudflare.com/workers/wrangler/configuration/).
+3. Crea un [archivo de configuración de Cloudflare](https://developers.cloudflare.com/cf/projects/cloudflare-config/).
 
     Ejecutar `astro add cloudflare` lo creará por ti; si no estás usando el adaptador, tendrás que crearlo tú mismo.
 
     <StaticSsrTabs>
       <Fragment slot="static">
-        ```jsonc title="wrangler.jsonc"
-        {
-          "name": "my-astro-app",
-          "compatibility_date": "YYYY-MM-DD", // Actualiza al día en que realices el despliegue
-          "assets": {
-            "directory": "./dist",
-          }
-        }
+        ```ts title="cloudflare.config.ts"
+        import { defineConfig } from 'cf/config';
+
+        export default defineConfig({
+          worker: {
+            name: 'my-astro-app',
+            compatibilityDate: 'YYYY-MM-DD', // Actualiza al día en que realices el despliegue
+          },
+        });
         ```
       </Fragment>
       <Fragment slot="ssr">
-        ```jsonc title="wrangler.jsonc"
-        {
-          "main": "@astrojs/cloudflare/entrypoints/server",
-          "name": "my-astro-app",
-          "compatibility_date": "YYYY-MM-DD", // Actualiza al día en que realices el despliegue
-          "compatibility_flags": [
-            "nodejs_compat",
-            "global_fetch_strictly_public"
-          ],
-          "assets": {
-            "binding": "ASSETS",
-            "directory": "./dist"
+        ```ts title="cloudflare.config.ts"
+        import { bindings, defineConfig } from 'cf/config';
+
+        export default defineConfig({
+          worker: {
+            name: 'my-astro-app',
+            compatibilityDate: 'YYYY-MM-DD', // Actualiza al día en que realices el despliegue
+            entrypoint: '@astrojs/cloudflare/entrypoints/server',
+            env: {
+              MY_ASSETS: bindings.assets(),
+            },
+            observability: {
+              enabled: true,
+            },
           },
-          "observability": {
-            "enabled": true
-          }
-        }
-    ```
+        });
+        ```
       </Fragment>
     </StaticSsrTabs>
 
-4. Previsualiza tu proyecto localmente con Wrangler.
+4. Previsualiza tu proyecto localmente con `cf`.
 
     ```bash
-    npx astro build && npx wrangler dev
+    npx cf dev
     ```
 
-5. Despliega usando `npx wrangler deploy`.
+5. Despliega usando `npx cf deploy`.
 
     ```bash
-    npx astro build && npx wrangler deploy
+    npx cf deploy
     ```
 </Steps>
 
-Una vez que tus recursos se hayan subido, Wrangler te proporcionará una URL de vista previa para inspeccionar tu sitio.
+Una vez que tus recursos se hayan subido, `cf` te proporcionará una URL de vista previa para inspeccionar tu sitio.
 
 <ReadMore>Lee más sobre el uso de las [APIs del tiempo de ejecución de Cloudflare](/es/guides/integrations-guide/cloudflare/) como los bindings.</ReadMore>
 
@@ -126,15 +126,15 @@ También puedes usar un sistema de CI/CD como [Workers Builds](https://developer
 Si usas Workers Builds:
 
 <Steps>
-1. Sigue los pasos 1 al 3 de la sección de Wrangler anterior.
+1. Sigue los pasos 1 al 3 de la sección de la CLI de Cloudflare anterior.
 
 2. Inicia sesión en el [panel de control de Cloudflare](https://dash.cloudflare.com/) y navega hasta `Compute > Workers & Pages`. Selecciona `Create application`.
 
 3. En la sección `Import a repository`, selecciona una cuenta de Git y luego el repositorio que contiene tu proyecto de Astro.
 
 4. Configura tu proyecto con:
-    - Comando de compilación: `npx astro build`
-    - Comando de despliegue: `npx wrangler deploy`
+    - Comando de compilación: `npx cf build`
+    - Comando de despliegue: `npx cf deploy --prebuilt`
     
 5. Haz clic en `Save and Deploy`. Ahora puedes previsualizar tu Worker en el subdominio `workers.dev` proporcionado.
 </Steps>
@@ -143,27 +143,21 @@ Si usas Workers Builds:
 
 ### Comportamiento 404
 
-Para los proyectos de Workers, necesitarás configurar `not_found_handling` si deseas servir una página 404 personalizada. Puedes leer más sobre esto en la [sección de comportamiento de enrutamiento](https://developers.cloudflare.com/workers/static-assets/#routing-behavior) de la documentación de Cloudflare.
+Para los proyectos de Workers, necesitarás configurar `notFoundHandling` si deseas servir una página 404 personalizada. Puedes leer más sobre esto en la [sección de comportamiento de enrutamiento](https://developers.cloudflare.com/workers/static-assets/#routing-behavior) de la documentación de Cloudflare.
 
-```jsonc title="wrangler.jsonc"
-{
-  "assets": {
-    "directory": "./dist",
-    "not_found_handling": "404-page"
-  }
-}
+```ts title="cloudflare.config.ts"
+import { defineConfig } from 'cf/config';
+
+export default defineConfig({
+  worker: {
+    name: 'my-astro-app',
+    assets: {
+      notFoundHandling: '404-page',
+    },
+  },
+});
 ```
 
 ### Hidratación del lado del cliente
 
 La hidratación del lado del cliente puede fallar debido a la configuración Auto Minify de Cloudflare. Si ves el mensaje `Hydration completed but contains mismatches` en la consola, asegúrate de desactivar Auto Minify en la configuración de Cloudflare.
-
-### APIs del tiempo de ejecución de Node.js
-
-Si estás construyendo un proyecto que utiliza renderizado bajo demanda con [el adaptador de Cloudflare](/es/guides/integrations-guide/cloudflare/) y el servidor falla al compilar con un mensaje de error como `[Error] Could not resolve "XXXX. The package "XXXX" wasn't found on the file system but is built into node.`:
-
-- Esto significa que un paquete o importación que estás utilizando en el entorno del lado del servidor no es compatible con las [APIs del tiempo de ejecución de Cloudflare](https://developers.cloudflare.com/workers/runtime-apis/nodejs/). 
-
-- Si estás importando directamente una API del tiempo de ejecución de Node.js, consulta la documentación de Astro sobre la [compatibilidad con Node.js](/es/guides/integrations-guide/cloudflare/) en Cloudflare para ver los siguientes pasos sobre cómo resolver esto.
-
-- Si estás importando un paquete que a su vez importa una API del tiempo de ejecución de Node.js, comunícate con el autor del paquete para ver si admite la sintaxis de importación `node:*`. Si no lo hace, es posible que debas buscar un paquete alternativo.

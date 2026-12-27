@@ -1,0 +1,126 @@
+---
+title: Islas de servidor
+description: Combina HTML estático de alto rendimiento con contenido dinámico renderizado en el servidor.
+i18nReady: true
+---
+
+Las islas de servidor te permiten renderizar bajo demanda "islas" dinámicas o personalizadas de forma individual, sin sacrificar el rendimiento del resto de la página.
+
+Esto significa que tus visitantes verán antes las partes más importantes de tu página, y permite almacenar en caché de forma más agresiva tu contenido principal, lo que ofrece un mejor rendimiento.
+
+## Componentes de islas de servidor
+
+Una isla de servidor es un [componente de Astro](/es/basics/astro-components/) normal renderizado en el servidor al que se le indica que retrase su renderizado hasta que su contenido esté disponible.
+
+Tu página se renderizará de inmediato con cualquier [contenido alternativo especificado como marcador de posición](#contenido-alternativo-de-las-islas-de-servidor). Después, el contenido propio del componente se solicita en el cliente y se muestra cuando está disponible.
+
+Con [un adaptador instalado](/es/guides/on-demand-rendering/#adaptadores-de-servidor) para realizar el renderizado diferido, agrega la [directiva `server:defer`](/es/reference/directives-reference/#directivas-del-servidor) a cualquier componente de tu página para convertirlo en su propia isla:
+
+```astro title="src/pages/index.astro" "server:defer"
+---
+import Avatar from '../components/Avatar.astro';
+---
+<Avatar server:defer />
+```
+
+Estos componentes pueden hacer [todo lo que normalmente harías en una página renderizada bajo demanda](/es/guides/on-demand-rendering/#funciones-de-renderizado-bajo-demanda) con un adaptador, como obtener contenido y acceder a las cookies:
+
+```astro title="src/components/Avatar.astro"
+---
+import { getUserAvatar } from '../sessions';
+const userSession = Astro.cookies.get('session');
+const avatarURL = await getUserAvatar(userSession);
+---
+<img alt="Avatar del usuario" src={avatarURL} />
+```
+
+### Paso de props a islas de servidor
+
+Las props que se pasan a los componentes de isla de servidor deben ser [serializables](https://developer.mozilla.org/en-US/docs/Glossary/Serialization): es decir, poder traducirse a un formato adecuado para su transferencia por la red o su almacenamiento. Además, Astro no serializa todos los tipos de estructuras de datos serializables. Por lo tanto, existen algunas limitaciones sobre lo que se puede pasar como props a una isla de servidor.
+
+En particular, no se pueden pasar funciones a componentes marcados con `server:defer`, ya que no se pueden serializar. Los objetos con referencias circulares tampoco son serializables.
+
+Se admiten los siguientes tipos de props:
+objeto plano, `number`, `string`, `Array`, `Map`, `Set`, `RegExp`, `Date`, `BigInt`, `URL`, `Uint8Array`, `Uint16Array`, `Uint32Array` e `Infinity`
+
+## Contenido alternativo de las islas de servidor
+
+Al usar la directiva `server:defer` en un componente para retrasar su renderizado, puedes "insertar" contenido de carga por defecto mediante el slot con nombre `"fallback"` incluido.
+
+Tu contenido alternativo se renderizará junto con el resto de la página en la carga inicial y se reemplazará con el contenido de tu componente cuando esté disponible.
+
+Para agregar contenido alternativo, añade `slot="fallback"` a un hijo (otros componentes o elementos HTML) que pases a tu componente de isla de servidor:
+
+```astro title="src/pages/index.astro"
+---
+import Avatar from '../components/Avatar.astro';
+import GenericAvatar from '../components/GenericAvatar.astro';
+---
+<Avatar server:defer>
+  <GenericAvatar slot="fallback" />
+</Avatar>
+```
+
+Este contenido alternativo puede ser cosas como:
+
+- Un avatar genérico en lugar del propio del usuario.
+- UI de marcador de posición, como mensajes personalizados.
+- Indicadores de carga, como spinners.
+
+
+## Cómo funciona
+
+La implementación de las islas de servidor ocurre principalmente en tiempo de compilación, donde el contenido del componente se reemplaza por un pequeño script.
+
+Cada una de las islas marcadas con `server:defer` se separa en su propia ruta especial, que el script solicita en tiempo de ejecución. Cuando Astro compila tu sitio, omitirá el componente e inyectará un script en su lugar, junto con cualquier contenido que hayas marcado con `slot="fallback"`.
+
+Cuando la página se carga en el navegador, estos componentes se solicitarán a un endpoint especial que los renderiza y devuelve el HTML. Esto significa que los usuarios verán al instante las partes más críticas de la página. El contenido alternativo será visible durante un breve periodo antes de que se carguen las islas dinámicas.
+
+Cada isla se carga de forma independiente del resto. Esto significa que una isla más lenta no retrasará la disponibilidad del resto de tu contenido personalizado.
+
+Este patrón de renderizado se diseñó para ser portable. No depende de ninguna infraestructura de servidor, por lo que funcionará con cualquier host que tengas, desde un servidor Node.js en un contenedor Docker hasta el proveedor serverless que elijas.
+
+## Almacenamiento en caché
+
+Los datos de las islas de servidor se obtienen mediante una solicitud `GET`, pasando las props como una cadena cifrada en la consulta de la URL. Esto permite almacenar en caché los datos con el [encabezado HTTP `Cache-Control`](https://developer.mozilla.org/es/docs/Web/HTTP/Reference/Headers/Cache-Control) usando las directivas estándar de `Cache-Control`.
+
+Sin embargo, [el navegador limita las URL a una longitud máxima de 2048 bytes](https://chromium.googlesource.com/chromium/src/+/master/docs/security/url_display_guidelines/url_display_guidelines.md#url-length) por razones prácticas y para evitar problemas de denegación de servicio. Si tu cadena de consulta hace que tu URL supere este límite, Astro enviará en su lugar una solicitud `POST` que contiene todas las props en el cuerpo.
+
+Los navegadores no almacenan en caché las solicitudes `POST` porque se usan para enviar datos y podrían causar problemas de integridad de datos o de seguridad. Por lo tanto, cualquier lógica de almacenamiento en caché existente en tu proyecto dejará de funcionar. Siempre que sea posible, pasa solo las props necesarias a tus islas de servidor y evita enviar objetos y arrays de datos completos para mantener pequeña tu consulta.
+
+## Acceder a la URL de la página en una isla de servidor
+
+En la mayoría de los casos, tu componente de isla de servidor puede obtener información sobre la página que lo renderiza [pasando props](/es/basics/astro-components/#propiedades-de-componente) como en los componentes normales.
+
+Sin embargo, las islas de servidor se ejecutan en su propio contexto aislado, fuera de la solicitud de la página. `Astro.url` y `Astro.request.url` en un componente de isla de servidor devuelven una URL construida a partir de [`serverIslands.routePrefix`](/es/reference/configuration-reference/#serverislandsrouteprefix) (p. ej., `/_server-islands/Avatar`) en lugar de la URL de la página actual en el navegador. Además, si estás prerenderizando la página, no tendrás acceso a información como los parámetros de consulta para pasarlos como props.
+
+Para acceder a información de la URL de la página, puedes comprobar el encabezado [Referer](https://developer.mozilla.org/es/docs/Web/HTTP/Reference/Headers/Referer), que contendrá la dirección de la página que carga la isla en el navegador:
+
+```astro title="src/components/Avatar.astro"
+---
+const referer = Astro.request.headers.get("Referer");
+
+if (!referer) {
+  throw new Error("Falta el encabezado Referer");
+}
+
+const url = new URL(referer);
+const userId = url.searchParams.get("user");
+---
+```
+
+## Reutilizar la clave de cifrado
+
+Astro usa [criptografía](https://developer.mozilla.org/es/docs/Glossary/Cryptography) para cifrar las props que se pasan a las islas de servidor, protegiendo los datos sensibles de una exposición accidental. Este cifrado se basa en una clave nueva y aleatoria que se genera en cada compilación y se incrusta en el paquete del servidor.
+
+La mayoría de los hosts de despliegue mantendrán sincronizados tu frontend y tu backend de forma automática. Sin embargo, puede que necesites una clave de cifrado constante si usas despliegues progresivos (rolling deployments), alojamiento multirregión o una CDN que almacene en caché páginas que contienen islas de servidor.
+
+En entornos con despliegues progresivos (p. ej., Kubernetes), donde tus recursos de frontend (que cifran las props) y tus funciones de backend (que las descifran) pueden estar usando temporalmente claves distintas, o cuando una CDN sigue sirviendo páginas compiladas con una clave antigua, las props cifradas que se pasan a tu isla de servidor no se pueden descifrar.
+
+En estos casos, usa la CLI de Astro para generar una clave de cifrado codificada y reutilizable que establecerás como variable de entorno en tu entorno de compilación:
+
+```shell
+astro create-key
+```
+
+Usa este valor para configurar la variable de entorno `ASTRO_KEY` (p. ej., en un archivo `.env`) e inclúyela en los ajustes de compilación de tu CI/CD o de tu host. Esto garantiza que siempre se reutilice la misma clave en el paquete generado, de modo que el cifrado y el descifrado permanezcan sincronizados.
