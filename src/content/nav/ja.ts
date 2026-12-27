@@ -19,6 +19,7 @@ export default navDictionary({
 	reference: 'リファレンス',
 	'reference.runtime': 'ランタイムAPI',
 	'reference.processors': 'Markdownプロセッサ',
+	'reference.imageServices': '画像サービス',
 	'reference.other': 'その他の開発用API',
 	'reference.syntax': 'Astroテンプレート構文',
 	'reference.experimental': '実験的機能',
