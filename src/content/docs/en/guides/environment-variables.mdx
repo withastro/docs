@@ -175,19 +175,29 @@ You can also add environment variables as you run your project:
 
 ## Getting environment variables
 
-Environment variables in Astro are accessed with `import.meta.env`, using the [`import.meta` feature added in ES2020](https://tc39.es/ecma262/2020/#prod-ImportMeta), instead of `process.env`.
+In Astro, environment variables are accessible using [Vite's `import.meta.env` feature](https://vite.dev/guide/env-and-mode.html#env-variables). Unlike some of [Vite's built-in constants](https://vite.dev/guide/env-and-mode.html#built-in-constants), your variables are always available as strings. When you need another type, you must compare or convert the value explicitly.
 
-For example, use `import.meta.env.PUBLIC_POKEAPI` to get the `PUBLIC_POKEAPI` environment variable.
+The following example connects to a database using server-only variables, and fetches data from an API using a public variable:
 
-```js /(?<!//.*)import.meta.env.[A-Z_]+/
-// When import.meta.env.SSR === true
-const data = await db(import.meta.env.DB_PASSWORD);
+```astro title="src/pages/index.astro" /(?<!//.*)import.meta.env.[A-Z_]+/
+---
+// Only available on the server
+const data = await db({
+  password: import.meta.env.DB_PASSWORD,
+  ssl: import.meta.env.DB_SSL === "true",
+});
 
-// When import.meta.env.SSR === false
-const data = fetch(`${import.meta.env.PUBLIC_POKEAPI}/pokemon/squirtle`);
+// Available on the server and the client
+const response = await fetch(`${import.meta.env.PUBLIC_POKEAPI}/pokemon/squirtle`);
+---
 ```
 
-When rendering on demand, environment variables can be accessed at runtime based on the adapter being used. With most adapters you can access environment variables with `process.env`, but some adapters work differently. For the Deno adapter, you will use `Deno.env.get()`. See how to [access the Cloudflare runtime](/en/guides/integrations-guide/cloudflare/#cloudflare-runtime) to handle environment variables when using the Cloudflare adapter. Astro will first check the server environment for variables, and if they don't exist, Astro will look for them in `.env` files.
+The values of `import.meta.env` are replaced at build time. Astro will first check the server environment for variables, and if they don't exist, Astro will look for them in `.env` files.
+
+When rendering on demand, environment variables can be accessed at runtime based on the adapter being used. With most adapters you can access environment variables with `process.env`, but some adapters work differently:
+
+- With the Deno adapter, use [`Deno.env.get()`](https://docs.deno.com/api/deno/runtime/#Deno.Env.methods).
+- With the Cloudflare adapter, use [the `env` object from `cloudflare:workers`](/en/guides/integrations-guide/cloudflare/#environment-variables-and-bindings).
 
 ## Type-safe environment variables
 

@@ -208,18 +208,26 @@ validation response
 
 <p><Since v="4.13.0" /></p>
 
-The `APIContext` exposes a method called [`rewrite()`](/en/reference/api-reference/#rewrite) which works the same way as [Astro.rewrite](/en/guides/routing/#rewrites).
+The `APIContext` exposes a method called [`rewrite()`](/en/reference/api-reference/#rewrite) which works the same way as [`Astro.rewrite()`](/en/guides/routing/#rewrites).
 
 Use `context.rewrite()` inside middleware to display a different page's content without [redirecting](/en/guides/routing/#dynamic-redirects) your visitor to a new page. This will trigger a new rendering phase, causing any middleware to be re-executed.
+
+Some information, such as visitor cookies, is unavailable when building prerendered pages. Use [`context.isPrerendered`](/en/reference/api-reference/#isprerendered) to skip the rewrite for these pages.
+
+The following example displays the login page to unauthenticated visitors:
 
 ```js title="src/middleware.js"
 import { isLoggedIn } from "~/auth.js"
 export function onRequest (context, next) {
+  if (context.isPrerendered || context.url.pathname === "/login") {
+    return next();
+  }
+
   if (!isLoggedIn(context)) {
     // If the user is not logged in, update the Request to render the `/login` route and
     // add header to indicate where the user should be sent after a successful login.
     // Re-execute middleware.
-    return context.rewrite(new Request("/login", {
+    return context.rewrite(new Request(new URL("/login", context.url), {
       headers: {
         "x-redirect-to": context.url.pathname
       }
@@ -230,16 +238,22 @@ export function onRequest (context, next) {
 };
 ```
 
-You can also pass the `next()` function an optional URL path parameter to rewrite the current `Request` without retriggering a new rendering phase. The location of the rewrite path can be provided as a string, URL, or `Request`:
+You can also pass the `next()` function an optional URL path parameter to rewrite the current `Request` without retriggering a new rendering phase. The location of the rewrite path can be provided as a string, URL, or `Request`.
+
+The following example performs the same login check, but passes the new `Request` to `next()`:
 
 ```js title="src/middleware.js"
 import { isLoggedIn } from "~/auth.js"
 export function onRequest (context, next) {
+  if (context.isPrerendered || context.url.pathname === "/login") {
+    return next();
+  }
+
   if (!isLoggedIn(context)) {
     // If the user is not logged in, update the Request to render the `/login` route and
     // add header to indicate where the user should be sent after a successful login.
     // Return a new `context` to any following middlewares.
-    return next(new Request("/login", {
+    return next(new Request(new URL("/login", context.url), {
       headers: {
         "x-redirect-to": context.url.pathname
       }
