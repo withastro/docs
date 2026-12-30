@@ -1,0 +1,214 @@
+---
+type: integration
+title: '@astrojs/partytown'
+description: Aprende a usar la integración @astrojs/partytown en tu proyecto de Astro.
+sidebar:
+  label: Partytown
+githubIntegrationURL: 'https://github.com/withastro/astro/tree/main/packages/integrations/partytown/'
+category: other
+i18nReady: true
+---
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+
+Esta **[integración de Astro][astro-integration]** habilita [Partytown](https://partytown.qwik.dev/) en tu proyecto de Astro.
+
+## Por qué usar Astro Partytown
+
+Partytown es una biblioteca de carga diferida que ayuda a trasladar los scripts que consumen muchos recursos a un [web worker](https://developer.mozilla.org/es/docs/Web/API/Web_Workers_API), fuera del [hilo principal](https://developer.mozilla.org/es/docs/Glossary/Main_thread).
+
+Si usas scripts de terceros para cosas como analíticas o anuncios, Partytown es una excelente manera de asegurarte de que no ralenticen tu sitio.
+
+La integración Astro Partytown instala Partytown por ti y se asegura de que esté habilitado en todas tus páginas.
+
+## Instalación
+
+Astro incluye un comando `astro add` para automatizar la configuración de las integraciones oficiales. Si lo prefieres, puedes [instalar las integraciones manualmente](#instalación-manual) en su lugar.
+
+Ejecuta uno de los siguientes comandos en una nueva ventana de terminal.
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```sh
+  npx astro add partytown
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```sh
+  pnpm astro add partytown
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```sh
+  yarn astro add partytown
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+Si tienes algún problema, [no dudes en reportarlo en GitHub](https://github.com/withastro/astro/issues) e intenta seguir los pasos de instalación manual que aparecen a continuación.
+
+### Instalación manual
+
+Primero, instala el paquete `@astrojs/partytown`:
+
+<PackageManagerTabs>
+  <Fragment slot="npm">
+  ```sh
+  npm install @astrojs/partytown
+  ```
+  </Fragment>
+  <Fragment slot="pnpm">
+  ```sh
+  pnpm add @astrojs/partytown
+  ```
+  </Fragment>
+  <Fragment slot="yarn">
+  ```sh
+  yarn add @astrojs/partytown
+  ```
+  </Fragment>
+</PackageManagerTabs>
+
+Luego, aplica la integración a tu archivo `astro.config.*` usando la propiedad `integrations`:
+
+```js title="astro.config.mjs" ins={2} ins="partytown()"
+import { defineConfig } from 'astro/config';
+import partytown from '@astrojs/partytown';
+
+export default defineConfig({
+  // ...
+  integrations: [partytown()],
+});
+```
+
+## Uso
+
+Partytown debería estar listo para usarse sin ninguna configuración. Si ya tienes un script de terceros en tu sitio, prueba a agregarle el atributo `type="text/partytown"`:
+
+```html ins="type="text/partytown""
+<script type="text/partytown" src="fancy-analytics.js"></script>
+```
+
+Si abres la pestaña "Network" en [las herramientas de desarrollo de tu navegador](https://developer.chrome.com/docs/devtools/open/), deberías ver cómo el proxy de `partytown` intercepta esta solicitud.
+
+## Configuración
+
+Para configurar esta integración, pasa un objeto `config` a la llamada de la función `partytown()` en `astro.config.mjs`.
+
+```js title="astro.config.mjs" {5-7}
+export default defineConfig({
+  // ...
+  integrations: [
+    partytown({
+      config: {
+        // las opciones van aquí
+      },
+    }),
+  ],
+});
+```
+
+Este objeto refleja el [objeto de configuración de Partytown](https://partytown.qwik.dev/configuration/) y todas las opciones se pueden establecer en `partytown.config`. En esta página se describen algunas opciones de configuración comunes para proyectos de Astro.
+
+### Habilitar el modo de depuración
+
+Partytown incluye un modo `debug`; habilítalo o deshabilítalo pasando `true` o `false` a `config.debug`. Si el [modo `debug`](https://partytown.qwik.dev/debugging) está habilitado, mostrará registros detallados en la consola del navegador.
+
+Si no se establece esta opción, el modo `debug` estará activado por defecto en los modos [dev](/es/reference/cli-reference/#astro-dev) o [preview](/es/reference/cli-reference/#astro-preview).
+
+```js title="astro.config.mjs" {6}
+export default defineConfig({
+  // ...
+  integrations: [
+    partytown({
+      // Ejemplo: Deshabilita el modo de depuración.
+      config: { debug: false },
+    }),
+  ],
+});
+```
+
+### Reenviar variables
+
+Los scripts de terceros suelen agregar variables al objeto `window` para que puedas comunicarte con ellos en todo tu sitio. Pero cuando un script se carga en un web worker, no tiene acceso a ese objeto global `window`.
+
+Para solucionarlo, Partytown puede "parchear" variables en el objeto global `window` y reenviarlas al script correspondiente.
+
+Puedes especificar qué variables reenviar con la opción `config.forward`. [Lee más en la documentación de Partytown.](https://partytown.qwik.dev/forwarding-events)
+
+```js title="astro.config.mjs" {7}
+export default defineConfig({
+  // ...
+  integrations: [
+    partytown({
+      // Ejemplo: Agrega dataLayer.push como evento de reenvío.
+      config: {
+        forward: ['dataLayer.push'],
+      },
+    }),
+  ],
+});
+```
+
+### Redirigir solicitudes a través de un proxy
+
+Algunos scripts de terceros pueden requerir el [uso de un proxy](https://partytown.qwik.dev/proxying-requests/) mediante `config.resolveUrl()`, que se ejecuta dentro del service worker. Puedes establecer esta opción de configuración para comprobar si se trata de una URL específica y, opcionalmente, devolver en su lugar una URL que pase por el proxy:
+
+```js title="astro.config.mjs" {10-15}
+import { defineConfig } from 'astro/config';
+import partytown from "@astrojs/partytown";
+
+export default defineConfig({
+  // ...
+  integrations: [
+    partytown({
+      // Ejemplo: redirige el script de analíticas de Facebook a través de un proxy
+      config: {
+        resolveUrl: (url) => {
+          const proxyMap = new Map([["connect.facebook.net", "my-proxy.com"]]);
+          const proxiedHost = proxyMap.get(url.hostname);
+          if (proxiedHost) url.hostname = proxiedHost;
+          return url;
+        },
+      },
+    }),
+  ],
+});
+```
+
+Sin embargo, como el objeto `config` se serializa al enviarse al cliente, se aplican algunas limitaciones a las funciones que pases en tu configuración:
+
+- Las funciones no pueden hacer referencia a nada que esté fuera de su propio ámbito.
+- Las funciones solo pueden escribirse en JavaScript.
+
+En algunos casos de uso avanzados, es posible que necesites pasar datos a esta función al inicializar Partytown. Para hacerlo, puedes definir `resolveUrl()` en `window.partytown` en lugar de en la configuración de la integración:
+
+```astro title="Head.astro" {8-14}
+---
+const proxyMap = {
+  "connect.facebook.net": "my-proxy.com"
+};
+---
+
+<script is:inline set:html={`
+  window.partytown = {
+    resolveUrl: (url) => {
+      const proxyMap = ${JSON.stringify(proxyMap)};
+      url.hostname = proxyMap[url.hostname] || url.hostname;
+      return url;
+    },
+  };
+`} />
+```
+
+Ten en cuenta que la configuración de la integración sobrescribirá `window.partytown` si estableces una propiedad en ambos.
+
+## Ejemplos
+
+* [Explora proyectos con Astro Partytown en GitHub](https://github.com/search?q=%22%40astrojs%2Fpartytown%22+path%3A**%2Fpackage.json\&type=code) para ver más ejemplos.
+
+## Recursos de la Comunidad
+
+* [Implementar Google Tag Manager con Partytown y Astro](https://medium.com/@tagperfect/implementing-google-tag-manager-with-partytown-js-in-astro-my-modest-experience-983388907b35)
+* [Optimizar Google Analytics usando Partytown en Astro](https://ricostacruz.com/posts/google-analytics-in-astro)
+
+[astro-integration]: /es/guides/integrations/
