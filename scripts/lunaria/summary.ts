@@ -1,5 +1,10 @@
-import type { Locale, LunariaConfig, LunariaStatus } from '@lunariajs/core';
-import { getDashboardStatus, getLocalization, html } from '@lunariajs/core/dashboard';
+import {
+	html,
+	type HtmlContent,
+	type Locale,
+	type LunariaConfig,
+	type LunariaStatus,
+} from '@lunariajs/core';
 
 /**
  * Build an SVG file showing a summary of each language’s translation progress.
@@ -21,19 +26,19 @@ export const SvgSummary = (config: LunariaConfig, status: LunariaStatus): string
 				const y = Math.floor(index / 2) * localeHeight;
 				return html`<g transform="translate(${x.toString()} ${y.toString()})">${svg}</g>`;
 			})}
-	</svg>`;
+	</svg>`.toString();
 };
 
 function SvgLocaleSummary(
 	status: LunariaStatus,
 	{ label, lang }: Locale
-): { svg: string; progress: number } {
+): { svg: HtmlContent; progress: number } {
 	let missing = 0;
 	let outdated = 0;
 	for (const entry of status) {
-		const dashboardStatus = getDashboardStatus(getLocalization(entry, lang));
-		if (dashboardStatus === 'missing') missing++;
-		else if (dashboardStatus === 'outdated') outdated++;
+		const localization = entry.localizations.find((localization) => localization.lang === lang);
+		if (localization?.status === 'missing') missing++;
+		else if (localization?.status === 'outdated') outdated++;
 	}
 
 	const done = status.length - outdated - missing;
