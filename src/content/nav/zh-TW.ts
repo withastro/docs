@@ -18,6 +18,8 @@ export default navDictionary({
 
 	reference: '參考',
 	'reference.runtime': '執行階段 API',
+	'reference.processors': 'Markdown 處理器',
+	'reference.imageServices': '圖片服務',
 	'reference.other': '其他開發 API',
 	'reference.syntax': 'Astro 模板語法',
 	'reference.experimental': '實驗功能',
