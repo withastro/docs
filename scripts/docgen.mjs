@@ -31,7 +31,7 @@ import DontEditWarning from '~/components/DontEditWarning.astro'
 `;
 }
 
-const CONFIG_INTRO = `The following reference covers all supported configuration options in Astro. To learn more about configuring Astro, read our guide on [Configuring Astro](/en/guides/configuring-astro/).
+const CONFIG_INTRO = `The following reference covers all supported configuration options in Astro. To learn more about configuring Astro, read our [configuration overview guide](/en/guides/configuring-astro/).
 
 \`\`\`js
 // astro.config.mjs
@@ -41,6 +41,7 @@ export default defineConfig({
   // your configuration options here...
 })
 \`\`\`
+
 `;
 
 const FOOTER = ``;
@@ -113,7 +114,7 @@ export async function run() {
 		throw new Error(`Missing @docs JSDoc comment with a description for @name ${LEGACY_NAME}`);
 	}
 
-	configResult = formatLinks(configResult, 'configuration-reference');
+	configResult = `${formatLinks(configResult, 'configuration-reference').trimEnd()}\n`;
 	legacyResult = formatLinks(legacyIntro + legacyResult, 'legacy-flags');
 
 	console.timeEnd(task);
@@ -145,18 +146,15 @@ export async function run() {
  * @param {string} heading
  */
 function renderComment(comment, heading) {
-	return [
-		heading,
+	const sections = [
 		getDeprecatedAside(comment.deprecated),
 		getCommentProperties(comment),
 		comment.description?.trim() || undefined,
 		comment.see
 			? `**See Also:**\n${comment.see.map((/** @type {any} */ s) => `- ${s}`.trim()).join('\n')}`
 			: undefined,
-		`\n`,
-	]
-		.filter((l) => l !== undefined)
-		.join('\n');
+	].filter((l) => l !== undefined);
+	return `${heading}\n${sections.map((s) => `${s.trim()}\n\n`).join('')}`;
 }
 
 /**
