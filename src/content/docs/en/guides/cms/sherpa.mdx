@@ -4,13 +4,168 @@ description: Add content to your Astro project using Sherpa as a CMS
 sidebar:
   label: Sherpa
 type: cms
-stub: true
 logo: sherpa
 i18nReady: true
 ---
+import { FileTree, Steps } from '@astrojs/starlight/components';
+import ReadMore from '~/components/ReadMore.astro';
 
-[Sherpa](https://www.withsherpa.ai/) is a Git-based CMS and host for Astro websites, built for marketing teams who manage their site with hundreds of tools from Claude, ChatGPT or any agent over MCP.
+[Sherpa](https://www.withsherpa.ai/) is a Git-based CMS for Astro sites, built for marketing teams who want to work from Claude or ChatGPT. Your agent connects to Sherpa through MCP to manage content, make design changes, and track performance, and you can edit content by hand in the Sherpa dashboard. Hosting is included.
+
+## Integrating with Astro
+
+Sherpa creates and hosts your Astro project for you. You can start a new site from scratch, or have Sherpa rebuild an existing site with Astro. Your project will use the `@withsherpa/astro` package to load your CMS content using [content collections](/en/guides/content-collections/#live-content-collections).
+
+Sherpa provides the following tools to manage your site:
+
+- An MCP server that allows your agent to edit your content, pages, and components.
+- A dashboard for editing content by hand.
+- Shareable previews for reviewing and commenting on a change before a person publishes it.
+
+## Prerequisites
+
+- **A Sherpa account**. If you don't have an account, you can [sign up for Sherpa](https://www.withsherpa.ai/signup).
+- **An AI app or coding agent** that can connect to remote MCP servers (e.g. Claude, ChatGPT, Claude Code, Codex).
+
+## Set up your site on Sherpa
+
+An existing Astro project is not required. You can build a new Sherpa site from scratch, redesign your current site, or migrate a site on another platform (e.g. Webflow, Framer, WordPress).
+
+If you have an existing website:
+
+<Steps>
+1. Once you've signed up, enter the address of your current site.
+
+2. Sherpa reads your public site and rebuilds it as an Astro project. No logins or exports are needed, and your current site and domain are not touched.
+
+3. When you are ready, [switch your DNS to Sherpa](https://www.withsherpa.ai/docs/switch-dns) to go live.
+</Steps>
+
+<ReadMore>Read [how migration works](https://www.withsherpa.ai/docs/how-migration-works) and [what carries over](https://www.withsherpa.ai/docs/what-carries-over) in the Sherpa docs.</ReadMore>
+
+## Connect your agent
+
+<Steps>
+1. Add Sherpa to your AI app as an MCP server:
+
+    ```txt
+    https://www.withsherpa.ai/mcp
+    ```
+
+2. Sign in to Sherpa when your app asks. It uses OAuth, so there is no API key to copy.
+
+3. Confirm it is connected by asking your agent to onboard you:
+
+    ```txt
+    Onboard me to Sherpa.
+    ```
+</Steps>
+
+In Claude Code or Codex, you can send `setup withsherpa.ai/setup` and the agent adds the server itself.
+
+<ReadMore>Find step-by-step instructions for [Claude](https://www.withsherpa.ai/docs/connect-claude), [ChatGPT](https://www.withsherpa.ai/docs/connect-chatgpt), and [other MCP clients](https://www.withsherpa.ai/docs/connect-other-agents) in the Sherpa docs.</ReadMore>
+
+## Managing your site
+
+Sherpa gives your agent MCP tools for working on the site, and your agent chooses the tools from your prompt.
+
+### Manage content
+
+The CMS holds your repeating content, such as blog posts, customer stories, and changelog entries. Each collection has the fields you define, including text, rich text, images, dates, options, and references to other collections.
+
+On every change, Sherpa writes the page metadata, updates the sitemap, and serves a Markdown copy of each page to AI agents, following best practices for SEO, AI search, and performance.
+
+<Steps>
+1. Ask your agent to create a collection and describe the fields you want. It also builds the pages that list and show the entries.
+
+2. Ask it to write, import, or edit entries. It can change one entry or thousands in a single request.
+
+3. Edit any entry by hand in the Sherpa dashboard when you would rather type than prompt.
+</Steps>
+
+**Example prompts:**
+
+```txt wrap
+Add a "Customer stories" collection with a logo, a quote, and a results section, and a page that lists them.
+```
+
+```txt wrap
+Write a blog post announcing our new pricing. Use the notes I pasted below and match the tone of our last three posts.
+```
+
+Content is stored in your project as JSON files in a `cms/` folder. Each collection has a `_collection.json` file that defines its fields, and each entry is its own file.
+
+<FileTree>
+- cms/
+  - blog/
+    - _collection.json
+    - hello-world.json
+</FileTree>
+
+Each collection is declared in `src/live.config.ts`, so your pages read entries with Astro's [live content collections](/en/guides/content-collections/#live-content-collections).
+
+```ts title="src/live.config.ts"
+import { defineLiveCollection } from 'astro:content';
+import { sherpaCollection } from '@withsherpa/astro/content';
+
+export const collections = {
+  blog: defineLiveCollection({ loader: sherpaCollection('blog') }),
+};
+```
+
+Common MCP tools used here are `get_cms_schema`, `edit_files`, `validate_cms`, and `import_cms_image`.
+
+<ReadMore>Read more about [how the CMS works](https://www.withsherpa.ai/docs/collections) in the Sherpa docs.</ReadMore>
+
+### Edit pages and design
+
+Your agent edits the pages and components your content sits on, and follows the site's design system so new work matches what is already there.
+
+**Example prompt:**
+
+```txt wrap
+Add a related posts section to the bottom of every blog post, showing three posts from the same category.
+```
+
+Common MCP tools used here are `start_change`, `read_file`, `edit_files`, and `screenshot_page`.
+
+<ReadMore>Read more about [making a change](https://www.withsherpa.ai/docs/make-a-change) in the Sherpa docs.</ReadMore>
+
+### Preview, review, and publish
+
+<Steps>
+1. Ask your agent for a preview. You get a link your team can open and comment on.
+
+2. Ask your agent to publish. You get a review link showing exactly what changed.
+
+3. Select **Publish**. Only a person with a publishing role can do this, and any published change can be rolled back.
+</Steps>
+
+**Example prompt:**
+
+```txt wrap
+Read the comments on my latest preview and make the changes people asked for.
+```
+
+Common MCP tools used here are `preview_change`, `read_preview_comments`, `submit_change`, and `restore_change`.
+
+<ReadMore>Read more about [publishing and rolling back changes](https://www.withsherpa.ai/docs/publish-and-roll-back) in the Sherpa docs.</ReadMore>
+
+### Test and track content performance
+
+Sherpa records how people and AI agents use each page, including visits, clicks, scrolling, and requests from AI assistants and crawlers. Your agent can query that data for any piece of content, and set up an A/B test to compare two versions. Sherpa can also suggest improvements based on content performance on its own and send them to you for review.
+
+**Example prompt:**
+
+```txt wrap
+How did my last five blog posts perform? Show visits and conversions for each, and which AI assistants read them.
+```
+
+Common MCP tools used here are `query_analytics`, `validate_experiments`, and `get_experiment_results`.
+
+<ReadMore>Read more about [asking your agent about your traffic](https://www.withsherpa.ai/docs/ask-about-traffic) in the Sherpa docs.</ReadMore>
 
 ## Official Resources
 
 - [Sherpa documentation](https://www.withsherpa.ai/docs)
+- [Migrating to Astro with Sherpa](https://www.withsherpa.ai/solutions/astro-migration)
