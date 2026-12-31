@@ -12,31 +12,35 @@ import ReadMore from '~/components/ReadMore.astro';
 <Since v="7.0.0" />
 </p>
 
-Astro Cache Provider API allows you to configure and manage [route caching](/en/guides/caching/) behavior. This API includes built-in support for an in-memory cache provider and the ability to create custom providers for various caching strategies and runtimes.
+The Astro Cache Provider API allows you to configure and manage route caching behavior. This API includes built-in support for an in-memory cache provider and the ability to create custom providers for various caching strategies and runtimes.
+
+<ReadMore>To learn how to cache routes in your project, see the [route caching guide](/en/guides/caching/).</ReadMore>
 
 ## What is a cache provider?
 
-Cache behavior is determined by the configured **cache provider**. Providers fall into two categories:
+Cache behavior is determined by the configured cache provider. Providers fall into two categories.
 
 ### CDN providers
 
 CDN providers translate cache directives into response headers (e.g. `CDN-Cache-Control`, `Cache-Tag`) and rely on a CDN or reverse proxy to handle caching. These internal headers are stripped before the response reaches the client.
 
-A CDN provider implements `setHeaders()` to produce the appropriate headers.
+A CDN provider implements [`setHeaders()`](#cacheprovidersetheaders) to produce the appropriate headers.
 
 ### Runtime providers
 
-Runtime providers implement `onRequest()` to intercept requests and cache responses in-process. They add an `X-Astro-Cache` response header for observability:
+Runtime providers implement [`onRequest()`](#cacheprovideronrequest) to intercept requests and cache responses in-process. They add an `X-Astro-Cache` response header for observability:
 
-- **`HIT`**: response served from cache
-- **`MISS`**: response rendered fresh and stored in cache
-- **`STALE`**: stale response served while revalidating in the background
+- `HIT`: The response served from cache.
+- `MISS`: The response rendered fresh and stored in cache.
+- `STALE`: The stale response served while revalidating in the background.
 
 ## Built-in memory cache provider
 
-Astro includes a built-in in-memory LRU runtime cache provider suitable for single-instance deployments. Import `memoryCache()` from `astro/config`:
+Astro includes a built-in in-memory LRU runtime cache provider suitable for single-instance deployments. Import `memoryCache()` from `astro/config`.
 
-```js title="astro.config.mjs" ins="memoryCache"
+The following example configures the memory cache provider to store up to 500 entries:
+
+```js title="astro.config.mjs" "memoryCache"
 import { defineConfig, memoryCache } from 'astro/config';
 
 export default defineConfig({
@@ -70,7 +74,7 @@ Defines the maximum number of entries to keep in cache. When the cache exceeds t
 
 <p>
 
-**Type:** `{ sort?: boolean; include?: string[]; exclude?: string[]; }`<br />
+**Type:** `{ sort?: boolean; include?: string[]; exclude?: string[]; }`
 </p>
 
 Controls how query parameters are handled in cache keys.
@@ -83,7 +87,7 @@ Controls how query parameters are handled in cache keys.
 **Default:** `true`
 </p>
 
-Determines whether query parameters should be sorted alphabetically. This is useful when parameter order is significant and to ensure that their order does not affect the cache key.
+Determines whether query parameters should be sorted alphabetically. This is useful when parameter order is not significant, to ensure that their order does not affect the cache key.
 
 Set to `false` to disable sorting and cache URLs with different query parameter orders separately.
 
@@ -97,11 +101,17 @@ Set to `false` to disable sorting and cache URLs with different query parameter 
 
 Lists the query parameters to exclude from the cache key. This supports glob wildcards (e.g. `"utm_*"`) and, by default, excludes common tracking and analytics parameters.
 
-Set to `[]` to include all query parameters in the cache key:
+The following example includes all query parameters in the cache key:
 
-```js title="astro.config.mjs"
-memoryCache({
-  query: { exclude: [] },
+```js title="astro.config.mjs" {6}
+import { defineConfig, memoryCache } from 'astro/config';
+
+export default defineConfig({
+  cache: {
+    provider: memoryCache({
+      query: { exclude: [] },
+    }),
+  },
 });
 ```
 
@@ -118,9 +128,15 @@ Lists the query parameter names to include in the cache key. When set, all other
 
 The following example only uses `page` and `sort` parameters in the cache key, ignoring all others:
 
-```js title="astro.config.mjs"
-memoryCache({
-  query: { include: ['page', 'sort'] },
+```js title="astro.config.mjs" {6}
+import { defineConfig, memoryCache } from 'astro/config';
+
+export default defineConfig({
+  cache: {
+    provider: memoryCache({
+      query: { include: ['page', 'sort'] },
+    }),
+  },
 });
 ```
 
@@ -130,9 +146,9 @@ An error is thrown if used together with [`exclude`](#queryexclude).
 
 The memory provider automatically normalizes cache keys for better hit rates:
 
-- **Query parameter sorting**: Parameters are sorted alphabetically, so `/page?b=2&a=1` and `/page?a=1&b=2` resolve to the same cache entry.
-- **Tracking parameter exclusion**: Common analytics and tracking parameters (e.g. `utm_source`, `fbclid`, `gclid`) are excluded from the cache key by default. This prevents cache fragmentation from marketing links without affecting your page content.
-- **Vary header support**: When a response includes a [`Vary`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Vary) header, the memory provider uses the specified request header values to create separate cache entries for each variant. For example, a response with `Vary: Accept-Language` will cache different versions for different languages.
+- **Query parameter sorting:** Parameters are sorted alphabetically, so `/page?b=2&a=1` and `/page?a=1&b=2` resolve to the same cache entry.
+- **Tracking parameter exclusion:** Common analytics and tracking parameters (e.g. `utm_source`, `fbclid`, `gclid`) are excluded from the cache key by default. This prevents cache fragmentation from marketing links without affecting your page content.
+- **Vary header support:** When a response includes a [`Vary`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Vary) header, the memory provider uses the specified request header values to create separate cache entries for each variant. For example, a response with `Vary: Accept-Language` will cache different versions for different languages.
 
 :::note
 The `Cookie` header is always ignored for Vary-based cache keying because it has extremely high cardinality (every user typically has different cookies), making it effectively uncacheable.
@@ -142,9 +158,9 @@ The `Cookie` header is always ignored for Vary-based cache keying because it has
 
 A cache provider has two parts:
 
-1. **The runtime module** — A file that **default-exports** a `CacheProviderFactory` function. This module is bundled into your SSR output, so it must be runtime-agnostic: avoid Node.js built-in modules (e.g. `node:fs`, `node:path`) unless your target runtime supports them.
+- **A runtime module:** A file that default-exports a `CacheProviderFactory` function. This module is bundled with your server code, so it must be runtime-agnostic. Only use Node.js built-in modules (e.g. `node:fs`, `node:path`) if that runtime supports them.
 
-2. **The config helper** — A function exported for users to call in `astro.config.mjs`. It returns a [`CacheProviderConfig` object](#cacheproviderconfig) that tells Astro where to find the runtime module and what options to pass it. This is the same pattern used by the built-in [`memoryCache()` provider](#built-in-memory-cache-provider).
+- **A config helper:** A function exported for users to call in `astro.config.mjs`. It returns a [`CacheProviderConfig` object](#cacheproviderconfig) that tells Astro where to find the runtime module and what options to pass it. This is the same pattern used by the built-in [`memoryCache()` provider](#built-in-memory-cache-provider).
 
 The following example shows a config helper that accepts typed options and points to a runtime module:
 
@@ -164,7 +180,7 @@ export function myCache(options: MyProviderOptions): CacheProviderConfig {
 }
 ```
 
-The config helper is then called in the Astro config:
+The following example then calls the config helper in the Astro config:
 
 ```js title="astro.config.mjs"
 import { defineConfig } from 'astro/config';
@@ -177,7 +193,9 @@ export default defineConfig({
 });
 ```
 
-The runtime module default-exports a factory that receives the serialized `config` and returns a [`CacheProvider`](#cacheprovider):
+The runtime module default-exports a factory that receives the serialized `config` and returns a [`CacheProvider`](#cacheprovider).
+
+The following example defines a factory that returns a provider with CDN-style headers and a runtime cache:
 
 ```ts title="my-provider/runtime.ts"
 import type { CacheProviderFactory } from 'astro';
@@ -222,7 +240,9 @@ When writing a CDN provider, Astro provides [shared utilities](#cache-provider-u
 
 ## Cache provider utilities
 
-Astro exports shared helpers for CDN provider authors from `astro/cache/provider-utils`. These are the same helpers used by the first-party Netlify, Vercel, and Cloudflare providers.
+Astro provides shared helpers for CDN provider authors. These are the same helpers used by the first-party Netlify, Vercel, and Cloudflare providers.
+
+The following helpers can be imported from the `provider-utils` directory in the regular cache module:
 
 ```ts
 import {
@@ -241,7 +261,9 @@ import {
 **Type:** <code>(options: <a href="#cacheoptions">CacheOptions</a>, extraDirectives?: string[]) => string | undefined</code>
 </p>
 
-Builds a cache-control directive string (e.g. `"public, max-age=300, stale-while-revalidate=60"`) from `CacheOptions`, without a header name so each provider can apply its own (such as `Netlify-CDN-Cache-Control` or `Cloudflare-CDN-Cache-Control`). Pass `extraDirectives` to prepend platform directives such as `public` or `durable`. Returns `undefined` when there are no caching directives.
+Builds a cache-control directive string (e.g. `"max-age=300, stale-while-revalidate=60"`) from `CacheOptions`. This returns `undefined` when there is no directive to add.
+
+Use the returned value with the header name of your platform (e.g. `Netlify-CDN-Cache-Control`, `Cloudflare-CDN-Cache-Control`). You can also pass `extraDirectives` to prepend platform directives such as `public` or `durable`.
 
 ### `pathTag()`
 
@@ -250,7 +272,7 @@ Builds a cache-control directive string (e.g. `"public, max-age=300, stale-while
 **Type:** `(path: string) => string`
 </p>
 
-Generates a cache tag for a given path (`astro-path:{path}`). Used to support [`invalidate({ path })`](/en/reference/api-reference/#cacheinvalidate) on platforms that only offer tag-based purging.
+Generates a cache tag for the given path, in the form `astro-path:{path}`. This lets a provider invalidate a path with [`cache.invalidate()`](/en/reference/api-reference/#cacheinvalidate) on platforms that only purge by tag.
 
 ### `setConditionalHeaders()`
 
@@ -268,7 +290,7 @@ Sets `Last-Modified` and `ETag` headers on a `Headers` object from the correspon
 **Type:** <code>(options: <a href="#invalidateoptions">InvalidateOptions</a>) => string[]</code>
 </p>
 
-Collects all tags needed to invalidate the given options, including the path tag when `options.path` is set. Used by providers that implement path invalidation via tags rather than native path purge.
+Collects all tags needed to invalidate the given options, including the path tag when `options.path` is set. This allows a provider to invalidate paths through tags on platforms that have no native path purge.
 
 ### `normalizeTags()`
 
@@ -281,7 +303,7 @@ Normalizes a tag value to a flat string array.
 
 ## Cache provider types reference
 
-The following types can be imported from the `astro` module:
+The following types can be imported from the `astro` package:
 
 ```ts
 import type {
@@ -377,14 +399,14 @@ The incoming `request` is passed as a second argument so a provider can read the
 An optional hook that intercepts a request before Astro generates the matching route. It receives a `context` object as its first argument and a callback to call the `next()` middleware in the chain.
 
 The `context` contains the following properties:
-- `request`: the incoming [`Request`](https://developer.mozilla.org/en-US/docs/Web/API/Request) object.
-- `url`: a normalized [URL](https://developer.mozilla.org/en-US/docs/Web/API/URL) derived from the request.
-- `waitUntil()`: when available in the runtime, a function to define background work, such as revalidating a stale cache entry.
-- `logger`: since Astro v7.3.0, a [`logger`](/en/reference/api-reference/#logger) instance that respects the [configured logging destination](/en/reference/configuration-reference/#logger-options)
+- `request`: The incoming [`Request`](https://developer.mozilla.org/en-US/docs/Web/API/Request) object.
+- `url`: A normalized [URL](https://developer.mozilla.org/en-US/docs/Web/API/URL) derived from the request.
+- `waitUntil()`: When available in the runtime, a function to define background work, such as revalidating a stale cache entry.
+- `logger`: Since Astro v7.3.0, a [`logger`](/en/reference/api-reference/#logger) instance that respects the [configured logging destination](/en/reference/configuration-reference/#logger-options).
 
 The following example implements a minimal `onRequest()` hook that logs each URL added to the cache:
 
-```ts title="my-provider/runtime.ts" ins={7-17}
+```ts title="my-provider/runtime.ts" {7-17}
 import type { CacheProviderFactory } from 'astro';
 
 const factory: CacheProviderFactory = (config) => {
@@ -394,11 +416,11 @@ const factory: CacheProviderFactory = (config) => {
     async onRequest({ request, url, waitUntil, logger }, next) {
       if (request.method !== 'GET') return next();
 
-      const cached = cache.get(url);
-      if (cached) return cached;
+      const cached = cache.get(url.href);
+      if (cached) return cached.clone();
 
       const response = await next();
-      cache.set(url, response.clone());
+      cache.set(url.href, response.clone());
       logger.info(`Cached response for ${url}.`);
       return response;
     },
@@ -424,10 +446,37 @@ Handles purge requests by tag or path.
 
 <p>
 
-**Type:** `{ entrypoint: string | URL; config?: Record<string, any> }`
+**Type:** `{ name?: string; entrypoint: string | URL; config?: Record<string, any> }`
 </p>
 
-The configuration object passed to `cache.provider`. Use a helper function (e.g. `memoryCache()`) for type-safe configuration.
+Describes the configuration object passed to [`cache.provider`](/en/reference/configuration-reference/#cacheprovider). Use a helper function (e.g. `memoryCache()`) for type-safe configuration.
+
+#### `CacheProviderConfig.name`
+
+<p>
+
+**Type:** `string`
+</p>
+
+An optional display name for the provider, used in logs and errors.
+
+#### `CacheProviderConfig.entrypoint`
+
+<p>
+
+**Type:** `string | URL`
+</p>
+
+Defines the runtime module of the provider, as a package import or a URL.
+
+#### `CacheProviderConfig.config`
+
+<p>
+
+**Type:** `Record<string, any>`
+</p>
+
+Defines the serializable options passed to the [factory function](#cacheproviderfactory) of the provider.
 
 ### `CacheProviderFactory`
 
@@ -449,7 +498,7 @@ Describes the options passed to the provider's `invalidate()` method.
 **Type:** `string`
 </p>
 
-Exact path to invalidate. No glob or wildcard support.
+The exact path to invalidate. Glob patterns and wildcards are not supported.
 
 #### `InvalidateOptions.tags`
 
@@ -458,4 +507,4 @@ Exact path to invalidate. No glob or wildcard support.
 **Type:** `string | string[]`
 </p>
 
-Tag or tags to invalidate. All entries with matching tags are purged.
+The tag or tags to invalidate. All entries with matching tags are purged.
