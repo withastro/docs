@@ -1,0 +1,395 @@
+---
+title: API programática de Astro (experimental)
+i18nReady: true
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 3
+---
+import Since from '~/components/Since.astro';
+
+Si necesitas más control al ejecutar Astro, el paquete `"astro"` exporta APIs para ejecutar los comandos de la CLI mediante programación. También hay dos funciones auxiliares de `astro:config` que permiten [validar](#validateconfig) y [combinar](#mergeconfig) configuraciones mediante programación.
+
+Estas APIs son experimentales y las firmas de sus funciones pueden cambiar. Cualquier actualización se mencionará en el [registro de cambios de Astro](https://github.com/withastro/astro/blob/main/packages/astro/CHANGELOG.md), y la información que aparece a continuación siempre estará al día.
+
+## Comandos
+
+Los siguientes [comandos de la CLI](/es/reference/cli-reference/) se pueden ejecutar mediante programación.
+
+### `dev()`
+
+<p>
+
+**Tipo:** <code>(inlineConfig: <a href="#astroinlineconfig">AstroInlineConfig</a>) => Promise\<<a href="#devserver">DevServer</a>\></code>
+</p>
+
+Similar a [`astro dev`](/es/reference/cli-reference/#astro-dev), ejecuta el servidor de desarrollo de Astro.
+
+```js
+import { dev } from "astro";
+
+const devServer = await dev({
+  root: "./my-project",
+});
+
+// Detiene el servidor si es necesario
+await devServer.stop();
+```
+
+#### `DevServer`
+
+```ts
+export interface DevServer {
+	address: AddressInfo;
+	handle: (req: http.IncomingMessage, res: http.ServerResponse<http.IncomingMessage>) => void;
+	watcher: vite.FSWatcher;
+	stop(): Promise<void>;
+}
+```
+
+##### `DevServer.address`
+
+<p>
+
+**Tipo:** `AddressInfo`
+</p>
+
+La dirección en la que escucha el servidor de desarrollo.
+
+Esta propiedad contiene el valor devuelto por el [método `net.Server#address()`](https://nodejs.org/api/net.html#serveraddress) de Node.
+
+##### `DevServer.handle()`
+
+<p>
+
+**Tipo:** `(req: http.IncomingMessage, res: http.ServerResponse<http.IncomingMessage>) => void`
+</p>
+
+Un manejador para peticiones HTTP de Node sin procesar. Puedes llamar a `handle()` con un [`http.IncomingMessage`](https://nodejs.org/api/http.html#class-httpincomingmessage) y un [`http.ServerResponse`](https://nodejs.org/api/http.html#class-httpserverresponse) en lugar de enviar una petición a través de la red.
+
+##### `DevServer.watcher`
+
+<p>
+
+**Tipo:** `vite.FSWatcher`
+</p>
+
+El [observador de archivos Chokidar](https://github.com/paulmillr/chokidar#getting-started) tal como lo expone el [servidor de desarrollo de Vite](https://es.vite.dev/guide/api-javascript#vitedevserver).
+
+##### `DevServer.stop()`
+
+<p>
+
+**Tipo:** `Promise<void>`
+</p>
+
+Detiene el servidor de desarrollo. Esto cierra todas las conexiones inactivas y deja de escuchar nuevas conexiones.
+
+Devuelve una `Promise` que se resuelve una vez que se han atendido todas las peticiones pendientes y se han cerrado todas las conexiones inactivas.
+
+### `build()`
+
+<p>
+
+**Tipo:** <code>(inlineConfig: <a href="#astroinlineconfig">AstroInlineConfig</a>, options?: <a href="#buildoptions">BuildOptions</a>) => Promise\<void\></code>
+</p>
+
+Similar a [`astro build`](/es/reference/cli-reference/#astro-build), compila tu sitio para su despliegue.
+
+```js
+import { build } from "astro";
+
+await build({
+  root: "./my-project",
+});
+```
+
+#### `BuildOptions`
+
+```ts
+export interface BuildOptions {
+	devOutput?: boolean;
+	timings?: boolean;
+}
+```
+
+##### `BuildOptions.devOutput`
+
+<p>
+
+**Tipo:** `boolean`<br />
+**Por defecto:** `false`
+<Since v="5.4.0" />
+</p>
+
+Genera una compilación basada en el modo de desarrollo, similar al código transformado en `astro dev`. Esto puede ser útil para probar problemas que solo ocurren en la compilación, con información de depuración adicional incluida.
+
+##### `BuildOptions.timings`
+
+<p>
+
+**Tipo:** `boolean`<br />
+**Por defecto:** `false`
+<Since v="7.4.0" />
+</p>
+
+Imprime un resumen de en qué se ha invertido el tiempo de la compilación una vez que finaliza. Es lo mismo que ejecutar `astro build` con el [flag `--timings`](/es/reference/cli-reference/#--timings).
+
+### `preview()`
+
+<p>
+
+**Tipo:** <code>(inlineConfig: <a href="#astroinlineconfig">AstroInlineConfig</a>) => Promise\<<a href="#previewserver">PreviewServer</a>\></code>
+</p>
+
+Similar a [`astro preview`](/es/reference/cli-reference/#astro-preview), inicia un servidor local para servir el resultado de tu compilación.
+
+Si no se ha definido ningún adaptador en la configuración, el servidor de vista previa solo servirá los archivos estáticos compilados.
+Si se ha definido un adaptador en la configuración, el adaptador proporciona el servidor de vista previa. Los adaptadores no están obligados a proporcionar un servidor de vista previa, por lo que esta función puede no estar disponible según el adaptador que elijas.
+
+```js
+import { preview } from "astro";
+
+const previewServer = await preview({
+  root: "./my-project",
+});
+
+// Detiene el servidor si es necesario
+await previewServer.stop();
+```
+
+### `sync()`
+
+<p>
+
+**Tipo:** <code>(inlineConfig: <a href="#astroinlineconfig">AstroInlineConfig</a>) => Promise\<void\></code>
+</p>
+
+Similar a [`astro sync`](/es/reference/cli-reference/#astro-sync), genera tipos de TypeScript para todos los módulos de Astro.
+
+```js
+import { sync } from "astro";
+
+await sync({
+  root: "./my-project",
+});
+```
+
+## Utilidades
+
+Las siguientes utilidades se pueden [importar desde `astro/config`](/es/reference/modules/astro-config/#importaciones-desde-astroconfig) y usar para manipular o validar la configuración antes de pasarla a los comandos de la CLI.
+
+### `mergeConfig()`
+
+<p>
+
+**Tipo:** <code>(defaults: <a href="/es/reference/configuration-reference/">AstroConfig</a>, overrides: DeepPartial\<AstroConfig\>) => AstroConfig</code><br />
+<Since v="5.4.0" />
+</p>
+
+Recibe un objeto de configuración de Astro y un objeto parcial que contiene cualquier conjunto de opciones de configuración de Astro válidas, y devuelve una configuración de Astro válida que combina ambos valores de modo que:
+
+- Los arrays se concatenan (incluidas las integraciones).
+- Los objetos se combinan de forma recursiva.
+- Las opciones de Vite se combinan usando la [función `mergeConfig()` de Vite](https://es.vite.dev/guide/api-javascript#mergeconfig) con el flag `isRoot` por defecto.
+- Las opciones que se pueden proporcionar como funciones se envuelven en nuevas funciones que combinan de forma recursiva los valores devueltos por ambas configuraciones siguiendo estas mismas reglas.
+- Todas las demás opciones sobrescriben la configuración existente.
+
+```ts
+import mdx from "@astrojs/mdx";
+import partytown from "@astrojs/partytown";
+import type { AstroInlineConfig } from "astro";
+import { mergeConfig } from "astro/config";
+
+const defaultConfig: AstroInlineConfig = {
+  output: "static",
+  site: "https://example.com",
+  integrations: [partytown()],
+  server: ({ command }) => ({
+    port: command === "dev" ? 4321 : 1234,
+  }),
+  build: {
+    client: "./custom-client",
+  },
+};
+
+const overrideConfig: AstroInlineConfig = {
+  output: "server",
+  base: "/astro",
+  integrations: [mdx()],
+  server: ({ command }) => ({
+    host: command === "dev" ? "localhost" : "site.localhost",
+  }),
+  build: {
+    server: "./custom-server",
+  },
+};
+
+const finalConfig = mergeConfig(defaultConfig, overrideConfig);
+
+// `finalConfig` es equivalente a:
+{
+  output: "server",
+  site: "https://example.com",
+  base: "/astro",
+  integrations: [partytown(), mdx()],
+  server: ({ command }) => ({
+    port: command === "dev" ? 4321 : 1234,
+    host: command === "dev" ? "localhost" : "site.localhost",
+  }),
+  build: {
+    client: "./custom-client",
+    server: "./custom-server",
+  },
+}
+```
+
+### `validateConfig()`
+
+<p>
+
+**Tipo:** <code>(userConfig: any, root: string, cmd: string) => Promise\<<a href="/es/reference/configuration-reference/">AstroConfig</a>\></code><br />
+<Since v="5.4.0" />
+</p>
+
+Valida un objeto como si hubiera sido exportado desde `astro.config.mjs` e importado por Astro. Recibe los siguientes argumentos:
+- La configuración que se va a validar.
+- El [directorio raíz del proyecto](/es/reference/configuration-reference/#root).
+- El [comando de Astro que se está ejecutando](/es/reference/cli-reference/#comandos-astro) (p. ej., `build`, `dev`, `sync`).
+
+La promesa devuelta se resuelve con la configuración validada, completada con todos los valores por defecto adecuados para el comando de Astro indicado.
+
+```ts
+import { validateConfig } from "astro/config";
+import partytown from "@astrojs/partytown";
+import { rm } from "node:fs/promises";
+
+const config = await validateConfig(
+  { integrations: [partytown()] },
+  "./my-project",
+  "build",
+);
+
+// Se aplican los valores por defecto
+await rm(config.outDir, { recursive: true, force: true });
+```
+
+## Tipos de `astro`
+
+```ts
+import type {
+  AstroInlineConfig,
+  PreviewServer,
+} from "astro";
+```
+
+### `AstroInlineConfig`
+
+El tipo `AstroInlineConfig` lo utilizan todas las [APIs de comandos](#comandos). Extiende el tipo de [configuración de Astro](/es/reference/configuration-reference/) del usuario:
+
+```ts
+interface AstroInlineConfig extends AstroUserConfig {
+	configFile?: string | false;
+	mode?: string;
+	logLevel?: "debug" | "info" | "warn" | "error" | "silent";
+}
+```
+
+#### `AstroInlineConfig.configFile`
+
+<p>
+
+**Tipo:** `string | false`<br />
+**Por defecto:** `undefined`
+</p>
+
+Una ruta personalizada al archivo de configuración de Astro.
+
+Si este valor es `undefined` (por defecto) o no se define, Astro buscará un archivo `astro.config.(js,mjs,ts,mts)` relativo a `root` y cargará el archivo de configuración si lo encuentra.
+
+Si se define una ruta relativa, se resolverá a partir de la opción `root`.
+
+Establécelo en `false` para deshabilitar la carga de cualquier archivo de configuración.
+
+La configuración en línea pasada en este objeto tendrá la máxima prioridad al combinarse con la configuración del usuario cargada.
+
+#### `AstroInlineConfig.mode`
+
+<p>
+
+**Tipo:** `string`<br />
+**Por defecto:** `"development"` al ejecutar `astro dev`, `"production"` al ejecutar `astro build`<br />
+<Since v="5.0.0" />
+</p>
+
+El modo que se utiliza al desarrollar o compilar tu sitio (p. ej., `"production"`, `"testing"`).
+
+Este valor se pasa a Vite mediante [el flag `--mode`](/es/reference/cli-reference/#--mode-string) cuando se ejecutan los comandos `astro build` o `astro dev` para determinar el valor de `import.meta.env.MODE`. También determina qué archivos `.env` se cargan y, por lo tanto, los valores de `astro:env`. Consulta la [página de variables de entorno](/es/guides/environment-variables/) para obtener más detalles.
+
+Para generar una compilación basada en el modo de desarrollo, puedes ejecutar `astro build` con el [flag `--devOutput`](/es/reference/cli-reference/#--devoutput).
+
+#### `AstroInlineConfig.logLevel`
+
+<p>
+
+**Tipo:** `"debug" | "info" | "warn" | "error" | "silent"`<br />
+**Por defecto:** `"info"`
+</p>
+
+El nivel de registro para filtrar los mensajes que registra Astro.
+
+- `"debug"`: Registra todo, incluidos los diagnósticos de depuración detallados.
+- `"info"`: Registra mensajes informativos, advertencias y errores.
+- `"warn"`: Registra advertencias y errores.
+- `"error"`: Registra solo errores.
+- `"silent"`: No registra nada.
+
+### `PreviewServer`
+
+```ts
+export interface PreviewServer {
+	host?: string;
+	port: number;
+	closed(): Promise<void>;
+	stop(): Promise<void>;
+}
+```
+
+#### `PreviewServer.host`
+
+<p>
+
+**Tipo:** `string`
+</p>
+
+El host en el que el servidor escucha conexiones.
+
+Los adaptadores pueden dejar este campo sin definir. El valor de `host` depende de cada implementación.
+
+#### `PreviewServer.port`
+
+<p>
+
+**Tipo:** `number`
+</p>
+
+El puerto en el que el servidor escucha conexiones.
+
+#### `PreviewServer.stop()`
+
+<p>
+
+**Tipo:** `Promise<void>`
+</p>
+
+Solicita al servidor de vista previa que se cierre, deje de aceptar peticiones y descarte las conexiones inactivas.
+
+La `Promise` devuelta se resuelve cuando se ha enviado la solicitud de cierre. Esto no significa que el servidor ya se haya cerrado. Usa el método [`closed()`](#previewserverclosed) si necesitas asegurarte de que el servidor se ha cerrado por completo.
+
+#### `PreviewServer.closed()`
+
+<p>
+
+**Tipo:** `Promise<void>`
+</p>
+
+Devuelve una `Promise` que se resolverá una vez que el servidor se cierre y se rechazará si se produce un error en el servidor.
