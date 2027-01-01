@@ -1,0 +1,611 @@
+---
+title: Migrando desde Gatsby
+description: Consejos para migrar un proyecto existente de Gatsby a Astro
+sidebar:
+  label: Gatsby
+type: migration
+stub: false
+framework: Gatsby
+i18nReady: true
+---
+import { Steps, LinkCard, CardGrid } from '@astrojs/starlight/components';
+import AstroJSXTabs from '~/components/tabs/AstroJSXTabs.astro';
+import PackageManagerTabs from '~/components/tabs/PackageManagerTabs.astro';
+import ReadMore from '~/components/ReadMore.astro';
+
+Aquí tienes algunos conceptos clave y estrategias de migración para ayudarte a empezar. ¡Usa el resto de nuestra documentación y nuestra [comunidad de Discord](https://astro.build/chat) para seguir avanzando!
+
+## Similitudes clave entre Gatsby y Astro
+
+Gatsby y Astro comparten algunas similitudes que te ayudarán a migrar tu proyecto:
+
+- La [sintaxis de los archivos `.astro` es similar a JSX](/es/reference/astro-syntax/#expresiones-similares-a-jsx). Escribir Astro te resultará familiar.
+
+- Astro incluye compatibilidad integrada para [Markdown](/es/guides/markdown-content/) y una integración para usar archivos MDX. Además, puedes configurar y seguir usando muchos de tus plugins de Markdown existentes.
+
+- Astro también cuenta con una [integración oficial para usar componentes de React](/es/guides/integrations-guide/react/). Ten en cuenta que, en Astro, los archivos de React **deben** tener una extensión `.jsx` o `.tsx`.
+
+- Astro ofrece compatibilidad para [instalar paquetes npm](/es/guides/imports/#paquetes-npm), incluidas bibliotecas de React. Muchas de tus dependencias existentes funcionarán en Astro.
+
+- Al igual que Gatsby, los proyectos de Astro pueden estar completamente prerrenderizados o [renderizar algunas páginas bajo demanda](/es/guides/on-demand-rendering/).
+
+## Diferencias clave entre Gatsby y Astro
+
+Al reconstruir tu sitio de Gatsby en Astro, notarás algunas diferencias importantes:
+
+- Los proyectos de Gatsby son aplicaciones de una sola página (SPA) de React y usan `index.js` como raíz de tu proyecto. Los proyectos de Astro son sitios multipágina y `index.astro` es tu página de inicio.
+
+- Los [componentes de Astro](/es/basics/astro-components/) no se escriben como funciones exportadas que devuelven plantillas de página. En su lugar, dividirás tu código en una "valla de código" para tu JavaScript y un cuerpo exclusivo para el HTML que generas.
+
+- [Datos de archivos locales](/es/guides/imports/): Gatsby usa GraphQL para recuperar datos de los archivos de tu proyecto. Astro usa importaciones ESM y funciones con `await` de nivel superior (p. ej., [`import.meta.glob()`](/es/guides/imports/#importmetaglob), [`getCollection()`](/es/guides/content-collections/#consultando-colecciones-en-tiempo-de-compilación)) para importar datos de los archivos de tu proyecto. Puedes añadir GraphQL manualmente a tu proyecto de Astro, pero no viene incluido por defecto.
+
+## Convierte tu proyecto de Gatsby
+
+Cada migración de proyecto será distinta, pero hay algunas acciones comunes que realizarás al pasar de Gatsby a Astro.
+
+### Crea un proyecto nuevo de Astro
+Usa el comando `create astro` de tu gestor de paquetes para iniciar el asistente de la CLI de Astro o elige un tema de la comunidad en el [escaparate de temas de Astro](https://astro.build/themes).
+
+Puedes pasar un argumento `--template` al comando `create astro` para iniciar un proyecto nuevo de Astro con una de nuestras plantillas oficiales de inicio (p. ej., `docs`, `blog`, `portfolio`). O bien, puedes [iniciar un proyecto nuevo desde cualquier repositorio de Astro existente en GitHub](/es/install-and-setup/#instala-desde-el-asistente-cli).
+
+  <PackageManagerTabs>
+    <Fragment slot="npm">
+    ```shell
+    # inicia el asistente de la CLI de Astro
+    npm create astro@latest
+
+    # crea un proyecto nuevo con un ejemplo oficial
+    npm create astro@latest -- --template <example-name>
+    ```
+    </Fragment>
+    <Fragment slot="pnpm">
+    ```shell
+    # inicia el asistente de la CLI de Astro
+    pnpm create astro@latest
+
+    # crea un proyecto nuevo con un ejemplo oficial
+    pnpm create astro@latest --template <example-name>
+    ```
+    </Fragment>
+    <Fragment slot="yarn">
+    ```shell
+    # inicia el asistente de la CLI de Astro
+    yarn create astro@latest
+
+    # crea un proyecto nuevo con un ejemplo oficial
+    yarn create astro@latest --template <example-name>
+    ```
+    </Fragment>
+  </PackageManagerTabs>
+
+Luego, copia los archivos de tu proyecto existente de Gatsby en tu nuevo proyecto de Astro dentro de una carpeta separada fuera de `src`.
+
+:::tip
+Visita https://astro.new para ver la lista completa de plantillas oficiales de inicio y enlaces para abrir un proyecto nuevo en StackBlitz o CodeSandbox.
+:::
+
+### Instala integraciones (opcional)
+
+Puede resultarte útil instalar algunas de las [integraciones opcionales de Astro](/es/guides/integrations/) para usarlas mientras conviertes tu proyecto de Gatsby a Astro:
+
+- **@astrojs/react**: para reutilizar algunos componentes de UI de React existentes en tu nuevo sitio de Astro o seguir escribiendo con componentes de React.
+
+- **@astrojs/mdx**: para traer archivos MDX existentes de tu proyecto de Gatsby, o para usar MDX en tu nuevo sitio de Astro.
+
+### Coloca tu código en `src`
+
+Siguiendo la [estructura de proyectos de Astro](/es/basics/project-structure/):
+
+<Steps>
+1. **Elimina** la carpeta `public/` de Gatsby.
+
+    Gatsby usa el directorio `public/` para la salida de su compilación, así que puedes descartar esta carpeta con seguridad. Ya no necesitarás una versión compilada de tu sitio de Gatsby (Astro usa `dist/` por defecto para la salida de compilación).
+
+2. **Renombra** la carpeta `static/` de Gatsby a `public/` y úsala como la carpeta `public/` de Astro.
+
+    Astro usa una carpeta llamada `public/` para recursos estáticos. Como alternativa, puedes copiar el contenido de `static/` dentro de tu carpeta `public/` existente en Astro.
+
+3. **Copia o mueve** los demás archivos y carpetas de Gatsby (p. ej., `components`, `pages`, etc.) según sea necesario a tu carpeta `src/` de Astro a medida que reconstruyes tu sitio, siguiendo la [estructura de proyectos de Astro](/es/basics/project-structure/).
+
+    La carpeta `src/pages/` de Astro es una carpeta especial usada para el enrutamiento basado en archivos para crear las páginas y publicaciones de tu sitio a partir de archivos `.astro`, `.md` y `.mdx`. No tendrás que configurar ningún comportamiento de enrutamiento para tus archivos Astro, Markdown y MDX.
+
+    Todas las demás carpetas son opcionales y puedes organizar el contenido de tu carpeta `src/` como prefieras. Otras carpetas habituales en proyectos de Astro incluyen `src/layouts/`, `src/components/`, `src/styles/` y `src/scripts/`.
+</Steps>
+
+### Consejos: convertir archivos JSX a archivos `.astro`
+
+Aquí tienes algunos consejos para convertir un componente `.js` de Gatsby en un componente `.astro`:
+
+1. Usa únicamente el `return()` de la función del componente de Gatsby existente como tu plantilla HTML.
+
+2. Cambia cualquier [sintaxis de Gatsby o JSX a la sintaxis de Astro](#referencia-convertir-a-la-sintaxis-de-astro) o a estándares web de HTML. Esto incluye `<Link to="">`, `{children}` y `className`, por ejemplo.
+
+3. Mueve cualquier JavaScript necesario, incluidas las declaraciones `import`, a una ["valla de código" (`---`)](/es/basics/astro-components/#script-de-un-componente). Nota: El JavaScript para [renderizar contenido condicionalmente](/es/reference/astro-syntax/#html-dinámico) suele escribirse directamente dentro de la plantilla HTML en Astro.
+
+4. Usa [`Astro.props`](/es/reference/api-reference/#props) para acceder a cualquier prop adicional que antes se pasaba a tu función de Gatsby.
+
+5. Decide si algún componente importado también necesita convertirse a Astro. Con la integración oficial de React instalada, puedes [usar componentes de React existentes en tus archivos de Astro](/es/guides/framework-components/). ¡Sin embargo, es posible que quieras convertirlos a componentes `.astro`, especialmente si no necesitan ser interactivos!
+
+6. Elimina las consultas GraphQL. En su lugar, usa declaraciones `import` e [`import.meta.glob()`](/es/guides/imports/#importmetaglob) para consultar tus archivos locales.
+
+Consulta [un ejemplo de la plantilla de inicio de blog de Gatsby convertido paso a paso](#ejemplo-guiado-layout-de-gatsby-a-astro).
+
+#### Comparación: `.jsx` vs. `.astro`
+
+Compara el siguiente componente de Gatsby con su componente correspondiente de Astro:
+
+<AstroJSXTabs>
+  <Fragment slot="jsx">
+    ```jsx title="component.jsx"
+    import * as React from "react";
+    import { useStaticQuery, graphql } from "gatsby";
+    import Header from "./header";
+    import Footer from "./footer";
+    import "./layout.css";
+
+    const Component = ({ message, children }) => {
+      const data = useStaticQuery(graphql`
+        query SiteTitleQuery {
+          site {
+            siteMetadata {
+              title
+            }
+          }
+        }
+      `);
+      return (
+        <>
+          <Header siteTitle={data.site.siteMetadata.title} />
+          <div style={{ margin: `0`, maxWidth: `960` }}>{message}</div>
+          <main>{children}</main>
+          <Footer siteTitle={data.site.siteMetadata.title} />
+        </>
+      );
+    };
+
+    export default Component;
+    ```
+  </Fragment>
+
+  <Fragment slot="astro">
+    ```astro title="component.astro"
+    ---
+    import Header from "./Header.astro";
+    import Footer from "./Footer.astro";
+    import "../styles/stylesheet.css";
+    import { site } from "../data/siteMetaData.js";
+    const { message } = Astro.props;
+    ---
+
+    <Header siteTitle={site.title} />
+    <div style="margin: 0; max-width: 960;">{message}</div>
+    <main>
+      <slot />
+    </main>
+    <Footer siteTitle={site.title} />
+    ```
+  </Fragment>
+</AstroJSXTabs>
+
+### Migrar archivos de layout
+
+Puede resultarte útil empezar convirtiendo tus layouts y plantillas de Gatsby en [componentes de layout de Astro](/es/basics/layouts/).
+
+Cada página de Astro requiere explícitamente las etiquetas `<html>`, `<head>` y `<body>`, por lo que es habitual reutilizar un archivo de layout entre páginas. Astro usa un [`<slot />`](/es/basics/astro-components/#slots) en lugar de la prop `{children}` de React para el contenido de la página, sin necesidad de una declaración `import`. Tu `layout.js` y tus plantillas de Gatsby no incluirán esto.
+
+Fíjate en la plantilla HTML estándar y el acceso directo a `<head>`:  
+
+```astro title="src/layouts/Layout.astro" "slot"
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Astro</title>
+  </head>
+  <body>
+    <!-- Envuelve el elemento slot con tu plantilla de layout existente -->
+    <slot />
+  </body>
+</html>
+```
+
+También puedes reutilizar código de `src/components/seo.js` de Gatsby para incluir metadatos adicionales del sitio. Ten en cuenta que Astro no usa ni `<Helmet>` ni `<Header>`, sino que crea `<head>` directamente. Puedes importar y usar componentes, incluso dentro de `<head>`, para separar y organizar el contenido de tu página.
+
+### Migrar páginas y publicaciones
+
+En Gatsby, tus [páginas y publicaciones](/es/basics/astro-pages/) pueden existir en `src/pages/` o fuera de `src` en otra carpeta, como `content`. En Astro, todo el contenido de tus páginas debe vivir dentro de `src/` a menos que estés usando [colecciones de contenido](/es/guides/content-collections/).
+
+#### Páginas de React
+
+Tus páginas JSX (`.js`) existentes de Gatsby deberán [convertirse de archivos JSX a páginas `.astro`](#consejos-convertir-archivos-jsx-a-archivos-astro). No puedes usar un archivo de página JSX existente directamente en Astro.
+
+Estas [páginas `.astro`](/es/basics/astro-pages/) deben ubicarse dentro de `src/pages/` y tendrán rutas de página generadas automáticamente según su ruta de archivo.
+
+#### Páginas de Markdown y MDX
+
+Astro incluye compatibilidad integrada para Markdown y una integración opcional para archivos MDX. Tus [archivos Markdown y MDX](/es/guides/markdown-content/) existentes pueden reutilizarse, pero es posible que requieran algunos ajustes en su frontmatter, como añadir la [propiedad especial `layout` del frontmatter de Astro](/es/basics/layouts/#plantillas-de-markdown). También pueden colocarse dentro de `src/pages/` para aprovechar el enrutamiento automático basado en archivos.
+
+Como alternativa, puedes usar [colecciones de contenido](/es/guides/content-collections/) en Astro para almacenar y gestionar tu contenido. Tú mismo obtendrás el contenido y [generarás esas páginas dinámicamente](/es/guides/content-collections/#generando-rutas-desde-el-contenido).
+
+### Migrar pruebas
+
+Como Astro genera HTML sin procesar, es posible escribir pruebas de extremo a extremo (*end-to-end*) usando la salida del paso de compilación. Cualquier prueba de extremo a extremo escrita previamente podría funcionar sin cambios si has logrado igualar el marcado del sitio anterior de Gatsby. Las bibliotecas de pruebas como Jest y React Testing Library pueden importarse y usarse en Astro para probar tus componentes de React.
+
+<ReadMore>Consulta la [guía de pruebas](/es/guides/testing/) de Astro para más detalles.</ReadMore>
+
+### Reutiliza los archivos de configuración
+
+Gatsby tiene varios archivos de configuración de nivel superior que también incluyen metadatos del sitio y de la página y se usan para el enrutamiento. No usarás ninguno de estos archivos `gatsby-*.js` en tu proyecto de Astro, pero puede haber contenido que puedas reutilizar al construir tu proyecto de Astro:
+
+- `gatsby-config.js`: Mueve tu `siteMetadata: {}` a `src/data/siteMetadata.js` (o `siteMetadata.json`) para importar datos sobre tu sitio (título, descripción, cuentas sociales, etc.) en los layouts de página.
+
+- `gatsby-browser.js`: Considera añadir cualquier elemento usado aquí directamente en la etiqueta `<head>` de tu [layout principal](#migrar-archivos-de-layout).
+
+- `gatsby-node.js`: No necesitarás crear tus propios nodos en Astro, pero revisar el esquema en este archivo puede ayudarte a definir tipos en tu proyecto de Astro.
+
+- `gatsby-ssr.js`: Si eliges renderizar páginas bajo demanda en Astro, [añadirás y configurarás el adaptador](/es/guides/on-demand-rendering/) de tu elección directamente en `astro.config.mjs`.
+
+## Referencia: convertir a la sintaxis de Astro
+
+Los siguientes son algunos ejemplos de sintaxis específica de Gatsby que necesitarás convertir a Astro. Consulta más [diferencias entre Astro y JSX](/es/reference/astro-syntax/#diferencias-entre-astro-y-jsx) en la guía para escribir componentes de Astro.
+
+### Enlaces de Gatsby a Astro
+
+Convierte cualquier componente `<Link to="">`, `<NavLink>`, etc. de Gatsby en etiquetas HTML `<a href="">`.
+
+```astro del={1} ins={2}
+<Link to="/blog">Blog</Link>
+<a href="/blog">Blog</a>
+```
+
+Astro no usa ningún componente especial para enlaces, aunque puedes crear tu propio componente `<Link>`. Luego puedes importar y usar este `<Link>` igual que cualquier otro componente.
+
+```astro title="src/components/Link.astro"
+---
+const { to } = Astro.props
+---
+<a href={to}><slot /></a>
+```
+
+### Importaciones de Gatsby a Astro
+
+Si es necesario, actualiza todas las [importaciones de archivos](/es/guides/imports/) para hacer referencia exacta a las rutas relativas de archivo. Esto se puede hacer usando [alias de importación](/es/guides/typescript/#alias-de-importación), o escribiendo la ruta relativa completa.
+
+Ten en cuenta que `.astro` y varios otros tipos de archivo deben importarse con su extensión completa.
+
+```astro title="src/pages/authors/Fred.astro" ".astro"
+---
+import Card from `../../components/Card.astro`;
+---
+<Card />
+```
+
+### Props `children` de Gatsby a Astro
+
+Convierte cualquier instancia de `{children}` en un `<slot />` de Astro. Astro no necesita recibir `{children}` como prop de función y renderizará automáticamente el contenido hijo en un `<slot />`.
+
+```astro title="src/components/MyComponent.astro" del={3-9} ins={11-13}
+---
+---
+export default function MyComponent(props) { 
+  return (
+    <div>
+      {props.children}
+    </div>
+  );
+}
+
+<div>
+  <slot />
+</div>
+```
+
+Los componentes de React que pasan múltiples conjuntos de elementos hijos pueden migrarse a un componente de Astro usando [slots con nombre](/es/basics/astro-components/#slots-con-nombre).
+
+<ReadMore>Consulta más información sobre el [uso específico de `<slot />` en Astro](/es/basics/astro-components/#slots).</ReadMore>
+
+### Estilos de Gatsby a Astro
+
+Es posible que necesites reemplazar las [bibliotecas CSS-in-JS](https://github.com/withastro/astro/issues/4432) (p. ej., styled-components) por otras opciones de CSS disponibles en Astro.
+
+Si es necesario, convierte los objetos de estilo en línea (`style={{ fontWeight: "bold" }}`) en atributos HTML `style` en línea (`style="font-weight:bold;"`). O bien, usa una [etiqueta `<style>` de Astro](/es/guides/styling/#estilando-en-astro) para estilos CSS con ámbito local.
+
+```astro title="src/components/Card.astro" del={1} ins={2}
+<div style={{backgroundColor: `#f4f4f4`, padding: `1em`}}>{message}</div>
+<div style="background-color: #f4f4f4; padding: 1em;">{message}</div>
+```
+
+Tailwind es compatible tras instalar el [plugin de Vite para Tailwind](/es/guides/styling/#tailwind). ¡No se requieren cambios en tu código existente de Tailwind!
+
+Los estilos globales se logran en Gatsby usando importaciones de CSS en `gatsby-browser.js`. En Astro, importarás archivos `.css` directamente en un componente de layout principal para obtener estilos globales.
+
+<ReadMore>Consulta más información sobre [estilos en Astro](/es/guides/styling/).</ReadMore>
+
+### Plugin de imágenes de Gatsby a Astro
+
+Convierte los componentes `<StaticImage />` y `<GatsbyImage />` de Gatsby a los [propios componentes de integración de imágenes de Astro](/es/guides/images/), o a una [etiqueta estándar HTML `<img>` / JSX `<img />`](/es/guides/images/#imágenes-en-componentes-ui-de-frameworks) según corresponda en tus componentes de React.
+
+```astro title="src/pages/index.astro"
+---
+import { Image } from 'astro:assets';
+import rocket from '../assets/rocket.png';
+---
+<Image src={rocket} alt="Un cohete en el espacio." />
+<img src={rocket.src} alt="Un cohete en el espacio.">
+```
+
+El componente `<Image />` de Astro funciona únicamente en archivos `.astro` y `.mdx`. Consulta la [lista completa de sus props](/es/reference/modules/astro-assets/#image-) y ten en cuenta que varias difieren de las de Gatsby.
+
+Para seguir usando [imágenes en archivos Markdown (`.md`)](/es/guides/images/#imágenes-en-archivos-markdown) con la sintaxis estándar de Markdown (`![]()`), es posible que debas actualizar el enlace. Usar la etiqueta HTML `<img>` directamente no es compatible en archivos `.md` para imágenes locales y debe convertirse a la sintaxis de Markdown.
+
+```md title="src/pages/post-1.md"
+# Mi página Markdown
+
+<!-- Imagen local almacenada en src/assets/stars.png -->
+![Un cielo nocturno estrellado.](../assets/stars.png)
+
+```
+
+En componentes de React (`.jsx`), usa la sintaxis estándar de imágenes en JSX (`<img />`). Astro no optimizará estas imágenes, pero puedes instalar y usar paquetes npm para tener mayor flexibilidad.
+
+<ReadMore>Puedes aprender más sobre cómo [usar imágenes en Astro](/es/guides/images/) en la guía de imágenes.</ReadMore>
+
+### GraphQL de Gatsby a Astro
+
+Elimina todas las referencias a consultas GraphQL y, en su lugar, usa [`import.meta.glob()`](/es/guides/imports/#importmetaglob) para acceder a los datos de tus archivos locales.
+
+O bien, si usas colecciones de contenido, consulta tus archivos Markdown y MDX usando [`getEntry()` y `getCollection()`](/es/guides/content-collections/#generando-rutas-desde-el-contenido).
+
+Estas solicitudes de datos se realizan en el frontmatter del componente de Astro que usa los datos.
+
+```astro title="src/pages/index.astro" del={2,12-28}
+---
+import { graphql } from "gatsby"
+import { getCollection } from 'astro:content';
+
+// Obtiene todas las entradas de `src/content/blog/`
+const allBlogPosts = await getCollection('blog');
+
+// Obtiene todas las entradas de `src/pages/posts/`
+const allPosts = Object.values(import.meta.glob('../pages/post/*.md', { eager: true }));
+---
+
+export const pageQuery = graphql`
+  {
+    allMarkdownRemark(sort: { frontmatter: { date: DESC } }) {
+      nodes {
+        excerpt
+        fields {
+          slug
+        }
+        frontmatter {
+          date(formatString: "MMMM DD, YYYY")
+          title
+          description
+        }
+      }
+    }
+  }
+`
+```
+
+## Ejemplo guiado: layout de Gatsby a Astro
+
+Este ejemplo convierte el layout principal del proyecto (`layout.js`) de la plantilla de inicio de blog de Gatsby a `src/layouts/Layout.astro`.
+
+Este layout de página muestra un encabezado cuando se visita la página de inicio y un encabezado diferente con un enlace de regreso a "Home" para todas las demás páginas.
+
+<Steps>
+1. Identifica el JSX de `return()`.
+
+    ```jsx {21-29} title="layout.js"
+    import * as React from "react"
+    import { Link } from "gatsby"
+    const Layout = ({ location, title, children }) => {
+      const rootPath = `${__PATH_PREFIX__}/`
+      const isRootPath = location.pathname === rootPath
+      let header
+      if (isRootPath) {
+        header = (
+          <h1 className="main-heading">
+            <Link to="/">{title}</Link>
+          </h1>
+        )
+      } else {
+        header = (
+          <Link className="header-link-home" to="/">
+            Home
+          </Link>
+        )
+      }
+      return (
+        <div className="global-wrapper" data-is-root-path={isRootPath}>
+          <header className="global-header">{header}</header>
+          <main>{children}</main>
+          <footer>
+            © {new Date().getFullYear()}, Built with
+            {` `}
+            <a href="https://www.gatsbyjs.com">Gatsby</a>
+          </footer>
+        </div>
+      )
+    }
+    export default Layout
+    ```
+
+2. Crea `Layout.astro` y añade este valor de `return`, [convertido a la sintaxis de Astro](#referencia-convertir-a-la-sintaxis-de-astro).
+
+    Ten en cuenta que:
+
+    - `{new Date().getFullYear()}` funciona directamente
+    - `{children}` pasa a ser `<slot />`
+    - `className` pasa a ser `class`
+    - `Gatsby` pasa a ser `Astro`
+
+    ```astro title="src/layouts/Layout.astro" "<slot />" "class" "Astro" "astro.build"
+    ---
+    ---
+    <div class="global-wrapper" data-is-root-path={isRootPath}>
+      <header class="global-header">{header}</header>
+      <main><slot /></main>
+      <footer>
+        © {new Date().getFullYear()}, Built with
+        {` `}
+        <a href="https://astro.build">Astro</a>
+      </footer>
+    </div>
+    ```
+
+3. Añade la estructura base de la página para que tu layout proporcione a cada página las partes necesarias de un documento HTML:
+
+    ```astro title="src/layouts/Layout.astro" ins={3-10,22-23}
+    ---
+    ---
+    <html>
+      <head>
+        <meta charset="utf-8" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        <meta name="viewport" content="width=device-width" />
+        <title>Astro</title>
+      </head>
+      <body>
+        <div class="global-wrapper" data-is-root-path={isRootPath}>
+          <header class="global-header">{header}</header>
+          <main>
+            <slot />
+          </main>
+          <footer>
+            &#169; {new Date().getFullYear()}, Built with
+            {` `}
+            <a href="https://astro.build">Astro</a>
+          </footer>
+        </div>
+      </body>
+    </html>
+    ```
+
+4. Añade las importaciones, props y el JavaScript necesarios.
+  
+    Para renderizar condicionalmente un encabezado según la ruta y el título de la página en Astro:
+
+    - Proporciona las props mediante `Astro.props` (recuerda: tu plantilla de Astro accede a las props desde su frontmatter, no pasadas a una función).
+    - Usa un operador ternario para mostrar un encabezado si es la página de inicio y otro encabezado diferente en caso contrario.
+    - Elimina las variables `{header}` e `{isRootPath}`, ya que no son necesarias.
+    - Reemplaza las etiquetas `<Link/>` de Gatsby por etiquetas de enlace `<a>`.
+    - Usa `class` en lugar de `className`.
+    - Importa una hoja de estilos local de tu proyecto para que los nombres de clase surtan efecto.
+
+    ```astro title="src/layouts/Layout.astro" ins={2-3, 15, 16, 20, 24} "class" "<a" "</a>"
+    ---
+    import '../styles/style.css';
+    const { title, pathname } = Astro.props
+    ---
+    <html>
+      <head>
+        <meta charset="utf-8" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        <meta name="viewport" content="width=device-width" />
+        <title>Astro</title>
+      </head>
+      <body>
+        <div class="global-wrapper">
+          <header class="global-header">
+            { pathname === "/" 
+            ? 
+              <h1 class="main-heading">
+              <a href="/">{title}</a>
+              </h1>
+            : 
+              <h1 class="main-heading">
+              <a class="header-link-home" href="/">Home</a>
+              </h1>
+            }  
+          </header>
+          <main>
+            <slot />
+          </main>
+          <footer>
+            &#169; {new Date().getFullYear()}, Built with
+            {` `}
+            <a href="https://astro.build">Astro</a>
+          </footer>
+        </div>
+      </body>
+    </html>
+    ```
+
+5. Actualiza `index.astro` para usar este nuevo layout y pasarle las props `title` y `pathname` necesarias:
+
+    ```astro title="src/pages/index.astro"
+    ---
+    import Layout from '../layouts/Layout.astro';
+    const pagePathname = Astro.url.pathname
+    ---
+    <Layout title="Home Page" pathname={pagePathname}>
+      <p>Astro</p>
+    </Layout>
+    ```
+    :::tip
+    Puedes [obtener la ruta de la página actual usando `Astro.url`](/es/reference/api-reference/#url).
+    :::
+
+6. Para probar el encabezado condicional, crea una segunda página `about.astro` usando el mismo patrón:
+
+    ```astro title="src/pages/about.astro"
+    ---
+    import Layout from '../layouts/Layout.astro';
+    const pagePathname = Astro.url.pathname
+    ---
+    <Layout title="About" pathname={pagePathname}>
+      <p>About</p>
+    </Layout>
+    ```
+
+    Solo deberías ver un enlace a "Home" cuando visites la página About.
+</Steps>
+
+## Recursos de la Comunidad
+
+<CardGrid>
+<LinkCard title="Migrando de Gatsby a Astro" href="https://loige.co/migrating-from-gatsby-to-astro/" 
+description="Cómo y por qué migré este blog de Gatsby a Astro y lo que aprendí en el proceso." />
+
+<LinkCard title="Migrar a Astro fue pan comido" href="https://joelhooks.com/migrating-to-astro-was-ez" 
+description="Esto trata sobre el proceso de migrar de Gatsby a Astro y por qué elegí Astro." />
+
+<LinkCard title="Mi cambio de Gatsby a Astro" href="https://www.joshfinnie.com/blog/my-switch-from-gatsby-to-astro/" 
+description="¡El cambio a Astro definitivamente merece una publicación de blog! Está revolucionando para bien el desarrollo web estático."/>
+
+<LinkCard title="Por qué me mudé a Astro desde Gatsby" href="https://dev.to/askrodney/why-i-moved-to-astro-from-gatsby-3fck" 
+description="Un vistazo rápido a lo que me hizo querer cambiar y por qué Astro encajaba tan bien." />
+
+<LinkCard title="Otra migración: de Gatsby a Astro" href="https://logarithmicspirals.com/blog/migrating-from-gatsby-to-astro/" 
+description="Aprende cómo migré mi sitio web personal de Gatsby a Astro mientras comparto aprendizajes y experiencias del proceso de migración."/>
+
+<LinkCard title="Del atasco en Gatsby a la felicidad en Astro: el rediseño de mi sitio personal" href="https://jwn.gr/posts/migrating-from-gatsby-to-astro/" 
+description="Gatsby ya mostraba su edad y me encontré buscando una alternativa moderna. Llegó Astro, un framework que le dio nueva vida a este sitio."/>
+
+<LinkCard title="Por qué y cómo moví mi blog de Gatsby y React a Astro Js y Preact" href="https://helmerdavila.com/blog/en/why-and-how-i-moved-my-blog-away-from-gatsby-and-react-to-astro-js-and-preact/" 
+description="Todo se trata de simplicidad y potencia al mismo tiempo." />
+
+<LinkCard title="Cómo reescribí mi ENORME sitio de Gatsby en Astro y aprendí a amarlo en el proceso" href="https://dunedinsound.com/blog/how_i_rewrote_my_huge_gatsby_site_in_astro_and_learned_to_love_it_in_the_process/" 
+description="Todo es más rápido. Más feliz. Más productivo."/>
+
+<LinkCard title="Cómo cambié de Gatsby a Astro (manteniendo a Drupal en la mezcla)" href="https://albert.skibinski.nl/en/blog/how-i-switched-gatsby-astro-while-keeping-drupal-mix/" 
+description="Me encontré con el relativamente nuevo Astro, que cumplía con todos los requisitos."/>
+
+<LinkCard title="Migrando mi sitio web de Gatsby a Astro" href="https://dev.to/flashblaze/migrating-my-website-from-gatsby-to-astro-2ej5" 
+description="Astro ha entrado en el chat." />
+
+<LinkCard title="De Gatsby a Astro" href="https://alvin.codes/writing/gatsby-to-astro" 
+description="Por qué y cómo migré este sitio web de Gatsby a Astro."/>
+
+<LinkCard title="Cómo migrar un blog de Gatsby a Astro" href="https://getastrothemes.com/blog/migrate-gatsby-to-astro/" 
+description="Un blog de ejemplo de Gatsby migrado a colecciones de contenido de Astro, reemplazando las consultas GraphQL y los componentes de imagen." />
+
+</CardGrid>
+
+:::note[¿Tienes un recurso para compartir?]
+Si encontraste (¡o hiciste!) un video o una publicación de blog útil sobre cómo convertir un sitio de Gatsby a Astro, [¡agrégalo a esta lista!](https://github.com/withastro/docs/edit/main/src/content/docs/en/guides/migrate-to-astro/from-gatsby.mdx)
+:::
