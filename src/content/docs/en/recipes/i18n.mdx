@@ -9,10 +9,10 @@ import ReadMore from '~/components/ReadMore.astro';
 import { Steps } from '@astrojs/starlight/components';
 import StaticSsrTabs from '~/components/tabs/StaticSsrTabs.astro';
 
-In this recipe, you will learn how to use content collections and dynamic routing to build your own internationalization (i18n) solution and serve your content in different languages.
+In this recipe, you will learn how to combine Astro's built-in i18n routing with content collections and dynamic routing to serve your content in different languages, and how to translate the UI strings around that content.
 
 :::tip
-In v4.0, Astro added built-in support for i18n routing that allows you to configure default and supported languages and includes valuable helper functions to assist you in serving an international audience. If you want to use this instead, see our [internationalization guide](/en/guides/internationalization/) to learn about these features.
+Astro's built-in i18n routing configures your default and supported languages and computes the current language for you with [`Astro.currentLocale`](/en/reference/api-reference/#currentlocale), so you no longer need to parse the language out of the URL yourself. This recipe uses that built-in routing for language detection, and adds the pieces it does not cover: translated content collections and dictionaries of UI strings. For the routing options themselves, see our [internationalization guide](/en/guides/internationalization/).
 :::
 This example serves each language at its own subpath, e.g. `example.com/en/blog` for English and `example.com/fr/blog` for French.
 
@@ -25,7 +25,25 @@ If you prefer the default language to not be visible in the URL unlike other lan
 ### Set up pages for each language
 
 <Steps>
-1. Create a directory for each language you want to support. For example, `en/` and `fr/` if you are supporting English and French:
+1. Configure i18n routing in `astro.config.mjs`, listing every language you want to support and choosing a default. This recipe serves every language, including the default, at its own subpath, so set `prefixDefaultLocale: true`:
+
+    ```js title="astro.config.mjs"
+    import { defineConfig } from "astro/config";
+
+    export default defineConfig({
+      i18n: {
+        locales: ["en", "fr"],
+        defaultLocale: "en",
+        routing: {
+          prefixDefaultLocale: true,
+        },
+      },
+    });
+    ```
+
+    With this configuration, Astro computes the language of the current page for you: [`Astro.currentLocale`](/en/reference/api-reference/#currentlocale) returns `"en"` on `/en/blog/` and `"fr"` on `/fr/blog/`, in both static and on-demand rendered pages.
+
+2. Create a directory for each language you want to support. For example, `en/` and `fr/` if you are supporting English and French. The folder names must match the `locales` in your configuration exactly:
 
     <FileTree>
     - src/
@@ -39,7 +57,7 @@ If you prefer the default language to not be visible in the URL unlike other lan
         - index.astro
     </FileTree>
 
-2. Set up `src/pages/index.astro` to redirect to your default language.
+3. Set up `src/pages/index.astro` to redirect to your default language.
 
     <StaticSsrTabs>
       <Fragment slot="static">
@@ -198,16 +216,10 @@ Create dictionaries of terms to translate the labels for UI elements around your
     } as const;
     ```
     
-2. Create two helper functions: one to detect the page language based on the current URL, and one to get translations strings for different parts of the UI in `src/i18n/utils.ts`:
+2. Create a helper function to get translation strings for different parts of the UI in `src/i18n/utils.ts`. You do not need a helper to detect the page language: Astro's i18n routing already computes it as `Astro.currentLocale`.
 
     ```ts title="src/i18n/utils.ts"
     import { ui, defaultLang } from "./ui";
-
-    export function getLangFromUrl(url: URL) {
-      const [, lang] = url.pathname.split("/");
-      if (lang in ui) return lang as keyof typeof ui;
-      return defaultLang;
-    }
 
     export function useTranslations(lang: keyof typeof ui) {
       const localizedUI: Record<string, string> = ui[lang];
@@ -221,13 +233,15 @@ Create dictionaries of terms to translate the labels for UI elements around your
     In step 1, the `nav.twitter` string was not translated to French. You may not want every term translated, such as proper names or common industry terms. The `useTranslations` helper will return the default language’s value if a key is not translated. In this example, French users will also see “Twitter” in the nav bar.
     :::
     
-3. Import the helpers where needed and use them to choose the UI string that corresponds to the current language. For example, a nav component might look like:
+3. Import the helper where needed, read the current language from `Astro.currentLocale`, and use them to choose the UI string that corresponds to the current language. For example, a nav component might look like:
 
     ```astro title="src/components/Nav.astro"
     ---
-    import { getLangFromUrl, useTranslations } from "../i18n/utils";
+    import { defaultLang, ui } from "../i18n/ui";
+    import { useTranslations } from "../i18n/utils";
 
-    const lang = getLangFromUrl(Astro.url);
+    // The keys in ui must match the configured locale codes exactly.
+    const lang = (Astro.currentLocale ?? defaultLang) as keyof typeof ui;
     const t = useTranslations(lang);
     ---
 
@@ -250,13 +264,13 @@ Create dictionaries of terms to translate the labels for UI elements around your
     </ul>
     ```
 
-4. Each page must have a `lang` attribute on the `<html>` element that matches the language on the page. In this example, a [reusable layout](/en/basics/layouts/) extracts the language from the current route:
+4. Each page must have a `lang` attribute on the `<html>` element that matches the language on the page. In this example, a [reusable layout](/en/basics/layouts/) reads the language Astro computed for the current route:
 
     ```astro title="src/layouts/Base.astro"
     ---
-    import { getLangFromUrl } from "../i18n/utils";
+    import { defaultLang } from "../i18n/ui";
 
-    const lang = getLangFromUrl(Astro.url);
+    const lang = Astro.currentLocale ?? defaultLang;
     ---
 
     <html lang={lang}>
@@ -314,9 +328,9 @@ Create links to the different languages you support so users can choose the lang
     ```astro ins={2,17-19} title="src/layouts/Base.astro"
     ---
     import LanguagePicker from "../components/LanguagePicker.astro";
-    import { getLangFromUrl } from "../i18n/utils";
+    import { defaultLang } from "../i18n/ui";
 
-    const lang = getLangFromUrl(Astro.url);
+    const lang = Astro.currentLocale ?? defaultLang;
     ---
 
     <html lang={lang}>
@@ -337,6 +351,8 @@ Create links to the different languages you support so users can choose the lang
 </Steps>
 
 ### Hide default language in the URL
+
+If you prefer URLs in your default language to have no language prefix (e.g. `example.com/blog` for English and `example.com/fr/blog` for French), remove `prefixDefaultLocale: true` from your i18n configuration — `false` is the default — and adjust the helpers below. `Astro.currentLocale` still returns your default language on unprefixed URLs, so the components above keep working unchanged.
 
 <Steps>
 1. Create a directory for each language except the default language. For example, store your default language pages directly in `pages/`, and your translated pages in `fr/`:
@@ -373,13 +389,10 @@ Create links to the different languages you support so users can choose the lang
 
     ```astro title="src/components/Nav.astro"
     ---
-    import {
-      getLangFromUrl,
-      useTranslations,
-      useTranslatedPath,
-    } from "../i18n/utils";
+    import { defaultLang, ui } from "../i18n/ui";
+    import { useTranslations, useTranslatedPath } from "../i18n/utils";
 
-    const lang = getLangFromUrl(Astro.url);
+    const lang = (Astro.currentLocale ?? defaultLang) as keyof typeof ui;
     const t = useTranslations(lang);
     const translatePath = useTranslatedPath(lang);
     ---
@@ -407,10 +420,10 @@ Create links to the different languages you support so users can choose the lang
 
     ```astro title="src/components/LanguagePicker.astro"
     ---
-    import { languages } from "../i18n/ui";
-    import { getLangFromUrl, useTranslatedPath } from "../i18n/utils";
+    import { defaultLang, languages, ui } from "../i18n/ui";
+    import { useTranslatedPath } from "../i18n/utils";
 
-    const lang = getLangFromUrl(Astro.url);
+    const lang = (Astro.currentLocale ?? defaultLang) as keyof typeof ui;
     const translatePath = useTranslatedPath(lang);
     ---
 
@@ -467,12 +480,15 @@ Translate the routes of your pages for each language.
     }
     ```
 
-3. Create a helper function to get the route, if it exists based on the current URL, in `src/i18n/utils.ts`:
+3. Create a helper function to get the route, if it exists based on the current URL and language, in `src/i18n/utils.ts`:
 
     ```ts title="src/i18n/utils.ts"
     import { ui, defaultLang, showDefaultLang, routes } from "./ui";
 
-    export function getRouteFromUrl(url: URL): string | undefined {
+    export function getRouteFromUrl(
+      url: URL,
+      currentLang: keyof typeof ui,
+    ): string | undefined {
       const pathname = new URL(url).pathname;
       const parts = pathname?.split("/");
       const path = parts.pop() || parts.pop();
@@ -480,8 +496,6 @@ Translate the routes of your pages for each language.
       if (path === undefined) {
         return undefined;
       }
-
-      const currentLang = getLangFromUrl(url);
 
       if (defaultLang === currentLang) {
         const route = Object.values(routes)[0] as Record<string, string>;
@@ -509,10 +523,11 @@ Translate the routes of your pages for each language.
 
     ```astro title="src/components/LanguagePicker.astro"
     ---
-    import { languages } from "../i18n/ui";
+    import { defaultLang, languages, ui } from "../i18n/ui";
     import { getRouteFromUrl, useTranslatedPath } from "../i18n/utils";
 
-    const route = getRouteFromUrl(Astro.url);
+    const lang = (Astro.currentLocale ?? defaultLang) as keyof typeof ui;
+    const route = getRouteFromUrl(Astro.url, lang);
     ---
 
     <ul>
