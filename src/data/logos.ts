@@ -134,6 +134,7 @@ export const logos = LogoCheck({
 	wix: { file: 'wix.svg', padding: '.2em' },
 	wordpress: { file: 'wordpress.svg', padding: '.2em' },
 	xata: { file: 'xata.svg', padding: '0.234em 0.234em 0.1875em' },
+	xcloud: { file: 'xcloud.svg', padding: '.15em' },
 	zeabur: { file: 'zeabur.svg', padding: '.2em' },
 	zephyr: { file: 'zephyr.svg', padding: '0' },
 	zero: { file: 'zero.svg', padding: '.15em' },
