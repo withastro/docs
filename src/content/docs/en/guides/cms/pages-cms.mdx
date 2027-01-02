@@ -1,17 +1,84 @@
 ---
 title: Pages CMS & Astro
-description: Add content to your Astro project using Pages CMS as a CMS
+description: Edit Markdown posts and local images in an Astro content collection with Pages CMS.
 sidebar:
   label: Pages CMS
 type: cms
-stub: true
 logo: pages-cms
 i18nReady: true
 ---
 
-[Pages CMS](https://pagescms.org/) is an open source, Git-based content management system for GitHub repositories that can be used to manage content in Astro projects.
+[Pages CMS](https://pagescms.org/) is an open-source editor for files in a GitHub repository. When you save a post, Pages CMS commits a Markdown file to your repository. Astro reads the file through a [content collection](/en/guides/content-collections/) the next time you build your site.
+
+## Prerequisites
+
+- An Astro project in a GitHub repository that you can grant Pages CMS access to.
+- A page that displays posts from a `blog` collection.
+
+You can also create a repository from the [Pages CMS Astro blog template](https://github.com/pagescms/astro-blog-template). It includes both configuration files shown below, so you can [edit a post](#edit-a-post) right away.
+
+## Match the editor fields to your collection
+
+For example, the following collection loads Markdown files directly inside `src/content/blog/`. Each post needs a title and a date. The `image()` helper lets Astro resolve an optional local cover image.
+
+```ts title="src/content.config.ts"
+import { defineCollection } from 'astro:content'
+import { glob } from 'astro/loaders'
+import { z } from 'astro/zod'
+
+const blog = defineCollection({
+  loader: glob({
+    base: './src/content/blog',
+    pattern: '*.md',
+  }),
+  schema: ({ image }) =>
+    z.object({
+      title: z.string(),
+      description: z.string().optional(),
+      author: z.string().optional(),
+      cover: image().optional(),
+      date: z.coerce.date(),
+    }),
+})
+
+export const collections = { blog }
+```
+
+Create a file named `.pages.yml` at the root of your repository. Set `path` to the same directory as the loader's `base`. Give each frontmatter field the same name as the corresponding property in your schema. The special `body` field edits the Markdown after the frontmatter.
+
+```yaml title=".pages.yml"
+media:
+  input: src/assets/blog
+  output: ../../assets/blog
+content:
+  - name: blog
+    label: Blog
+    type: collection
+    path: src/content/blog
+    filename: '{primary}.md'
+    fields:
+      - { name: title, type: string, required: true }
+      - { name: description, type: text }
+      - { name: author, type: string }
+      - { name: cover, type: image }
+      - { name: date, type: date, required: true }
+      - { name: body, type: rich-text }
+```
+
+The two media paths have different starting points. Pages CMS saves uploaded files in `src/assets/blog/` relative to the repository root. Astro resolves a [local image](/en/guides/images/) relative to the Markdown file that references it. For example, selecting `lake.jpg` for a post in `src/content/blog/` writes `cover: ../../assets/blog/lake.jpg` to its frontmatter.
+
+If you move the posts to a different directory, update both the collection path and the relative path in `media.output`.
+
+## Edit a post
+
+1. Commit and push your configuration files to GitHub.
+2. Sign in to [Pages CMS](https://app.pagescms.org/) with GitHub and grant its GitHub App access to your repository.
+3. Open the repository, select **Blog**, and create or edit a post. Set the title and date, choose a cover image, and save.
+4. Pull the commit from GitHub and run your Astro build to validate the post against your schema.
+
+In the blog template, the homepage sorts posts by date and renders covers with Astro's `<Image />` component. Try giving an older post the most recent date and check that it appears first with its new cover.
 
 ## Official Resources
 
-- [Pages CMS documentation](https://pagescms.org/docs/)
-- [Pages CMS Astro blog template](https://github.com/pages-cms/astro-blog-template)
+- [Pages CMS guide to configuring Astro](https://pagescms.org/docs/integrations/astro/)
+- [Pages CMS Astro blog template](https://github.com/pagescms/astro-blog-template)
